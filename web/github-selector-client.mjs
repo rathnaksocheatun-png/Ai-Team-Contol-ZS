@@ -3,11 +3,10 @@ const API = "/api/github";
 async function requestJson(fetchImpl, path, options = {}) {
   let response;
   try {
-    response = await fetchImpl(API + path, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json", ...(options.headers ?? {}) },
-      ...options
-    });
+    const method=(options.method??"GET").toUpperCase();
+    const headers={Accept:"application/json",...(options.headers??{})};
+    const requestHeaders=["GET","HEAD","OPTIONS"].includes(method)?headers:await csrfHeaders(headers,fetchImpl);
+    response = await fetchImpl(API + path, {credentials:"same-origin",...options,headers:requestHeaders});
   } catch {
     throw new Error("Cannot reach the GitHub connection service.");
   }
@@ -30,7 +29,7 @@ export function createGitHubApiClient(fetchImpl = globalThis.fetch) {
     },
     disconnect: accountId => {
       if (typeof accountId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(accountId)) throw new TypeError("Invalid GitHub account selection.");
-      return requestJson(fetchImpl, "/accounts/" + encodeURIComponent(accountId), { method: "DELETE", headers: { Origin: globalThis.location?.origin ?? "https://localhost" } });
+      return requestJson(fetchImpl, "/accounts/" + encodeURIComponent(accountId), { method: "DELETE", headers: {} });
     }
   });
 }

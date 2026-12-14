@@ -47,7 +47,8 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
         response.end();
         return true;
       }
-      if (method === "DELETE" && (typeof verifyCsrfToken !== "function" || await verifyCsrfToken({request,auth:request.auth}) !== true)) { json(response,403,{error:"csrf_validation_failed"}); return true; }\n      if (url.pathname === "/api/github/accounts" && method === "GET") {
+      if (method === "DELETE" && (typeof verifyCsrfToken !== "function" || await verifyCsrfToken({request,auth:request.auth}) !== true)) { json(response,403,{error:"csrf_validation_failed"}); return true; }
+      if (url.pathname === "/api/github/accounts" && method === "GET") {
         const result = await accountApi.listAccounts({auth:request.auth});
         json(response,result.status,result.body); return true;
       }
