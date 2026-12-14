@@ -43,3 +43,14 @@ Migrations are not run automatically at startup. Use TLS database connections, l
 - The runtime factory fails closed unless all critical adapters are explicitly injected.
 - This is an integration foundation, not a production security certification. Complete threat modeling, rate limiting, CSRF protections appropriate to the chosen session mechanism, audit logging without secrets, monitoring, backup/restore testing, and independent security review before real users or credentials.
 - No merge or deployment is performed.
+
+## Phase 16 — session verification
+The production runtime now accepts two explicit adapters:
+- `readSessionToken(request)`: read a server-issued session cookie only. Do not read tokens from query parameters, request bodies, or arbitrary identity headers.
+- `verifySessionToken(token, { issuer, audience })`: use a maintained OIDC/JWT library to verify cryptographic signature, allowed algorithms, issuer, audience, expiry, key rotation/JWKS, and token profile requirements.
+
+The new verifier boundary independently checks exact issuer/audience, subject, expiry, issued-at, optional not-before, and maximum token lifetime before the verified identity is mapped to a local user. Signature verification is not reimplemented here.
+
+For browser sessions, the future login service must issue Secure, HttpOnly, SameSite cookies and apply CSRF protections appropriate to the chosen flow. State-changing provider routes already require the exact configured Origin. Login redirects, authorization-code exchange, nonce/state storage, cookie issuance, refresh, logout, and revocation remain unimplemented.
+
+No live identity provider or user session was connected.
