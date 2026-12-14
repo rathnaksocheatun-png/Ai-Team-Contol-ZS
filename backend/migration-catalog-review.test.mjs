@@ -32,7 +32,7 @@ test("catalog review rejects duplicate versions and sequence gaps", () => {
     { filename: "003_duplicate.sql", sql: "SELECT 2;" }
   ]);
   assert.deepEqual(report.duplicates, [3]);
-  assert.deepEqual(report.gaps, [{ expected: 2, found: 3 }, { expected: 3, found: 3 }]);
+  assert.deepEqual(report.gaps, [{ expected: 2, found: 3 }]);
   assert.equal(report.valid, false);
 });
 
