@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>AI Team Control Center</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <p class="eyebrow">MULTI-AI WORKSPACE</p>
+        <h1>AI Team Control Center</h1>
+        <p class="muted">Plan, coordinate and review GitHub work safely.</p>
+      </div>
+      <span class="pill">LOCAL PREVIEW</span>
+    </header>
+
+    <section class="notice">
+      <strong>Starter preview only.</strong>
+      This page is not connected to GitHub or any AI provider. Credentials must only be handled by a secure backend.
+    </section>
+
+    <section class="panel">
+      <h2>GitHub target</h2>
+      <label>Account <select id="account"><option value="">Select account manually</option></select></label>
+      <label>Repository <input id="repo" placeholder="owner/repository"></label>
+      <p class="hint">For each run, choose the account and repository explicitly. This preview does not store accounts.</p>
+    </section>
+
+    <section class="panel">
+      <h2>AI team</h2>
+      <div class="team">
+        <article><b>ChatGPT</b><span>Coordinator</span><i>Standby</i></article>
+        <article><b>Gemini</b><span>Research</span><i>Standby</i></article>
+        <article><b>Claude</b><span>Architecture &amp; Security</span><i>Standby</i></article>
+        <article><b>DeepSeek</b><span>Code &amp; Debugging</span><i>Standby</i></article>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Task request</h2>
+      <label>Describe the work<textarea id="task" rows="5" placeholder="Describe one task for the AI team..."></textarea></label>
+      <label class="check"><input id="approve" type="checkbox"> I approve the complete task plan before execution.</label>
+      <button id="start" type="button">Prepare task (preview only)</button>
+      <button id="stop" class="secondary" type="button">Stop / cancel (preview only)</button>
+      <p id="status" class="status" aria-live="polite">Standby — no AI jobs are running.</p>
+    </section>
+
+    <footer>Human approval is required for merge and deployment. This tool never deploys automatically.</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
