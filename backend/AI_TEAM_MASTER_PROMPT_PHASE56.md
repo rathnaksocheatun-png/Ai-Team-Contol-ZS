@@ -19,3 +19,7 @@
 ## Safety and activation
 - Defensive review is limited to systems the user owns or is authorized to assess.
 - No live OIDC, provider calls, paid APIs, database migrations, background worker, merge, or deployment activated.
+
+
+## Validation status
+CI validation is required for the final commit; no live provider or OIDC calls are performed by the test suite.
