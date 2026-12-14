@@ -175,3 +175,48 @@ byId("provider-use-alternative").addEventListener("click",()=>{
 });
 
 refreshAuthStatus().then(()=>{loadProviders();loadAdminCleanup();loadAdminMembers();});loadAccounts();
+
+
+// Phase 67: local-only Design Slide prototype. No file bytes are uploaded and
+// no provider call is made until the secure document-processing pipeline exists.
+const designSlideFile=byId("design-slide-file");
+const designSlideFileInfo=byId("design-slide-file-info");
+const designSlidePrompt=byId("design-slide-prompt");
+const designSlideStatus=byId("design-slide-status");
+const designSlideGenerate=byId("design-slide-generate");
+if(designSlideFile&&designSlideFileInfo&&designSlideStatus){
+ designSlideFile.addEventListener("change",async()=>{
+  const file=designSlideFile.files?.[0];
+  if(!file){designSlideFileInfo.textContent="No presentation selected. Your file stays on this device in this preview.";return;}
+  const isPptx=file.name.toLowerCase().endsWith(".pptx");
+  const maxBytes=50*1024*1024;
+  if(!isPptx||file.size===0||file.size>maxBytes){
+   designSlideFile.value="";
+   designSlideFileInfo.textContent="File not accepted. Choose a non-empty .pptx file smaller than 50 MB.";
+   designSlideStatus.textContent="Choose a supported PowerPoint file. No file was uploaded.";
+   return;
+  }
+  try{
+   const header=new Uint8Array(await file.slice(0,4).arrayBuffer());
+   const isZipContainer=header.length===4&&header[0]===0x50&&header[1]===0x4b&&
+    ((header[2]===0x03&&header[3]===0x04)||(header[2]===0x05&&header[3]===0x06)||(header[2]===0x07&&header[3]===0x08));
+   if(!isZipContainer)throw new Error("The file does not appear to be a valid PowerPoint package.");
+   designSlideFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB · Selected locally; not uploaded.";
+   designSlideStatus.textContent="File selected. AI processing is not enabled in this preview.";
+  }catch(error){
+   designSlideFile.value="";
+   designSlideFileInfo.textContent=error.message;
+   designSlideStatus.textContent="The file could not be validated. No file was uploaded.";
+  }
+ });
+}
+if(designSlidePrompt&&designSlideStatus){
+ designSlidePrompt.addEventListener("input",()=>{
+  const count=designSlidePrompt.value.length;
+  designSlideStatus.textContent=count+" / 3000 characters · AI processing is not enabled yet.";
+ });
+}
+if(designSlideGenerate){
+ designSlideGenerate.disabled=true;
+ designSlideGenerate.title="Enabled after secure PowerPoint processing and content-preservation tests are complete.";
+}
