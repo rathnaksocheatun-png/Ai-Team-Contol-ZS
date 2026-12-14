@@ -19,7 +19,7 @@ test("Design Slide is exposed as one workspace navigation tab", async () => {
 test("prototype accepts bounded PDF and PPTX files but never enables fake generation", async () => {
   const html = await readFile(htmlUrl, "utf8");
   const js = await readFile(jsUrl, "utf8");
-  assert.match(html, /accept="\.pptx,application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation"/);
+  assert.match(html, /accept="\.pptx,\.pdf,application\/pdf,application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation"/);
   assert.match(html, /id="design-slide-generate"[^>]*disabled/);
   assert.match(js, /const maxBytes=50\*1024\*1024/);
   assert.match(js, /isZipContainer/);
