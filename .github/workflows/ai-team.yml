@@ -1,0 +1,67 @@
+name: AI Team - Manual Task
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repository:
+        description: "Explicit target repository in owner/name format"
+        required: true
+        type: string
+      task_description:
+        description: "Describe the task for the AI team"
+        required: true
+        type: string
+      plan_approved:
+        description: "I approve the complete task plan"
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-team-manual-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  validate-request:
+    name: Validate and record request (scaffold only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate approval and inputs
+        env:
+          TARGET_REPOSITORY: ${{ inputs.target_repository }}
+          TASK_DESCRIPTION: ${{ inputs.task_description }}
+          PLAN_APPROVED: ${{ inputs.plan_approved }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Target repository must use owner/name format."
+            exit 1
+          fi
+          if [[ -z "${TASK_DESCRIPTION//[[:space:]]/}" ]]; then
+            echo "::error::Task description is required."
+            exit 1
+          fi
+          if [[ "$PLAN_APPROVED" != "true" ]]; then
+            echo "::error::The complete task plan must be approved."
+            exit 1
+          fi
+          {
+            echo "## AI Team task request"
+            echo
+            echo "- Target repository: `$TARGET_REPOSITORY`"
+            echo "- Approval: confirmed"
+            echo
+            echo "### Task description"
+            echo
+            printf '%s\n' "$TASK_DESCRIPTION"
+            echo
+            echo "> Scaffold only: no AI APIs were called and no repository files were changed."
+            echo "> Merge and deployment are never performed by this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: State current implementation boundary
+        run: |
+          echo "Request validated. AI provider adapters and repository editing are not implemented yet."
+          echo "No merge or deployment was attempted."
