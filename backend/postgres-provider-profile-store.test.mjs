@@ -51,7 +51,7 @@ test("does not allow an existing profile id to be reassigned to another owner", 
 test("persists Grok profiles and billing mode metadata", async () => {
   let call;
   const store = new PostgresProviderProfileStore({ pool: { async query(sql, values) { call = { sql, values }; return { rows: [{ id }] }; } } });
-  await store.save(user, { id, providerId: "xai", model: "grok-test", secretRef: "vault-ref", billingMode: "free_tier", status: "configured_unverified", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  await store.save(user, { id, providerId: "xai", model: "grok-test", secretRef, billingMode: "free_tier", status: "configured_unverified", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   assert.match(call.sql, /billing_mode/);
   assert.equal(call.values[2], "xai");
   assert.equal(call.values[5], "free_tier");

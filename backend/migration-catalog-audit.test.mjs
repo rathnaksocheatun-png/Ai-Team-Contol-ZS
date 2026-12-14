@@ -9,7 +9,7 @@ test("accepts the exact complete ordered migration catalog and returns determini
   assert.equal(report.ready, true);
   assert.equal(report.expectedCount, 14);
   assert.equal(report.suppliedCount, 14);
-  assert.equal(report.checksums.length, 12);
+  assert.equal(report.checksums.length, 14);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
 });
 
