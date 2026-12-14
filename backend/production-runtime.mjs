@@ -14,6 +14,7 @@ import { AIProviderGateway } from "./ai-provider-gateway.mjs";
 import { AIProviderModelCatalog } from "./ai-provider-model-catalog.mjs";
 import { createProviderManagementApi } from "./provider-management-api.mjs";
 import { createProviderVerificationApi } from "./provider-verification-api.mjs";
+import { createReadinessCheck } from "./runtime-readiness.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -91,7 +92,8 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     return { issuer: claims.iss, subject: claims.sub, audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp };
   };
   const authenticate = createVerifiedAuthContext({ userStore, verifySession });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter });
+  const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
 
   return Object.freeze({
     server,
