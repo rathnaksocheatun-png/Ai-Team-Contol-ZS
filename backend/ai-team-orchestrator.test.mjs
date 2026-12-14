@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {createAITeamOrchestrator,validateTeamAssignments} from "./ai-team-orchestrator.mjs";
+import {createAITeamOrchestrator,validateTeamAssignments} from "./ai-team-orchestrator.mjs";\nimport {MASTER_AI_COLLABORATION_PROMPT} from "./ai-team-master-prompt.mjs";
 const task={id:"task-1",status:"approved",prompt:"Improve accessibility",plan:"Add labels and keyboard tests",planDigest:createHash("sha256").update("Add labels and keyboard tests").digest("hex")};
 const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"p"+i,providerId,model:"test-model",status:"ready",enabled:true}));
 const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"p"+i}));
@@ -13,3 +13,7 @@ test("forwards cancellation signal to all provider calls and rejects pre-cancell
 test("aborts remaining team work when a specialist fails",async()=>{let started=0,release;const allStarted=new Promise(resolve=>{release=resolve;});const team=createAITeamOrchestrator({gateway:{async generate({profileId,signal}){started++;if(started===3)release();if(profileId==="p0"){await allStarted;throw Error("mock failure");}await new Promise((resolve,reject)=>{signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});});return{content:"ok",providerId:"test",model:"mock"};}}});await assert.rejects(team.execute({userId:"user-1",task,taskDescription:"Improve accessibility",profiles,assignments,signal:signal()}));assert.equal(started,3);});
 test("rejects duplicate provider profiles and does not expose profile credentials",()=>{const secretProfile={...profiles[0],secretRef:"vault-reference-not-for-output"};const result=validateTeamAssignments({task,profiles:[secretProfile,...profiles.slice(1)],assignments});assert.equal(JSON.stringify(result).includes("vault-reference"),false);});
 test("requires four distinct provider vendors, not merely four profile ids",()=>{const sameVendor=profiles.map((p,i)=>({...p,providerId:i===3?"openai":p.providerId}));assert.throws(()=>validateTeamAssignments({task,profiles:sameVendor,assignments}),/different provider/);});
+
+test("injects the master collaboration and defensive security prompt into every specialist brief",async()=>{const calls=[];const team=createAITeamOrchestrator({gateway:{async generate(args){calls.push(args.prompt);return{providerId:"test",model:"mock",content:"ok"};}}});await team.execute({userId:"user-1",task,taskDescription:"Build a website",profiles,assignments,signal:signal()});assert.equal(calls.length,4);for(const p of calls){assert.match(p,/MASTER AI COLLABORATION/);assert.match(p,/Defensive cybersecurity and privacy review/);assert.match(p,/User alone approves merges and deployments/);assert.match(p,/<approved_task>/);assert.match(p,/<approved_plan>/);}});
+
+test("master prompt forbids unauthorized exploitation and claims of perfect security",()=>{assert.match(MASTER_AI_COLLABORATION_PROMPT,/authorized defensive work only/);assert.match(MASTER_AI_COLLABORATION_PROMPT,/Never claim that any system is "unhackable"/);assert.match(MASTER_AI_COLLABORATION_PROMPT,/Never merge, deploy, publish/);});
