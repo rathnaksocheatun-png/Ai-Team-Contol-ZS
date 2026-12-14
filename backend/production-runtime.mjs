@@ -100,7 +100,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer, authorizationEndpoint: config.oidcAuthorizationEndpoint,
     clientId: config.oidcClientId, redirectUri: config.oidcRedirectUri, transactionStore,
-    exchangeCode: exchangeOidcCode, verifyIdToken: verifyOidcIdToken, sessionService,
+    exchangeCode: exchangeOidcCode, verifyIdToken: verifyOidcIdToken, authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
     writeSessionCookie: cookies.writeSessionCookie, clearSessionCookie: cookies.clearSessionCookie,
     readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token),
     readLoginStateCookie: cookies.readLoginStateCookie, writeLoginStateCookie: cookies.writeLoginStateCookie,

@@ -15,7 +15,7 @@ function sameSecret(a, b) {
 }
 export function createOidcLoginFlow({
   issuer, authorizationEndpoint, clientId, redirectUri, transactionStore,
-  exchangeCode, verifyIdToken, sessionService, writeSessionCookie,
+  exchangeCode, verifyIdToken, authorizeIdentity, sessionService, writeSessionCookie,
   clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie,
   writeLoginStateCookie, clearLoginStateCookie, verifySession,
   now = () => Date.now(), transactionTtlMs = 5 * 60 * 1000,
@@ -64,6 +64,11 @@ export function createOidcLoginFlow({
         typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 ||
         !Number.isInteger(claims.exp) || !Number.isInteger(claims.iat) ||
         claims.exp <= tokenNow || claims.iat > tokenNow + 60 || claims.iat < tokenNow - maxIdTokenAgeSeconds || claims.exp <= claims.iat) throw invalid();
+    if (typeof authorizeIdentity === "function") {
+      let allowed = false;
+      try { allowed = await authorizeIdentity({ issuer: claims.iss, subject: claims.sub }) === true; } catch {}
+      if (!allowed) throw invalid();
+    }
     const sessionToken = await sessionService.issue({ issuer: issuerUrl.href, subject: claims.sub });
     if (typeof sessionToken !== "string" || sessionToken.length < 20 || sessionToken.length > 16384) throw new Error("Session issuance failed.");
     await writeSessionCookie(response, sessionToken);
