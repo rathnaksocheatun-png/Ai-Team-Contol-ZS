@@ -94,7 +94,7 @@ test("retries retryable failures with bounded delay and stops after attempt budg
   assert.equal(failed.availableAt, "2026-12-15T00:00:05.000Z");
   let current = job({ maxAttempts: 1 });
   current = transitionOfficeJob(current, "claim", { workerId: "worker-1", leaseMilliseconds: 30_000, now: t0 });
-  current = transitionOfficeJob(current, "start", { workerId: "worker-1", now: t0 });
+  current = transitionOfficeJob(current, "start", { workerId: "worker-1", leaseGeneration: 1, now: t0 });
   current = transitionOfficeJob(current, "fail", {
     workerId: "worker-1", leaseGeneration: 1, retryable: true, safeErrorCode: "parser_error", now: t0
   });
@@ -129,7 +129,7 @@ test("completes only with a valid result digest and active lease", () => {
     workerId: "worker-1", leaseGeneration: 1, resultDigest: "bad", now: t0
   }), { code: "office_job_result_digest_invalid" });
   const completed = transitionOfficeJob(running(), "complete", {
-    workerId: "worker-1", resultDigest, now: t0
+    workerId: "worker-1", leaseGeneration: 1, resultDigest, now: t0
   });
   assert.equal(completed.status, "succeeded");
   assert.equal(completed.leaseOwner, null);
