@@ -8,9 +8,11 @@ const ok = data => ({ ok: true, status: 200, async json() { return data; } });
 test("OpenAI adapter sends bearer auth and normalizes response", async () => {
   let call;
   const adapter = new AIProviderAdapter({ providerId: "openai", fetchImpl: async (...args) => { call = args; return ok({ choices: [{ message: { content: "hello" } }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }); } });
-  const result = await adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 99 }, "private-key-123456789");
+  const result = await adapter.generate(profile("openai"), { prompt: "hi", systemPrompt: "system-openai", maxOutputTokens: 99 }, "private-key-123456789");
   assert.equal(call[0], "https://api.openai.com/v1/chat/completions");
   assert.equal(call[1].headers.Authorization, "Bearer private-key-123456789");
+  assert.equal(call[1].body.includes("system-openai"), true);
+  assert.equal(JSON.parse(call[1].body).messages[0].role, "system");
   assert.equal(result.content, "hello");
   assert.deepEqual(result.usage, { inputTokens: 3, outputTokens: 4, totalTokens: 7 });
 });
@@ -18,9 +20,10 @@ test("OpenAI adapter sends bearer auth and normalizes response", async () => {
 test("Anthropic adapter uses API-key header and parses text blocks", async () => {
   let call;
   const adapter = new AIProviderAdapter({ providerId: "anthropic", fetchImpl: async (...args) => { call = args; return ok({ content: [{ type: "text", text: "Claude reply" }], usage: { input_tokens: 2, output_tokens: 5 } }); } });
-  const result = await adapter.generate(profile("anthropic"), { prompt: "hi", maxOutputTokens: 50 }, "anthropic-secret-123456");
+  const result = await adapter.generate(profile("anthropic"), { prompt: "hi", systemPrompt: "system-anthropic", maxOutputTokens: 50 }, "anthropic-secret-123456");
   assert.equal(call[1].headers["x-api-key"], "anthropic-secret-123456");
   assert.equal(call[1].headers["anthropic-version"], "2023-06-01");
+  assert.equal(JSON.parse(call[1].body).system, "system-anthropic");
   assert.equal(result.content, "Claude reply");
   assert.deepEqual(result.usage, { inputTokens: 2, outputTokens: 5 });
 });
@@ -28,9 +31,10 @@ test("Anthropic adapter uses API-key header and parses text blocks", async () =>
 test("Gemini adapter keeps key out of URL and parses candidates", async () => {
   let call;
   const adapter = new AIProviderAdapter({ providerId: "google", fetchImpl: async (...args) => { call = args; return ok({ candidates: [{ content: { parts: [{ text: "Gemini reply" }] } }], usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 6, totalTokenCount: 10 } }); } });
-  const result = await adapter.generate(profile("google", "gemini-test"), { prompt: "hi", maxOutputTokens: 50 }, "google-secret-123456");
+  const result = await adapter.generate(profile("google", "gemini-test"), { prompt: "hi", systemPrompt: "system-google", maxOutputTokens: 50 }, "google-secret-123456");
   assert.equal(call[0], "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent");
   assert.equal(call[1].headers["x-goog-api-key"], "google-secret-123456");
+  assert.equal(JSON.parse(call[1].body).systemInstruction.parts[0].text, "system-google");
   assert.equal(result.content, "Gemini reply");
   assert.equal(call[0].includes("google-secret"), false);
 });
@@ -38,16 +42,18 @@ test("Gemini adapter keeps key out of URL and parses candidates", async () => {
 test("DeepSeek adapter uses its fixed endpoint", async () => {
   let call;
   const adapter = new AIProviderAdapter({ providerId: "deepseek", fetchImpl: async (...args) => { call = args; return ok({ choices: [{ message: { content: "DeepSeek reply" } }] }); } });
-  const result = await adapter.generate(profile("deepseek"), { prompt: "hi", maxOutputTokens: 50 }, "deepseek-secret-123456");
+  const result = await adapter.generate(profile("deepseek"), { prompt: "hi", systemPrompt: "system-deepseek", maxOutputTokens: 50 }, "deepseek-secret-123456");
   assert.equal(call[0], "https://api.deepseek.com/chat/completions");
+  assert.equal(JSON.parse(call[1].body).messages[0].role, "system");
   assert.equal(result.content, "DeepSeek reply");
 });
 
 test("Grok adapter uses the xAI endpoint and OpenAI-compatible response format", async () => {
   let call;
   const adapter = new AIProviderAdapter({ providerId: "xai", fetchImpl: async (...args) => { call = args; return ok({ choices: [{ message: { content: "Grok reply" } }], usage: { prompt_tokens: 8, completion_tokens: 9, total_tokens: 17 } }); } });
-  const result = await adapter.generate(profile("xai", "grok-test"), { prompt: "hi", maxOutputTokens: 50 }, "xai-secret-123456789");
+  const result = await adapter.generate(profile("xai", "grok-test"), { prompt: "hi", systemPrompt: "system-xai", maxOutputTokens: 50 }, "xai-secret-123456789");
   assert.equal(call[0], "https://api.x.ai/v1/chat/completions");
+  assert.equal(JSON.parse(call[1].body).messages[0].content, "system-xai");
   assert.equal(call[1].headers.Authorization, "Bearer xai-secret-123456789");
   assert.equal(result.content, "Grok reply");
   assert.deepEqual(result.usage, { inputTokens: 8, outputTokens: 9, totalTokens: 17 });
