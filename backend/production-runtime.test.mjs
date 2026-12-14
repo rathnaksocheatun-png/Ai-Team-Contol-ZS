@@ -22,13 +22,13 @@ test("validates required production configuration without returning secrets in s
 test("requires real injected database, session verifier, and TLS verifier", () => {
   assert.throws(() => createProductionRuntime({ env }), /PostgreSQL pool/);
   const pool = { async query() { return { rows: [] }; } };
-  assert.throws(() => createProductionRuntime({ env, pool }), /session verifier/);
-  assert.throws(() => createProductionRuntime({ env, pool, verifySession() {} }), /TLS transport verifier/);
+  assert.throws(() => createProductionRuntime({ env, pool }), /session reader/);
+  assert.throws(() => createProductionRuntime({ env, pool, readSessionToken: async () => "session-token-placeholder", verifySessionToken: async () => ({}), verifySession() {} }), /TLS transport verifier/);
 });
 test("does not expose database URL or vault master key on the runtime object", () => {
   const pool = { async query() { return { rows: [] }; } };
   const runtime = createProductionRuntime({
-    env, pool, verifySession: async () => ({ issuer: env.OIDC_ISSUER, subject: "sub-1", audience: env.OIDC_AUDIENCE }),
+    env, pool, readSessionToken: async () => "session-token-placeholder", verifySessionToken: async () => ({ iss: env.OIDC_ISSUER, sub: "sub-1", aud: env.OIDC_AUDIENCE, iat: Math.floor(Date.now() / 1000) - 30, exp: Math.floor(Date.now() / 1000) + 3600 }),
     isSecureRequest: () => true, fetchImpl: async () => ({ ok: true, json: async () => ({ data: [] }) })
   });
   assert.equal("vaultMasterKey" in runtime.security, false);

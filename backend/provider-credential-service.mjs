@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 const providers = new Set(["openai","anthropic","google","deepseek"]);
 const str = (v,n,max) => { if(typeof v!=="string"||!v.trim()||v.length>max) throw new TypeError(n+" is invalid."); return v.trim(); };
-const credential = v => { if(typeof v!=="string"||v.length<16||v.length>4096||v.trim()!==v||/[\\r\\n]/.test(v)) throw new TypeError("Credential format is invalid."); return v; };
+const credential = v => { if(typeof v!=="string"||v.length<16||v.length>4096||v.trim()!==v||/[\r\n]/.test(v)) throw new TypeError("Credential format is invalid."); return v; };
 const safe = p => Object.freeze({id:p.id,providerId:p.providerId,model:p.model,status:p.status,enabled:p.enabled,createdAt:p.createdAt,updatedAt:p.updatedAt});
 export class ProviderCredentialService {
  constructor({vault,store,now=()=>new Date().toISOString(),makeId=randomUUID}) { if(!vault||!store) throw new TypeError("Vault and profile store required."); Object.assign(this,{vault,store,now,makeId}); }
