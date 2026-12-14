@@ -1,4 +1,5 @@
 import { createGitHubApiClient } from "./github-selector-client.mjs";
+import { csrfHeaders } from "./csrf-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
 import { createProviderApiClient } from "./provider-client.mjs";
 const byId=id=>document.getElementById(id);
@@ -68,7 +69,7 @@ byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jo
 const authStatus=byId("auth-status"),loginButton=byId("login-button"),logoutButton=byId("logout-button");
 async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
-logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers:{Origin:window.location.origin}});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
+logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const headers=await csrfHeaders();const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
 
 byId("provider-billing-mode").addEventListener("change",refreshGenerationChoices);
 byId("provider-manage-select").addEventListener("change",()=>{providerModels=[];setOptions(byId("provider-model-select"),"Load models from selected profile",[],x=>x,x=>x);updateManagedActions();});
