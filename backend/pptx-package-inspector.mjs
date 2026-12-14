@@ -123,12 +123,16 @@ export function inspectPptxPackage(input) {
     if (offset + 30 > directoryOffset || buffer.readUInt32LE(offset) !== LOCAL_SIGNATURE) fail("pptx_invalid_local_header");
     const localFlags = buffer.readUInt16LE(offset + 6);
     const localMethod = buffer.readUInt16LE(offset + 8);
+    const localCrc = buffer.readUInt32LE(offset + 14);
+    const localCompressedSize = buffer.readUInt32LE(offset + 18);
+    const localUncompressedSize = buffer.readUInt32LE(offset + 22);
     const localNameLength = buffer.readUInt16LE(offset + 26);
     const localExtraLength = buffer.readUInt16LE(offset + 28);
     const localNameStart = offset + 30;
     const dataStart = localNameStart + localNameLength + localExtraLength;
     const dataEnd = dataStart + entry.compressedSize;
     if (localFlags !== entry.flags || localMethod !== entry.method || dataEnd > directoryOffset) fail("pptx_invalid_local_header");
+    if ((entry.flags & 0x0008) === 0 && (localCrc !== entry.expectedCrc || localCompressedSize !== entry.compressedSize || localUncompressedSize !== entry.uncompressedSize)) fail("pptx_invalid_local_header");
     const localName = decodeUtf8(buffer.subarray(localNameStart, localNameStart + localNameLength));
     if (localName !== entry.name) fail("pptx_invalid_local_header");
     const compressed = buffer.subarray(dataStart, dataEnd);
