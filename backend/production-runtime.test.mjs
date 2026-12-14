@@ -17,3 +17,10 @@ test("single admin activation is opt-in and never accepts a caller-provided auth
  assert.throws(()=>createProductionRuntime({...base,env:{...env,ADMIN_OIDC_SUBJECT:"other-subject"}}),/Private identity access configuration/);
  assert.throws(()=>createProductionRuntime({...base,env:{...env,ALLOWED_OIDC_SUBJECTS:JSON.stringify(["one","two"])}}),/Private identity access configuration/);
 });
+
+test("production runtime requires production mode and a bounded OIDC client secret", () => {
+ assert.throws(() => validateProductionConfig({...env, NODE_ENV:"development"}), /NODE_ENV/);
+ assert.throws(() => validateProductionConfig({...env, OIDC_CLIENT_SECRET:"short"}), /OIDC_CLIENT_SECRET/);
+ assert.throws(() => validateProductionConfig({...env, OIDC_CLIENT_SECRET:"x".repeat(4097)}), /OIDC_CLIENT_SECRET/);
+ assert.equal(validateProductionConfig({...env, OIDC_CLIENT_SECRET:"a".repeat(32)}).oidcClientId, env.OIDC_CLIENT_ID);
+});

@@ -9,7 +9,9 @@ function validEnv() {
     APP_ORIGIN: "https://app.example.test",
     DATABASE_URL: "postgresql://app_user:placeholder-password@db.example.test:5432/app",
     VAULT_MASTER_KEY: randomBytes(32).toString("base64"),
-    SESSION_AUDIENCE: "ai-team-control-center",
+    OIDC_AUTHORIZATION_ENDPOINT: "https://identity.example.test/authorize",
+    OIDC_REDIRECT_URI: "https://app.example.test/auth/callback",
+    OIDC_AUDIENCE: "ai-team-control-center",
     OIDC_ISSUER: "https://identity.example.test/",
     OIDC_CLIENT_ID: "example-client-id",
     OIDC_CLIENT_SECRET: "example-client-secret-long-enough",
@@ -34,8 +36,9 @@ test("missing required values are reported by name only", () => {
   const report = inspectProductionRuntimeConfiguration({ NODE_ENV: "production" });
   assert.equal(report.configured, false);
   assert.deepEqual(report.missing, [
-    "APP_ORIGIN", "DATABASE_URL", "VAULT_MASTER_KEY", "SESSION_AUDIENCE",
-    "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "ALLOWED_OIDC_SUBJECTS", "ADMIN_OIDC_SUBJECT"
+    "APP_ORIGIN", "DATABASE_URL", "VAULT_MASTER_KEY", "OIDC_ISSUER",
+    "OIDC_AUTHORIZATION_ENDPOINT", "OIDC_REDIRECT_URI", "OIDC_CLIENT_ID",
+    "OIDC_CLIENT_SECRET", "OIDC_AUDIENCE", "ALLOWED_OIDC_SUBJECTS", "ADMIN_OIDC_SUBJECT"
   ]);
 });
 
@@ -98,4 +101,35 @@ test("private access requires exactly three unique subjects and the admin among 
   env.ALLOWED_OIDC_SUBJECTS = JSON.stringify(["admin-subject", "member-one", "member-two"]);
   assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);
   assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("member-one"), false);
+});
+
+test("preflight uses the same OIDC endpoint and audience names as production runtime", () => {
+  const env = validEnv();
+  delete env.OIDC_AUTHORIZATION_ENDPOINT;
+  delete env.OIDC_REDIRECT_URI;
+  delete env.OIDC_AUDIENCE;
+  env.SESSION_AUDIENCE = "legacy-name";
+  const report = inspectProductionRuntimeConfiguration(env);
+  assert.deepEqual(report.missing, ["OIDC_AUTHORIZATION_ENDPOINT", "OIDC_REDIRECT_URI", "OIDC_AUDIENCE"]);
+  assert.equal(report.configured, false);
+});
+
+test("preflight rejects malformed OIDC endpoints and client secrets", () => {
+  const env = validEnv();
+  env.OIDC_AUTHORIZATION_ENDPOINT = "http://identity.example.test/authorize";
+  env.OIDC_REDIRECT_URI = "javascript:alert(1)";
+  env.OIDC_CLIENT_SECRET = "short";
+  const report = inspectProductionRuntimeConfiguration(env);
+  assert.ok(report.invalid.includes("OIDC_AUTHORIZATION_ENDPOINT"));
+  assert.ok(report.invalid.includes("OIDC_REDIRECT_URI"));
+  assert.ok(report.invalid.includes("OIDC_CLIENT_SECRET"));
+});
+
+test("preflight never returns any OIDC subject or credential value", () => {
+  const env = validEnv();
+  const report = inspectProductionRuntimeConfiguration(env);
+  const serialized = JSON.stringify(report);
+  for (const key of ["OIDC_CLIENT_SECRET", "ADMIN_OIDC_SUBJECT", "ALLOWED_OIDC_SUBJECTS"]) {
+    assert.equal(serialized.includes(env[key]), false);
+  }
 });

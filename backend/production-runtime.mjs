@@ -52,12 +52,15 @@ function httpsUrl(value, key, originOnly = false) {
   return originOnly ? parsed.origin : parsed.href;
 }
 export function validateProductionConfig(env = process.env) {
+  if (env.NODE_ENV !== "production") throw new Error("NODE_ENV must be production.");
   const appOrigin = httpsUrl(required(env, "APP_ORIGIN"), "APP_ORIGIN", true);
   const oidcIssuer = httpsUrl(required(env, "OIDC_ISSUER"), "OIDC_ISSUER");
   const oidcAuthorizationEndpoint = httpsUrl(required(env, "OIDC_AUTHORIZATION_ENDPOINT"), "OIDC_AUTHORIZATION_ENDPOINT");
   const oidcRedirectUri = httpsUrl(required(env, "OIDC_REDIRECT_URI"), "OIDC_REDIRECT_URI");
   const oidcClientId = required(env, "OIDC_CLIENT_ID");
   if (oidcClientId.length > 512) throw new Error("OIDC_CLIENT_ID is too long.");
+  const oidcClientSecret = required(env, "OIDC_CLIENT_SECRET");
+  if (oidcClientSecret.length < 16 || oidcClientSecret.length > 4096) throw new Error("OIDC_CLIENT_SECRET must be from 16 to 4096 characters.");
   const oidcAudience = required(env, "OIDC_AUDIENCE");
   const databaseUrl = required(env, "DATABASE_URL");
   let databaseProtocol = "";

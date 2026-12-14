@@ -1,11 +1,14 @@
 const REQUIRED = Object.freeze([
+  "NODE_ENV",
   "APP_ORIGIN",
   "DATABASE_URL",
   "VAULT_MASTER_KEY",
-  "SESSION_AUDIENCE",
   "OIDC_ISSUER",
+  "OIDC_AUTHORIZATION_ENDPOINT",
+  "OIDC_REDIRECT_URI",
   "OIDC_CLIENT_ID",
   "OIDC_CLIENT_SECRET",
+  "OIDC_AUDIENCE",
   "ALLOWED_OIDC_SUBJECTS",
   "ADMIN_OIDC_SUBJECT"
 ]);
@@ -45,30 +48,38 @@ function validVaultKey(value) {
 }
 
 /**
- * Inspect required production environment configuration without returning or
- * logging any supplied values. This is a static configuration check only:
- * it does not connect to PostgreSQL, verify OIDC, initialize a KMS, or enable
- * provider routes/workers.
+ * Static preflight for the exact production-runtime environment contract.
+ * It never returns or logs configured values and performs no network/database
+ * access. The injected OIDC code-exchange adapter must read its client secret
+ * from the trusted server environment, never from browser input.
  */
 export function inspectProductionRuntimeConfiguration(env = process.env) {
   const missing = REQUIRED.filter(name => !nonEmpty(env, name));
   const invalid = [];
+  if (nonEmpty(env, "NODE_ENV") && env.NODE_ENV !== "production") invalid.push("NODE_ENV");
   if (nonEmpty(env, "APP_ORIGIN") && !validHttpsUrl(env.APP_ORIGIN, { originOnly: true })) invalid.push("APP_ORIGIN");
   if (nonEmpty(env, "DATABASE_URL") && !validDatabaseUrl(env.DATABASE_URL)) invalid.push("DATABASE_URL");
   if (nonEmpty(env, "VAULT_MASTER_KEY") && !validVaultKey(env.VAULT_MASTER_KEY)) invalid.push("VAULT_MASTER_KEY");
-  if (nonEmpty(env, "SESSION_AUDIENCE") && env.SESSION_AUDIENCE.trim().length > 256) invalid.push("SESSION_AUDIENCE");
   if (nonEmpty(env, "OIDC_ISSUER") && !validHttpsUrl(env.OIDC_ISSUER)) invalid.push("OIDC_ISSUER");
-  if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 256) invalid.push("OIDC_CLIENT_ID");
+  if (nonEmpty(env, "OIDC_AUTHORIZATION_ENDPOINT") && !validHttpsUrl(env.OIDC_AUTHORIZATION_ENDPOINT)) invalid.push("OIDC_AUTHORIZATION_ENDPOINT");
+  if (nonEmpty(env, "OIDC_REDIRECT_URI") && !validHttpsUrl(env.OIDC_REDIRECT_URI)) invalid.push("OIDC_REDIRECT_URI");
+  if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 512) invalid.push("OIDC_CLIENT_ID");
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.length < 16 || env.OIDC_CLIENT_SECRET.length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
+  if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && env.ADMIN_OIDC_SUBJECT.trim().length > 255) invalid.push("ADMIN_OIDC_SUBJECT");
   if (nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) {
     try {
       const subjects = JSON.parse(env.ALLOWED_OIDC_SUBJECTS);
-      if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) invalid.push("ALLOWED_OIDC_SUBJECTS");
-    } catch { invalid.push("ALLOWED_OIDC_SUBJECTS"); }
+      if (!Array.isArray(subjects) || subjects.length !== 3 ||
+          subjects.some(value => typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255) ||
+          new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) {
+        invalid.push("ALLOWED_OIDC_SUBJECTS");
+      }
+    } catch {
+      invalid.push("ALLOWED_OIDC_SUBJECTS");
+    }
   }
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && !nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) invalid.push("ALLOWED_OIDC_SUBJECTS");
-  if (env.NODE_ENV !== "production") invalid.push("NODE_ENV");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
   return Object.freeze({
