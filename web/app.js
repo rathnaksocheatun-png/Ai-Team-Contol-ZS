@@ -223,3 +223,18 @@ if(designSlideGenerate){
  designSlideGenerate.disabled=true;
  designSlideGenerate.title="Enabled after secure PDF/PPTX processing and content-preservation tests are complete.";
 }
+
+
+// Phase 75/76: Trend AI controls remain locked until server-side Admin
+// authorization, private material processing, and media-only member APIs exist.
+const trendAdminPanel=byId("trend-ai-admin");
+const trendTrainingFiles=byId("trend-ai-training-files");
+const trendTrainingPrompt=byId("trend-ai-admin-instructions");
+const trendTrainingSubmit=byId("trend-ai-submit-training");
+if(trendAdminPanel) trendAdminPanel.hidden=true;
+if(trendTrainingFiles) trendTrainingFiles.disabled=true;
+if(trendTrainingPrompt) trendTrainingPrompt.disabled=true;
+if(trendTrainingSubmit){
+ trendTrainingSubmit.disabled=true;
+ trendTrainingSubmit.title="Available after server-verified Admin authorization and secure training pipeline are implemented.";
+}
