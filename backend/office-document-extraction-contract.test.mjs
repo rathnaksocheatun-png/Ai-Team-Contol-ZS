@@ -47,7 +47,7 @@ test("maps Office output to Admin review evidence without approving it", () => {
   const review = buildOfficeAdminReviewInput(extraction);
   assert.equal(review.reviewStatus, "pending_admin_review");
   assert.equal(review.evidenceRecords[0].pageOrSlide, 1);
-  assert.equal(review.evidenceRecords[0].confidence, 1);
+  assert.equal(review.evidenceRecords[0].confidence, null);
 });
 
 test("rejects malformed unit order, wrong format shape, invalid runs and table dimensions", () => {
