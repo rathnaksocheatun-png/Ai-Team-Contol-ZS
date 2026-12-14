@@ -12,7 +12,7 @@ function normalizeMigrations(migrations) {
   const sorted = [...migrations].sort((a, b) => a.version.localeCompare(b.version));
   const seen = new Set();
   for (const item of sorted) {
-    if (!item || typeof item.version !== "string" || !/^\\d{3}_[a-z0-9_]+\\.sql$/.test(item.version) || typeof item.sql !== "string" || !item.sql.trim()) throw new TypeError("Invalid migration definition.");
+    if (!item || typeof item.version !== "string" || !/^\d{3}_[a-z0-9_]+\.sql$/.test(item.version) || typeof item.sql !== "string" || !item.sql.trim()) throw new TypeError("Invalid migration definition.");
     if (seen.has(item.version)) throw new TypeError("Duplicate migration version.");
     seen.add(item.version);
   }
