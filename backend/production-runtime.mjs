@@ -113,7 +113,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     if (!claims) { const error = new Error("Authentication required."); error.code = "unauthorized"; throw error; }
     return { issuer: claims.iss, subject: claims.sub, audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp };
   };
-  const authenticate = createVerifiedAuthContext({ userStore, verifySession, identityPolicy });
+  const authenticate = createVerifiedAuthContext({ userStore, verifySession, identityPolicy: config.identityPolicy });
   const csrf = createSessionCsrfAdapters({ readSessionToken: cookies.readSessionToken, sessionService });
   let githubAppApi = null;
   let githubAccountStore = null;
