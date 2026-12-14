@@ -22,3 +22,5 @@ Status: migration 016 and an owner-scoped PostgreSQL provider-limit store are ad
 8. Keep worker disabled until review and all acceptance tests pass.
 
 PR #38 remains Draft and must not be merged or deployed automatically.
+
+Migration catalog review assertions now include migration 016; provider-limit-store pagination tests use the default bounded page size when zero is supplied.
