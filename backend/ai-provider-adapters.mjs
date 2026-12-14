@@ -121,16 +121,16 @@ export class AIProviderAdapter {
     if (this.providerId === "openai" || this.providerId === "deepseek" || this.providerId === "xai") {
       url = PROVIDERS[this.providerId].endpoint;
       headers.Authorization = "Bearer " + credential;
-      body = { model: profile.model, messages: [{ role: "user", content: request.prompt }], max_tokens: request.maxOutputTokens, stream: false };
+      body = { model: profile.model, messages: [...(request.systemPrompt ? [{ role: "system", content: request.systemPrompt }] : []), { role: "user", content: request.prompt }], max_tokens: request.maxOutputTokens, stream: false };
     } else if (this.providerId === "anthropic") {
       url = PROVIDERS.anthropic.endpoint;
       headers["x-api-key"] = credential;
       headers["anthropic-version"] = "2023-06-01";
-      body = { model: profile.model, max_tokens: request.maxOutputTokens, messages: [{ role: "user", content: request.prompt }] };
+      body = { model: profile.model, max_tokens: request.maxOutputTokens, ...(request.systemPrompt ? { system: request.systemPrompt } : {}), messages: [{ role: "user", content: request.prompt }] };
     } else {
       url = PROVIDERS.google.endpoint + model + ":generateContent";
       headers["x-goog-api-key"] = credential;
-      body = { contents: [{ role: "user", parts: [{ text: request.prompt }] }], generationConfig: { maxOutputTokens: request.maxOutputTokens } };
+      body = { ...(request.systemPrompt ? { systemInstruction: { parts: [{ text: request.systemPrompt }] } } : {}), contents: [{ role: "user", parts: [{ text: request.prompt }] }], generationConfig: { maxOutputTokens: request.maxOutputTokens } };
     }
 
     let response;
