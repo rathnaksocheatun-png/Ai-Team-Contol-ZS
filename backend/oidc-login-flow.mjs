@@ -24,7 +24,7 @@ export function createOidcLoginFlow({ issuer, authorizationEndpoint, clientId, r
     const tokenResponse = await exchangeCode({ code, redirectUri: callbackUrl.href, codeVerifier: transaction.codeVerifier, clientId, issuer: issuerUrl.href });
     if (!tokenResponse || typeof tokenResponse.idToken !== "string" || tokenResponse.idToken.length > 16384) throw invalid();
     const claims = await verifyIdToken(tokenResponse.idToken, { issuer: issuerUrl.href, audience: clientId, nonce: transaction.nonce });
-    if (!claims || claims.iss !== issuerUrl.href || claims.nonce !== transaction.nonce || typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255) throw invalid();
+    const audienceMatches = Array.isArray(claims?.aud) ? claims.aud.includes(clientId) : claims?.aud === clientId;\n    if (!claims || claims.iss !== issuerUrl.href || !audienceMatches || claims.nonce !== transaction.nonce || typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 || !Number.isInteger(claims.exp) || !Number.isInteger(claims.iat) || claims.exp <= Math.floor(current / 1000) || claims.iat > Math.floor(current / 1000) + 60 || claims.exp <= claims.iat) throw invalid();
     const sessionToken = await sessionService.issue({ issuer: issuerUrl.href, subject: claims.sub });
     if (typeof sessionToken !== "string" || sessionToken.length < 20 || sessionToken.length > 16384) throw new Error("Session issuance failed.");
     await writeSessionCookie(response, sessionToken); return Object.freeze({ authenticated: true });
