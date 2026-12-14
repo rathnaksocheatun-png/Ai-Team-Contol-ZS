@@ -20,10 +20,11 @@ GET /health only. Other routes return 404. Provider management controller functi
 - Phase 9: PostgreSQL user/profile adapters and verified-auth integration seam.
 - Phase 10: fixed-endpoint adapters for OpenAI, Anthropic, Gemini, and DeepSeek plus a backend gateway.
 - Phase 11: owner-scoped provider management controller boundary and normalized generation API contract.
+- Phase 15: PostgreSQL encrypted-secret storage adapter and a fail-closed production composition root for the existing auth, vault, provider, and HTTP layers.
 
 Phase 10/11 tests use mock dependencies; they do not call external AI services. New/replaced credentials remain unverified until a real provider verification workflow is implemented.
 
 Keep credentials backend-only. Never use an in-memory test store for real credentials. Production requires a maintained identity provider, durable vault/KMS key lifecycle, database, TLS, CSRF/origin controls, request-size limits, rate limits, usage limits, audit logging, and security review.
 
 ## Not implemented
-Production login/sessions/OAuth, GitHub App authorization, durable vault/KMS/key rotation, database provisioning or migration execution, provider HTTP routes, API-key UI, provider verification, task workers, merge, or deployment.
+Production login/session issuance and OIDC signature verification, GitHub App authorization, cloud database provisioning and migration execution, KMS/master-key lifecycle, API-key UI activation, task workers, merge, or deployment. Phase 15 provides injectable runtime composition only; it does not supply those external services.
