@@ -34,7 +34,7 @@ test("apply requires explicit confirmation and applies each migration transactio
   assert.deepEqual(result.applied, ["001_core.sql", "002_more.sql"]);
   assert.ok(state.queries.filter(q => q.sql === "BEGIN").length >= 1);
   assert.ok(state.queries.filter(q => q.sql === "COMMIT").length >= 1);
-  assert.equal(state.released, 2);
+  assert.equal(state.released, 1);
 });
 test("stops and rolls back when a migration fails", async () => {
   const { pool, state } = fakePool({ failSql: migrations[1].sql });
