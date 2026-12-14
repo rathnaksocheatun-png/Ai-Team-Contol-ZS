@@ -10,7 +10,9 @@ export class AIProviderGateway {
     this.vault = vault;
     this.adapters = adapters;
     if (learningMemoryStore !== null && typeof learningMemoryStore.getApprovedContext !== "function") throw new TypeError("A trusted shared learning memory store is required.");
-    this.learningMemoryStore = learningMemoryStore;\n    if (!sharedMemoryBudget || !Number.isSafeInteger(sharedMemoryBudget.maxEntries) || sharedMemoryBudget.maxEntries < 1 || sharedMemoryBudget.maxEntries > 50 || !Number.isSafeInteger(sharedMemoryBudget.maxChars) || sharedMemoryBudget.maxChars < 1 || sharedMemoryBudget.maxChars > 20000) throw new TypeError("Shared memory budget is invalid.");\n    this.sharedMemoryBudget = Object.freeze({ ...sharedMemoryBudget });
+    this.learningMemoryStore = learningMemoryStore;
+    if (!sharedMemoryBudget || !Number.isSafeInteger(sharedMemoryBudget.maxEntries) || sharedMemoryBudget.maxEntries < 1 || sharedMemoryBudget.maxEntries > 50 || !Number.isSafeInteger(sharedMemoryBudget.maxChars) || sharedMemoryBudget.maxChars < 1 || sharedMemoryBudget.maxChars > 20000) throw new TypeError("Shared memory budget is invalid.");
+    this.sharedMemoryBudget = Object.freeze({ ...sharedMemoryBudget });
   }
 
   async generate({ userId, profiles, profileId, prompt, role = "developer", taskType = "general", context = null, includeSharedMemory = true, outputFormat = "text", maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
