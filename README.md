@@ -18,7 +18,8 @@ Standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, Cl
 - Workflow is manually started; no AI work or repository mutation starts without explicit approval.
 - Select GitHub account and repository explicitly for every run.
 - Approval binds user, account, repository, and plan; changes require fresh approval.
-- User alone approves PR merges and deployments. Never merge or deploy automatically.
+- User must approve every PR merge; the AI never merges on its own.
+- After an approved merge and passing release checks, deployment may run automatically to the explicitly configured hosting target. Production hosting, secrets, and first activation require adult/operator review; never deploy to an unconfigured target.
 - Stop scheduling AI work when the task completes.
 - Keep provider credentials and GitHub authorization tokens on a trusted backend.
 - Obtain appropriate adult review before enabling paid services or billing.
@@ -33,4 +34,4 @@ cd backend
 npm test
 npm start
 ```
-Then open http://127.0.0.1:3000/health. This project intentionally does not deploy anything.
+Then open http://127.0.0.1:3000/health. Automatic deployment is a planned post-merge workflow and remains disabled until a hosting target, protected environment, and required runtime configuration are reviewed and configured.
