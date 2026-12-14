@@ -5,6 +5,7 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend-tests.yml"
+      - ".github/workflows/railway-staging.yml"
   workflow_dispatch:
 
 permissions:
