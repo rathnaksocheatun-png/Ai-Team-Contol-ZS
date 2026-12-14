@@ -41,7 +41,7 @@ The five-provider prompt registry now has a shared `website_app_bot` task type. 
 - User journeys and screen planning for websites/apps; clear conversational flows and helpful fallback for bots.
 - Preserve existing features and brand unless the user explicitly requests a redesign.
 
-A prompt-level test checks that all five provider profiles receive the shared UX/UI contract. This instruction is not itself proof that a generated interface is good or accessible; implementation and viewport/interaction testing remain required.
+The prompt-level test checks that all five provider profiles receive the shared UX/UI contract. The AI team orchestrator now accepts the explicit `website_app_bot` task type and forwards both that task type and each member's actual role to the gateway, so the shared task contract is selected for Planner, Developer, Reviewer, and Coordinator calls. Tests were added for this routing. This instruction is not itself proof that a generated interface is good or accessible; implementation and viewport/interaction testing remain required. The production execution worker remains disabled, so this is governed prompt/orchestration code, not an active live product builder.
 
 ## Findings and remaining blockers
 
