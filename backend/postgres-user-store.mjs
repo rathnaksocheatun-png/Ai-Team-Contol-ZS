@@ -25,7 +25,7 @@ export class PostgresUserStore {
     if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
       throw new TypeError("issuer must be an HTTPS URL.");
     }
-    const authSubject = trustedIssuer.replace(/\/$/, "") + "|" + trustedSubject;
+    const authSubject = trustedIssuer + "|" + trustedSubject;
     const result = await this.pool.query(
       `INSERT INTO app_users (id, auth_subject)
        VALUES ($1, $2)

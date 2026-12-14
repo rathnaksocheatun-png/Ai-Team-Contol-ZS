@@ -12,7 +12,7 @@ test("maps verified issuer and subject to a stable app user id", async () => {
   const store = new PostgresUserStore({ pool, makeId: () => "22222222-2222-4222-8222-222222222222" });
   const id = await store.resolveVerifiedIdentity({ issuer: "https://identity.example/", subject: "sub-123" });
   assert.equal(id, "11111111-1111-4111-8111-111111111111");
-  assert.equal(calls[0].values[1], "https://identity.example|sub-123");
+  assert.equal(calls[0].values[1], "https://identity.example/|sub-123");
   assert.match(calls[0].sql, /ON CONFLICT \(auth_subject\)/);
 });
 
