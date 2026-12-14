@@ -40,3 +40,90 @@ test("requires lease generation on worker mutations and rejects stale lease",asy
  const {store}=repo({onQuery(sql){if(sql.includes("SELECT * FROM office_processing_jobs WHERE id=$1 FOR UPDATE"))return{rows:[row]};return{rows:[]};}});
  await assert.rejects(()=>store.complete({jobId,workerId:"worker-1",leaseGeneration:1,resultDigest}),e=>e.code==="office_job_lease_invalid");
 });
+
+
+function queueRow(overrides={}) {
+ return {id:jobId,owner_user_id:owner,source_id:"source-1",job_type:"office_pptx_inspect",idempotency_key:"idem-1",request_digest:digest,status:"queued",attempt_count:0,lease_generation:"0",max_attempts:5,available_at:now,lease_owner:null,lease_expires_at:null,cancel_requested_at:null,result_digest:null,safe_error_code:null,created_at:now,updated_at:now,...overrides};
+}
+function concurrentQueuePool(initialRows) {
+ const rows=new Map(initialRows.map(row=>[row.id,{...row}])),locks=new Set(),events=[];
+ function client(){
+  return {async query(sql,values=[]){
+   if(sql==="BEGIN")return{rows:[]};
+   if(sql==="COMMIT"||sql==="ROLLBACK")return{rows:[]};
+   if(sql.startsWith("SELECT * FROM office_processing_jobs WHERE status IN")){
+    const candidate=[...rows.values()].filter(row=>["queued","retry_wait"].includes(row.status)&&Date.parse(row.available_at)<=Date.parse(values[0])&&row.attempt_count<row.max_attempts&&!locks.has(row.id)).sort((a,b)=>Date.parse(a.available_at)-Date.parse(b.available_at))[0];
+    if(!candidate)return{rows:[]};
+    locks.add(candidate.id);
+    return{rows:[{...candidate}]};
+   }
+   if(sql.startsWith("UPDATE office_processing_jobs SET status='leased'")){
+    const row=rows.get(values[0]);if(!row)return{rows:[]};
+    Object.assign(row,{status:"leased",lease_owner:values[1],lease_expires_at:values[2],attempt_count:row.attempt_count+1,lease_generation:String(Number(row.lease_generation)+1),safe_error_code:null,updated_at:values[3]});
+    return{rows:[{...row}]};
+   }
+   if(sql.startsWith("INSERT INTO office_processing_job_events")){
+    events.push({sql,values});return{rows:[]};
+   }
+   return{rows:[]};
+  },release(){for(const id of locks)locks.delete(id);}};
+ }
+ return {pool:{async connect(){return client();},async query(){return{rows:[]};}},rows,events};
+}
+
+test("two concurrent workers cannot claim the same queued job",async()=>{
+ const fake=concurrentQueuePool([queueRow()]);
+ const storeA=new PostgresOfficeJobQueueRepository({pool:fake.pool,now:()=>new Date(now)});
+ const storeB=new PostgresOfficeJobQueueRepository({pool:fake.pool,now:()=>new Date(now)});
+ const [a,b]=await Promise.all([
+  storeA.claimNext({workerId:"worker-a"}),
+  storeB.claimNext({workerId:"worker-b"})
+ ]);
+ assert.equal([a,b].filter(Boolean).length,1);
+ assert.equal(fake.events.length,1);
+ assert.equal(fake.rows.get(jobId).attempt_count,1);
+ assert.ok(["worker-a","worker-b"].includes(fake.rows.get(jobId).lease_owner));
+});
+
+test("cancellation of a running job records a request without stealing its active lease",async()=>{
+ const running=queueRow({status:"running",attempt_count:1,lease_generation:"1",lease_owner:"worker-1",lease_expires_at:"2026-12-15T00:01:00.000Z"});
+ const calls=[];
+ const {store}=repo({onQuery(sql,values){
+  calls.push({sql,values});
+  if(sql.startsWith("SELECT * FROM office_processing_jobs WHERE id=$1 FOR UPDATE"))return{rows:[running]};
+  if(sql.startsWith("UPDATE office_processing_jobs SET status=$2"))return{rows:[{...running,cancel_requested_at:now,updated_at:now}]};
+  return{rows:[]};
+ }});
+ const result=await store.requestCancel({jobId,actorUserId:owner,actorRole:"owner"});
+ assert.equal(result.status,"running");
+ assert.equal(result.cancelRequestedAt,now);
+ const update=calls.find(x=>x.sql.startsWith("UPDATE office_processing_jobs SET status=$2"));
+ assert.equal(update.values[3],false);
+ assert.ok(calls.some(x=>x.sql.includes("INSERT INTO office_processing_job_events")));
+});
+
+test("expired lease recovery uses SKIP LOCKED and atomically records retry state",async()=>{
+ const expired=queueRow({status:"running",attempt_count:1,lease_generation:"4",lease_owner:"worker-old",lease_expires_at:"2026-12-14T23:59:00.000Z"});
+ const calls=[];
+ const {store}=repo({onQuery(sql,values){
+  calls.push({sql,values});
+  if(sql.startsWith("SELECT * FROM office_processing_jobs WHERE status IN ('leased','running')"))return{rows:[expired]};
+  if(sql.startsWith("UPDATE office_processing_jobs SET status=$2"))return{rows:[{...expired,status:"retry_wait",available_at:"2026-12-15T00:00:05.000Z",lease_owner:null,lease_expires_at:null,safe_error_code:"worker_lease_expired",updated_at:now}]};
+  return{rows:[]};
+ }});
+ const [result]=await store.expireLeases({limit:10});
+ assert.equal(result.status,"retry_wait");
+ assert.match(calls.find(x=>x.sql.startsWith("SELECT * FROM office_processing_jobs WHERE status IN")).sql,/FOR UPDATE SKIP LOCKED/);
+ assert.ok(calls.some(x=>x.sql.includes("INSERT INTO office_processing_job_events")));
+});
+
+test("audit event failure rolls back the associated job transaction",async()=>{
+ const {store,calls}=repo({onQuery(sql){
+  if(sql.includes("INSERT INTO office_processing_jobs"))return{rows:[{...queueRow(),created_at:now,updated_at:now}]};
+  if(sql.includes("INSERT INTO office_processing_job_events"))throw new Error("audit insert failed");
+  return{rows:[]};
+ }});
+ await assert.rejects(()=>store.enqueue(input),/audit insert failed/);
+ assert.ok(calls.some(x=>x.sql==="ROLLBACK"));
+ assert.ok(calls.some(x=>x.sql==="RELEASE"));
+});
