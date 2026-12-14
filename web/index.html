@@ -15,6 +15,7 @@
       <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span>TEAM CONTROL<small>CENTER</small></span></a>
       <p class="nav-label">WORKSPACE</p>
       <a class="nav-item active" href="#overview">◫ <span>Overview</span></a>
+      <a class="nav-item" href="#design-slide">✧ <span>Design Slide</span></a>
       <a class="nav-item" href="#new-task">＋ <span>New task</span></a>
       <a class="nav-item" href="#team">◎ <span>AI team</span></a>
       <a class="nav-item" href="#providers">⌘ <span>Providers</span></a>
@@ -28,6 +29,42 @@
         <div class="auth-controls"><span id="auth-status" class="preview-tag">Checking sign-in…</span><button id="login-button" class="primary" type="button" hidden>Sign in</button><button id="logout-button" class="secondary" type="button" hidden>Sign out</button></div>
       </header>
       <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This workspace can prepare approval-bound review records. AI provider calls, API charges, repository writes, merge and deployment remain disabled here.</p></div></section>
+      <section class="panel design-slide-panel" id="design-slide">
+        <div class="section-heading"><div><p class="eyebrow">CREATIVE WORKSPACE / PHASE 67</p><h2>🎨 Design Slide</h2></div><span class="step-number">STUDENT EDITION</span></div>
+        <p class="muted design-slide-intro">Upload an existing PowerPoint, describe the visual style you want, and prepare a redesigned, editable presentation. The original content must remain protected.</p>
+        <div class="design-slide-grid">
+          <div class="design-slide-upload">
+            <label for="design-slide-file">Upload an existing PowerPoint</label>
+            <div class="slide-dropzone">
+              <span class="slide-upload-icon" aria-hidden="true">⇧</span>
+              <strong>Choose a .pptx file</strong>
+              <small>PowerPoint presentation · Maximum 50 MB</small>
+              <input id="design-slide-file" type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+            </div>
+            <div id="design-slide-file-info" class="design-slide-file-info" role="status" aria-live="polite">No presentation selected. Your file stays on this device in this preview.</div>
+          </div>
+          <div class="design-slide-prompt">
+            <label for="design-slide-prompt">Tell AI how you want the slides redesigned
+              <textarea id="design-slide-prompt" rows="6" maxlength="3000" placeholder="Example: Make this presentation modern and attractive for a university class. Use a clean blue-and-white theme, improve spacing and typography, and add subtle animations. Keep every original word, number, chart, and table unchanged."></textarea>
+              <span class="field-hint">By default, your prompt changes visual design only—not the original wording or data.</span>
+            </label>
+          </div>
+        </div>
+        <div class="design-slide-options">
+          <div><strong>Animation style</strong><span>Optional presentation effects</span></div>
+          <select id="design-slide-animation" disabled aria-label="Animation style">
+            <option value="none">No animation</option>
+            <option value="subtle" selected>Subtle and professional</option>
+            <option value="dynamic">Dynamic</option>
+          </select>
+          <div class="design-slide-preservation"><strong>Content protection</strong><span>Original file stays unchanged · Text and data validation required before export</span></div>
+        </div>
+        <div class="design-slide-actions">
+          <button id="design-slide-generate" class="primary" type="button" disabled>Design my slides with AI</button>
+          <span id="design-slide-status" class="status" role="status" aria-live="polite">Preview only — AI processing and PowerPoint export are not enabled yet.</span>
+        </div>
+        <div class="design-slide-lock" role="note"><strong>Content-preservation rule</strong><p>Before a redesigned file can be exported, the system must compare the original and new presentation to verify slide order, text, tables, chart data, notes, links, and media. If content is missing or cannot be checked, export must be blocked. Your original presentation must always remain recoverable.</p></div>
+      </section>
       <section class="stats-grid" aria-label="Workspace summary">
         <article class="stat-card"><span class="stat-label">AI PROVIDERS</span><strong>5</strong><small>Not connected</small></article>
         <article class="stat-card"><span class="stat-label">ACTIVE TASKS</span><strong>0</strong><small>No jobs running</small></article>
