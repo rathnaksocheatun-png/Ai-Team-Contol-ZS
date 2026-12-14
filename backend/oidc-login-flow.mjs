@@ -7,7 +7,8 @@ export function createOidcLoginFlow({ issuer, authorizationEndpoint, clientId, r
   const issuerUrl = safeUrl(issuer, "OIDC issuer"); const authorizationUrl = safeUrl(authorizationEndpoint, "OIDC authorization endpoint"); const callbackUrl = safeUrl(redirectUri, "OIDC redirect URI");
   if (typeof clientId !== "string" || !clientId.trim() || clientId.length > 512) throw new TypeError("OIDC client ID is required.");
   if (!transactionStore || typeof transactionStore.put !== "function" || typeof transactionStore.consume !== "function") throw new TypeError("Atomic durable login transaction storage is required.");
-  for (const [name, fn] of Object.entries({ exchangeCode, verifyIdToken, sessionService, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession })) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
+  for (const [name, fn] of Object.entries({ exchangeCode, verifyIdToken, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession })) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
+  if (!sessionService || typeof sessionService.issue !== "function") throw new TypeError("sessionService.issue adapter is required.");
   if (!Number.isInteger(transactionTtlMs) || transactionTtlMs < 60000 || transactionTtlMs > 600000) throw new RangeError("Login transaction lifetime is invalid.");
   async function beginLogin() {
     const state = b64url(randomBytes(32)); const nonce = b64url(randomBytes(32)); const verifier = b64url(randomBytes(32));
