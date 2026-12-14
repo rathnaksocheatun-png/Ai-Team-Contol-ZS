@@ -10,6 +10,21 @@ const signal=()=>new AbortController().signal;
 test("requires exactly four unique verified profiles and all named roles",()=>{assert.equal(validateTeamAssignments({task,profiles,assignments}).length,4);assert.throws(()=>validateTeamAssignments({task,profiles,assignments:assignments.slice(0,3)}));assert.throws(()=>validateTeamAssignments({task,profiles,assignments:assignments.map(x=>({...x,profileId:"p0"}))}));assert.throws(()=>validateTeamAssignments({task,profiles:profiles.map((p,i)=>i===2?{...p,status:"error"}:p),assignments}));});
 test("rejects unapproved tasks and changed plans before provider calls",()=>{assert.throws(()=>validateTeamAssignments({task:{...task,status:"draft"},profiles,assignments}));assert.throws(()=>validateTeamAssignments({task:{...task,plan:"changed"},profiles,assignments}));});
 test("runs three specialist reports then one coordinator synthesis",async()=>{const calls=[];const gateway={async generate(args){calls.push(args);return{providerId:"test",model:"mock",content:JSON.stringify({findings:["Reviewed scope"],evidence:["Local fixture evidence"],assumptions:[],risks:[],proposedChange:"Keep implementation within approved plan",tests:["Add regression coverage"],conflicts:[]})};}};const team=createAITeamOrchestrator({gateway});const result=await team.execute({userId:"user-1",task,taskDescription:"Improve accessibility",profiles,assignments,signal:signal()});assert.equal(calls.length,4);assert.deepEqual(calls.slice(0,3).map(x=>x.profileId).sort(),["p0","p1","p2"]);assert.equal(calls[3].profileId,"p3");assert.equal(result.status,"review_ready");assert.equal(result.reports.length,3);assert.equal(result.executionSideEffects,false);assert.match(calls[3].prompt,/Structured collaboration review/);});
+test("forwards Website App Bot UX UI task type and exact role to every selected provider",async()=>{
+ const calls=[];
+ const team=createAITeamOrchestrator({gateway:{async generate(args){calls.push(args);return{providerId:"test",model:"mock",content:"ok"};}}});
+ await team.execute({userId:"user-1",task,taskDescription:"Create a modern responsive website",profiles,assignments,taskType:"website_app_bot",signal:signal()});
+ assert.equal(calls.length,4);
+ assert.deepEqual(calls.map(x=>x.role),["planner","developer","reviewer","coordinator"]);
+ assert.ok(calls.every(x=>x.taskType==="website_app_bot"));
+});
+test("rejects unsupported task types before calling providers",async()=>{
+ let calls=0;
+ const team=createAITeamOrchestrator({gateway:{async generate(){calls++;throw Error("must not call");}}});
+ await assert.rejects(team.execute({userId:"user-1",task,taskDescription:"Task",profiles,assignments,taskType:"unknown",signal:signal()}),/Unsupported AI team task type/);
+ assert.equal(calls,0);
+});
+
 test("forwards cancellation signal to all provider calls and rejects pre-cancelled runs",async()=>{const controller=new AbortController();controller.abort();const team=createAITeamOrchestrator({gateway:{async generate(){throw Error("must not call");}}});await assert.rejects(team.execute({userId:"user-1",task,taskDescription:"Improve accessibility",profiles,assignments,signal:controller.signal}),/cancelled/);});
 test("aborts remaining team work when a specialist fails",async()=>{let started=0,release;const allStarted=new Promise(resolve=>{release=resolve;});const team=createAITeamOrchestrator({gateway:{async generate({profileId,signal}){started++;if(started===3)release();if(profileId==="p0"){await allStarted;throw Error("mock failure");}await new Promise((resolve,reject)=>{signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});});return{content:"ok",providerId:"test",model:"mock"};}}});await assert.rejects(team.execute({userId:"user-1",task,taskDescription:"Improve accessibility",profiles,assignments,signal:signal()}));assert.equal(started,3);});
 test("rejects duplicate provider profiles and does not expose profile credentials",()=>{const secretProfile={...profiles[0],secretRef:"vault-reference-not-for-output"};const result=validateTeamAssignments({task,profiles:[secretProfile,...profiles.slice(1)],assignments});assert.equal(JSON.stringify(result).includes("vault-reference"),false);});
