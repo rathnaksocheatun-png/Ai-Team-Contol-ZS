@@ -5,11 +5,11 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 ## Project structure
 
 - `web/` — browser dashboard preview (not connected to AI providers or GitHub yet).
-- `backend/` — security and service architecture notes for the future trusted backend.
+- `backend/` — minimal Node.js security foundation; only a health endpoint is enabled.
 - `.github/workflows/` — manually triggered GitHub Actions scaffold.
 - `.github/AI_TEAM_PROMPT.md` — operating rules for the AI team.
-- `tests/` — test plan placeholder.
-- `.env.example` — names of future server-side environment variables; contains no real credentials.
+- `tests/` — project test plan placeholder.
+- `.env.example` — local backend configuration names only; no credentials.
 - `.gitignore` — excludes local secrets and generated files.
 
 ## Safety and approval rules
@@ -25,7 +25,19 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 
 ## Current status
 
-**Phase 1 — project structure.** Existing starter dashboard files have been moved into `web/` without changing their contents. The backend, AI provider integrations, multi-account authorization, task queue, durable cancellation, repository editing, pull-request creation, and automated tests are not implemented yet.
+**Phase 3 — backend security foundation.** A minimal Node.js HTTP service and built-in tests are included. It binds to localhost by default, applies baseline security headers and timeouts, and exposes only `GET /health`. Authentication, database, task endpoints, GitHub authorization, AI integrations, and durable cancellation are not implemented.
+
+## Run the backend locally
+
+Requirements: Node.js 20 or newer.
+
+```sh
+cd backend
+npm test
+npm start
+```
+
+Then open `http://127.0.0.1:3000/health`.
 
 ## Preview
 
