@@ -143,3 +143,25 @@ test("provider adapter bounds Retry-After values and ignores invalid headers", a
     );
   }
 });
+
+
+test("provider adapter accepts Retry-After HTTP-date hints", async () => {
+  const retryAt = new Date(Date.now() + 5000).toUTCString();
+  const adapter = new AIProviderAdapter({
+    providerId: "openai",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 429,
+      headers: { get(name) { return name.toLowerCase() === "retry-after" ? retryAt : null; } },
+      async json() { return { error: { type: "rate_limit_error" } }; }
+    })
+  });
+  await assert.rejects(
+    () => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"),
+    error => {
+      assert.equal(error.category, "rate_limited");
+      assert.ok(error.retryAfterMs >= 0 && error.retryAfterMs <= 5000);
+      return true;
+    }
+  );
+});
