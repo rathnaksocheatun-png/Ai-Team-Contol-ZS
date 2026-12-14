@@ -1,238 +1,58 @@
 import { createServer } from "node:http";
-
-const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-  "Cache-Control": "no-store",
-};
-const MAX_BODY_BYTES = 16 * 1024;
-const PROFILE_PATH = /^\/api\/providers\/([A-Za-z0-9_-]{1,128})(?:\/(credential|verify|models|model))?$/i;
-
-function sendJson(response, statusCode, payload, extraHeaders = {}) {
-  response.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
-    "Content-Type": "application/json; charset=utf-8",
-    ...extraHeaders,
-  });
-  response.end(JSON.stringify(payload));
+const SECURITY_HEADERS = {"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Cache-Control":"no-store"};
+const MAX_BODY_BYTES=16*1024;
+const PROFILE_PATH=/^\/api\/providers\/([A-Za-z0-9_-]{1,128})(?:\/(credential|verify|models|model))?$/i;
+function sendJson(response,statusCode,payload,extraHeaders={}){response.writeHead(statusCode,{...SECURITY_HEADERS,"Content-Type":"application/json; charset=utf-8",...extraHeaders});response.end(JSON.stringify(payload));}
+function readJsonBody(request){return new Promise((resolve,reject)=>{const contentType=request.headers["content-type"]??"";if(!/^application\/json(?:\s*;|$)/i.test(contentType)){const e=new Error("JSON content type required.");e.statusCode=415;reject(e);return;}let size=0,settled=false;const chunks=[];request.on("data",chunk=>{if(settled)return;size+=chunk.length;if(size>MAX_BODY_BYTES){settled=true;const e=new Error("Request body too large.");e.statusCode=413;reject(e);request.resume();return;}chunks.push(chunk);});request.on("end",()=>{if(settled)return;settled=true;if(!chunks.length){resolve({});return;}try{const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();resolve(body);}catch{const e=new Error("Invalid JSON body.");e.statusCode=400;reject(e);}});request.on("error",reject);});}
+function routeError(error){const status=error?.code==="unauthorized"?401:([400,401,403,404,413,415].includes(error?.statusCode)?error.statusCode:500);const code=status===401?"unauthorized":status===403?"forbidden":status===404?"not_found":status===413?"payload_too_large":status===415?"unsupported_media_type":status===400?"invalid_request":"request_failed";return{status,body:{error:code}};}
+function matchProviderRoute(pathname,method){if(pathname==="/api/providers"&&method==="GET")return{action:"list"};if(pathname==="/api/providers"&&method==="POST")return{action:"add"};const m=pathname.match(PROFILE_PATH);if(!m)return null;const[,profileId,suffix]=m;if(!suffix&&method==="DELETE")return{action:"remove",profileId};if(suffix==="credential"&&method==="PUT")return{action:"replace",profileId};if(suffix==="verify"&&method==="POST")return{action:"verify",profileId};if(suffix==="models"&&method==="GET")return{action:"listModels",profileId};if(suffix==="model"&&method==="PUT")return{action:"selectModel",profileId};return{action:"methodNotAllowed"};}
+async function allowedByLimiter(limiter,request,action){if(typeof limiter!=="function")return true;return await limiter({request,action})===true;}
+async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,isSecureRequest,authRateLimiter}){
+ const url=new URL(request.url,"http://localhost");if(!["/auth/login","/auth/callback","/auth/logout","/auth/status"].includes(url.pathname))return false;
+ if(!oidcLoginFlow){sendJson(response,503,{error:"login_unavailable"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ if(url.pathname==="/auth/status"&&request.method==="GET"){try{const result=await oidcLoginFlow.getSessionStatus({request});sendJson(response,200,{authenticated:Boolean(result?.authenticated)});}catch{sendJson(response,200,{authenticated:false});}return true;}
+ if(url.pathname==="/auth/login"&&request.method==="GET"){
+  if(!await allowedByLimiter(authRateLimiter,request,"login")){sendJson(response,429,{error:"rate_limited"});return true;}
+  try{const result=await oidcLoginFlow.beginLogin({response});response.writeHead(302,{...SECURITY_HEADERS,Location:result.redirectUrl});response.end();}catch{sendJson(response,503,{error:"login_unavailable"});}return true;
+ }
+ if(url.pathname==="/auth/callback"&&request.method==="GET"){
+  if(!await allowedByLimiter(authRateLimiter,request,"callback")){try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,429,{error:"rate_limited"});return true;}
+  try{if(url.searchParams.has("error"))throw Error("OIDC provider rejected login.");await oidcLoginFlow.completeLogin({state:url.searchParams.get("state"),code:url.searchParams.get("code"),request,response});response.writeHead(302,{...SECURITY_HEADERS,Location:allowedOrigin+"/"});response.end();}
+  catch{try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,401,{error:"login_failed"});}return true;
+ }
+ if(url.pathname==="/auth/logout"&&request.method==="POST"){
+  if(request.headers.origin!==allowedOrigin){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+  if(!await allowedByLimiter(authRateLimiter,request,"logout")){sendJson(response,429,{error:"rate_limited"});return true;}
+  try{await oidcLoginFlow.logout({request,response});sendJson(response,200,{authenticated:false});}catch{sendJson(response,401,{error:"logout_failed"});}return true;
+ }
+ response.setHeader("Allow",url.pathname==="/auth/logout"?"POST":"GET");sendJson(response,405,{error:"method_not_allowed"});return true;
 }
-
-function readJsonBody(request) {
-  return new Promise((resolve, reject) => {
-    const contentType = request.headers["content-type"] ?? "";
-    if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
-      const error = new Error("JSON content type required."); error.statusCode = 415; reject(error); return;
-    }
-    let size = 0;
-    let settled = false;
-    const chunks = [];
-    request.on("data", chunk => {
-      if (settled) return;
-      size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
-        settled = true;
-        const error = new Error("Request body too large."); error.statusCode = 413;
-        reject(error);
-        request.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    request.on("end", () => {
-      if (settled) return;
-      settled = true;
-      if (!chunks.length) { resolve({}); return; }
-      try {
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-        if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid JSON object.");
-        resolve(body);
-      } catch {
-        const error = new Error("Invalid JSON body."); error.statusCode = 400; reject(error);
-      }
-    });
-    request.on("error", reject);
-  });
+async function dispatchProviderRoute(request,response,{providerManagementApi,providerVerificationApi,authenticate,allowedOrigin,isSecureRequest}){
+ const url=new URL(request.url,"http://localhost"),route=matchProviderRoute(url.pathname,request.method);if(!route)return false;
+ if(route.action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST, PUT, DELETE"});return true;}
+ if(!providerManagementApi||!providerVerificationApi||typeof authenticate!=="function"){sendJson(response,503,{error:"provider_routes_unavailable"});return true;}
+ const origin=request.headers.origin,mutating=!["GET","HEAD","OPTIONS"].includes(request.method);
+ if(typeof allowedOrigin!=="string"||!allowedOrigin||(mutating&&origin!==allowedOrigin)||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ const body=["add","replace","selectModel"].includes(route.action)?await readJsonBody(request):undefined;
+ const apiRequest={auth:request.auth,params:route.profileId?{profileId:route.profileId}:{},...(body?{body}:{})};
+ const controller=["verify","listModels","selectModel"].includes(route.action)?providerVerificationApi:providerManagementApi,operation=controller[route.action];
+ if(typeof operation!=="function"){sendJson(response,503,{error:"provider_operation_unavailable"});return true;}
+ const result=await operation(apiRequest);if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}sendJson(response,result.status,result.body);
+ }catch(error){const result=routeError(error);sendJson(response,result.status,result.body);}return true;
 }
-
-function routeError(error) {
-  const status = error?.code === "unauthorized" ? 401 : ([400, 401, 403, 404, 413, 415].includes(error?.statusCode) ? error.statusCode : 500);
-  const code = status === 401 ? "unauthorized" :
-    status === 403 ? "forbidden" :
-    status === 404 ? "not_found" :
-    status === 413 ? "payload_too_large" :
-    status === 415 ? "unsupported_media_type" :
-    status === 400 ? "invalid_request" : "request_failed";
-  return { status, body: { error: code } };
+export function createBackendServer(options={}){
+ const server=createServer(async(request,response)=>{try{
+  if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
+  if(request.url==="/health"&&request.method!=="GET"){response.setHeader("Allow","GET");return sendJson(response,405,{error:"method_not_allowed"});}
+  const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
+  if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
+  if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
+  return sendJson(response,404,{error:"not_found"});
+ }catch{if(!response.headersSent)sendJson(response,500,{error:"request_failed"});else response.destroy();}}, {maxHeaderSize:8*1024});
+ server.headersTimeout=5000;server.requestTimeout=15000;server.keepAliveTimeout=5000;return server;
 }
-
-function matchProviderRoute(pathname, method) {
-  if (pathname === "/api/providers" && method === "GET") return { action: "list" };
-  if (pathname === "/api/providers" && method === "POST") return { action: "add" };
-  const match = pathname.match(PROFILE_PATH);
-  if (!match) return null;
-  const [, profileId, suffix] = match;
-  if (!suffix && method === "DELETE") return { action: "remove", profileId };
-  if (suffix === "credential" && method === "PUT") return { action: "replace", profileId };
-  if (suffix === "verify" && method === "POST") return { action: "verify", profileId };
-  if (suffix === "models" && method === "GET") return { action: "listModels", profileId };
-  if (suffix === "model" && method === "PUT") return { action: "selectModel", profileId };
-  return { action: "methodNotAllowed" };
-}
-
-
-async function dispatchOidcRoute(request, response, { oidcLoginFlow, allowedOrigin, isSecureRequest }) {
-  const url = new URL(request.url, "http://localhost");
-  if (!["/auth/login", "/auth/callback", "/auth/logout"].includes(url.pathname)) return false;
-  if (!oidcLoginFlow) { sendJson(response, 503, { error: "login_unavailable" }); return true; }
-  if (!isSecureRequest(request)) { sendJson(response, 403, { error: "secure_transport_required" }); return true; }
-  if (url.pathname === "/auth/login" && request.method === "GET") {
-    try {
-      const result = await oidcLoginFlow.beginLogin();
-      response.writeHead(302, { ...SECURITY_HEADERS, Location: result.redirectUrl });
-      response.end();
-    } catch { sendJson(response, 503, { error: "login_unavailable" }); }
-    return true;
-  }
-  if (url.pathname === "/auth/callback" && request.method === "GET") {
-    if (url.searchParams.has("error")) { sendJson(response, 401, { error: "login_failed" }); return true; }
-    try {
-      await oidcLoginFlow.completeLogin({
-        state: url.searchParams.get("state"),
-        code: url.searchParams.get("code"),
-        response
-      });
-      response.writeHead(302, { ...SECURITY_HEADERS, Location: allowedOrigin + "/" });
-      response.end();
-    } catch { sendJson(response, 401, { error: "login_failed" }); }
-    return true;
-  }
-  if (url.pathname === "/auth/logout" && request.method === "POST") {
-    if (request.headers.origin !== allowedOrigin) { sendJson(response, 403, { error: "origin_not_allowed" }); return true; }
-    try {
-      await oidcLoginFlow.logout({ request, response });
-      sendJson(response, 200, { authenticated: false });
-    } catch { sendJson(response, 401, { error: "logout_failed" }); }
-    return true;
-  }
-  response.setHeader("Allow", url.pathname === "/auth/logout" ? "POST" : "GET");
-  sendJson(response, 405, { error: "method_not_allowed" });
-  return true;
-}
-
-async function dispatchProviderRoute(request, response, {
-  providerManagementApi, providerVerificationApi, authenticate, allowedOrigin, isSecureRequest
-}) {
-  const url = new URL(request.url, "http://localhost");
-  const route = matchProviderRoute(url.pathname, request.method);
-  if (!route) return false;
-  if (route.action === "methodNotAllowed") {
-    sendJson(response, 405, { error: "method_not_allowed" }, { Allow: "GET, POST, PUT, DELETE" });
-    return true;
-  }
-  if (!providerManagementApi || !providerVerificationApi || typeof authenticate !== "function") {
-    sendJson(response, 503, { error: "provider_routes_unavailable" });
-    return true;
-  }
-  const origin = request.headers.origin;
-  const mutating = !["GET", "HEAD", "OPTIONS"].includes(request.method);
-  if (typeof allowedOrigin !== "string" || !allowedOrigin ||
-      (mutating && origin !== allowedOrigin) ||
-      (!mutating && origin && origin !== allowedOrigin)) {
-    sendJson(response, 403, { error: "origin_not_allowed" });
-    return true;
-  }
-  if (!isSecureRequest(request)) {
-    sendJson(response, 403, { error: "secure_transport_required" });
-    return true;
-  }
-
-  try {
-    await authenticate(request);
-    if (typeof request.auth?.userId !== "string" || !request.auth.userId.trim()) {
-      sendJson(response, 401, { error: "unauthorized" });
-      return true;
-    }
-    const body = ["add", "replace", "selectModel"].includes(route.action) ? await readJsonBody(request) : undefined;
-    const apiRequest = {
-      auth: request.auth,
-      params: route.profileId ? { profileId: route.profileId } : {},
-      ...(body ? { body } : {}),
-    };
-    const controller = ["verify", "listModels", "selectModel"].includes(route.action)
-      ? providerVerificationApi : providerManagementApi;
-    const operation = controller[route.action];
-    if (typeof operation !== "function") {
-      sendJson(response, 503, { error: "provider_operation_unavailable" });
-      return true;
-    }
-    const result = await operation(apiRequest);
-    if (!result || !Number.isInteger(result.status) || !result.body || typeof result.body !== "object") {
-      sendJson(response, 500, { error: "request_failed" });
-      return true;
-    }
-    sendJson(response, result.status, result.body);
-  } catch (error) {
-    const result = routeError(error);
-    sendJson(response, result.status, result.body);
-  }
-  return true;
-}
-
-export function createBackendServer(options = {}) {
-  const server = createServer(async (request, response) => {
-    try {
-      if (request.url === "/health" && request.method === "GET") {
-        return sendJson(response, 200, {
-          status: "ok",
-          service: "ai-team-control-center",
-          phase: "provider-http-routes",
-          integrations: options.providerManagementApi && options.providerVerificationApi && options.authenticate ? "configured" : "disabled",
-        });
-      }
-      if (request.url === "/health" && request.method !== "GET") {
-        response.setHeader("Allow", "GET");
-        return sendJson(response, 405, { error: "method_not_allowed" });
-      }
-      const secureCheck = options.isSecureRequest ?? (req => Boolean(req.socket?.encrypted));
-      const authHandled = await dispatchOidcRoute(request, response, { oidcLoginFlow: options.oidcLoginFlow, allowedOrigin: options.allowedOrigin, isSecureRequest: secureCheck });
-      if (authHandled) return;
-      const handled = await dispatchProviderRoute(request, response, {
-        providerManagementApi: options.providerManagementApi,
-        providerVerificationApi: options.providerVerificationApi,
-        authenticate: options.authenticate,
-        allowedOrigin: options.allowedOrigin,
-        isSecureRequest: secureCheck,
-      });
-      if (handled) return;
-      return sendJson(response, 404, { error: "not_found" });
-    } catch {
-      if (!response.headersSent) sendJson(response, 500, { error: "request_failed" });
-      else response.destroy();
-    }
-  }, { maxHeaderSize: 8 * 1024 });
-
-  server.headersTimeout = 5_000;
-  server.requestTimeout = 15_000;
-  server.keepAliveTimeout = 5_000;
-  return server;
-}
-
-export function startBackend() {
-  const port = Number.parseInt(process.env.PORT ?? "3000", 10);
-  const host = process.env.HOST ?? "127.0.0.1";
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 to 65535.");
-  const server = createBackendServer();
-  server.listen(port, host, () => {
-    console.log("Backend listening on " + host + ":" + port);
-    console.log("Provider routes remain disabled until verified authentication, secure transport, origin, stores, and vault are injected.");
-  });
-  const shutdown = () => server.close(() => process.exit(0));
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-  return server;
-}
-
-if (process.argv[1] && process.argv[1] === new URL(import.meta.url).pathname) startBackend();
+export function startBackend(){const port=Number.parseInt(process.env.PORT??"3000",10),host=process.env.HOST??"127.0.0.1";if(!Number.isInteger(port)||port<1||port>65535)throw Error("PORT must be an integer from 1 to 65535.");const server=createBackendServer();server.listen(port,host,()=>{console.log("Backend listening on "+host+":"+port);console.log("Provider and login routes remain disabled until production dependencies are injected.");});const shutdown=()=>server.close(()=>process.exit(0));process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);return server;}
+if(process.argv[1]&&process.argv[1]===new URL(import.meta.url).pathname)startBackend();

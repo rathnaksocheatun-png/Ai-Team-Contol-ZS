@@ -35,3 +35,34 @@ byId("stop").addEventListener("click", () => {
 // Provider controls remain disabled until authenticated HTTP routes, durable
 // encrypted storage, and production transport protections are connected.
 // Never persist API credentials in browser storage or log/echo them.
+
+
+// Same-origin session controls. The HttpOnly session cookie is never read by JavaScript.
+const authStatus = byId("auth-status");
+const loginButton = byId("login-button");
+const logoutButton = byId("logout-button");
+async function refreshAuthStatus() {
+  try {
+    const response = await fetch("/auth/status", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("status unavailable");
+    const result = await response.json();
+    authStatus.textContent = result.authenticated ? "Signed in" : "Not signed in";
+    loginButton.hidden = Boolean(result.authenticated);
+    logoutButton.hidden = !result.authenticated;
+  } catch {
+    authStatus.textContent = "Authentication unavailable";
+    loginButton.hidden = true;
+    logoutButton.hidden = true;
+  }
+}
+loginButton.addEventListener("click", () => { window.location.assign("/auth/login"); });
+logoutButton.addEventListener("click", async () => {
+  logoutButton.disabled = true;
+  try {
+    const response = await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { Origin: window.location.origin } });
+    if (!response.ok) throw new Error("sign out failed");
+    await refreshAuthStatus();
+  } catch { authStatus.textContent = "Sign out failed. Please retry."; }
+  finally { logoutButton.disabled = false; }
+});
+refreshAuthStatus();

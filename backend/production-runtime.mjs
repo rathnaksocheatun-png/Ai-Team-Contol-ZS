@@ -53,11 +53,12 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, fetchImpl = globalThis.fetch } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
   if (typeof isSecureRequest !== "function") throw new TypeError("A trusted TLS transport verifier is required.");
+  if (typeof authRateLimiter !== "function") throw new TypeError("A shared authentication rate limiter is required.");
 
   const userStore = new PostgresUserStore({ pool });
   const profileStore = new PostgresProviderProfileStore({ pool });
@@ -72,13 +73,15 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
 
   const transactionStore = new PostgresOidcLoginTransactionStore({ pool, masterKey: config.vaultMasterKey });
   const sessionService = new PostgresSessionService({ pool, userStore, audience: config.oidcAudience, lifetimeSeconds: config.sessionLifetimeSeconds });
-  const cookies = createSessionCookieAdapters({ maxAgeSeconds: config.sessionLifetimeSeconds });
+  const cookies = createSessionCookieAdapters({ maxAgeSeconds: config.sessionLifetimeSeconds, loginStateTtlSeconds: 300 });
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer, authorizationEndpoint: config.oidcAuthorizationEndpoint,
     clientId: config.oidcClientId, redirectUri: config.oidcRedirectUri, transactionStore,
     exchangeCode: exchangeOidcCode, verifyIdToken: verifyOidcIdToken, sessionService,
     writeSessionCookie: cookies.writeSessionCookie, clearSessionCookie: cookies.clearSessionCookie,
-    readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token)
+    readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token),
+    readLoginStateCookie: cookies.readLoginStateCookie, writeLoginStateCookie: cookies.writeLoginStateCookie,
+    clearLoginStateCookie: cookies.clearLoginStateCookie, verifySession: token => sessionService.verify(token)
   });
   const verifySession = async request => {
     const token = cookies.readSessionToken(request);
@@ -88,7 +91,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     return { issuer: claims.iss, subject: claims.sub, audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp };
   };
   const authenticate = createVerifiedAuthContext({ userStore, verifySession });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter });
 
   return Object.freeze({
     server,
