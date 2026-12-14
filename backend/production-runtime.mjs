@@ -23,7 +23,7 @@ function httpsOrigin(value, key, originOnly = false) {
       (originOnly && (parsed.origin !== value || parsed.pathname !== "/" || parsed.search || parsed.hash))) {
     throw new Error(key + " must be an HTTPS " + (originOnly ? "origin" : "URL") + ".");
   }
-  return originOnly ? parsed.origin : value.replace(/\/$/, "");
+  return originOnly ? parsed.origin : value;
 }
 
 export function validateProductionConfig(env = process.env) {
