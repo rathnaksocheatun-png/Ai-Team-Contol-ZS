@@ -9,7 +9,7 @@ export function createPrivateIdentityPolicy({ issuer, allowedSubjectsJson, admin
   if (typeof allowedSubjectsJson !== "string" || !allowedSubjectsJson.trim() || typeof adminSubject !== "string" || !adminSubject.trim() || adminSubject.length > 255) throw invalid();
   let subjects;
   try { subjects = JSON.parse(allowedSubjectsJson); } catch { throw invalid(); }
-  if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(adminSubject.trim())) throw invalid();
+  if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(adminSubject.trim())) throw invalid();
   const allowed = new Set(subjects);
   const trustedIssuer = parsedIssuer.href;
   const trustedAdmin = adminSubject.trim();

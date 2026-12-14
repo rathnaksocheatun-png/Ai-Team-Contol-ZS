@@ -14,7 +14,6 @@ test("single admin activation is opt-in and never accepts a caller-provided auth
  assert.equal(enabled.security.privateAccessConfigured,true);
  assert.equal(enabled.security.allowedMemberCount,2);
  assert.ok(enabled.stores.providerSecretCleanupQueue);
- const withoutAdmin=createProductionRuntime({...base,env:{...env,ADMIN_OIDC_SUBJECT:"other-subject"}});
- assert.equal(withoutAdmin.security.singleAdminConfigured,true);
- assert.ok(withoutAdmin.stores.providerSecretCleanupQueue);
+ assert.throws(()=>createProductionRuntime({...base,env:{...env,ADMIN_OIDC_SUBJECT:"other-subject"}}),/Private identity access configuration/);
+ assert.throws(()=>createProductionRuntime({...base,env:{...env,ALLOWED_OIDC_SUBJECTS:"[\\"one\\",\\"two\\"]"}}),/Private identity access configuration/);
 });

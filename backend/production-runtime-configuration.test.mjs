@@ -100,4 +100,3 @@ test("private access requires exactly three unique subjects and the admin among 
   assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);
   assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("member-one"), false);
 });
-});

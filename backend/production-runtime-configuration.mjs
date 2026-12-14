@@ -64,7 +64,7 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) {
     try {
       const subjects = JSON.parse(env.ALLOWED_OIDC_SUBJECTS);
-      if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) invalid.push("ALLOWED_OIDC_SUBJECTS");
+      if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) invalid.push("ALLOWED_OIDC_SUBJECTS");
     } catch { invalid.push("ALLOWED_OIDC_SUBJECTS"); }
   }
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && !nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) invalid.push("ALLOWED_OIDC_SUBJECTS");
