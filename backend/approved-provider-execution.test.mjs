@@ -80,5 +80,5 @@ test("rejects oversized plans and oversized provider output", async () => {
   const longRun = { ...run, plan_sha256: longTask.planDigest };
   await assert.rejects(() => handler({ loadContext: async () => ({ task: longTask, profiles }) })({ run: longRun, signal: signal() }), /approved_plan_too_large/);
   const gateway = { async generate() { return { content: "x".repeat(17000), providerId: "mock", model: "mock" }; } };
-  await assert.rejects(() => handler({ gateway })({ run, signal: signal() }), /provider_result_invalid/);
+  await assert.rejects(() => handler({ gateway })({ run, signal: signal() }), /empty or oversized result/);
 });
