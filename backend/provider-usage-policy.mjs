@@ -28,7 +28,7 @@ export function listManualProviderAlternatives({ mode, profiles, failedProfileId
 }
 
 export function createManualSwitchNotice({ error, mode, profiles, failedProfileId }) {
-  if (!error || !["rate_limited", "quota_exceeded", "provider_unavailable", "authentication"].includes(error.category)) return null;
+  if (!isTemporaryProviderLimit(error)) return null;
   return Object.freeze({
     error: error.category === "rate_limited" || error.category === "quota_exceeded"
       ? "provider_limit_reached" : "provider_unavailable",
