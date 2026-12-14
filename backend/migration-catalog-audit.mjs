@@ -12,7 +12,9 @@ export const EXPECTED_MIGRATION_VERSIONS = Object.freeze([
   "009_execution_queue_worker.sql",
   "010_execution_confirmation_challenges.sql",
   "011_provider_modes_and_xai.sql",
-  "012_session_csrf_tokens.sql"
+  "012_session_csrf_tokens.sql",
+  "013_owner_consistency_constraints.sql",
+  "014_provider_secret_reference_integrity.sql"
 ]);
 
 const DESTRUCTIVE_SQL = /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i;

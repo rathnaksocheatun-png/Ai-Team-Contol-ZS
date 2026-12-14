@@ -32,7 +32,7 @@ export class PostgresProviderProfileStore {
     profileId(profile?.id);
     if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(profile.providerId)) throw new TypeError("Unsupported provider.");
     if (typeof profile.model !== "string" || !profile.model.trim() || profile.model.length > 128) throw new TypeError("model is invalid.");
-    if (typeof profile.secretRef !== "string" || !profile.secretRef.trim() || profile.secretRef.length > 256) throw new TypeError("secretRef is invalid.");
+    if (typeof profile.secretRef !== "string" || !UUID.test(profile.secretRef)) throw new TypeError("secretRef must be a UUID.");
     if (!["unknown", "free_tier", "paid"].includes(profile.billingMode ?? "unknown")) throw new TypeError("billingMode is invalid.");
     if (!STATUSES.has(profile.status) || typeof profile.enabled !== "boolean") throw new TypeError("Profile state is invalid.");
     const result = await this.pool.query(
