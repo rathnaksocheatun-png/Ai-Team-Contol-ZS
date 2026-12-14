@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a1020">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="A safe workspace for coordinating AI-assisted GitHub tasks.">
   <title>AI Team Control Center</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vanta-green.css">
 </head>
 <body>
   <div class="app-shell">
@@ -76,7 +77,7 @@
       <section class="panel" id="providers">
         <div class="section-heading"><div><p class="eyebrow">PROVIDER SETTINGS / PHASE 38</p><h2>AI Provider Control Center</h2></div><span class="step-number">FREE / PAID</span></div>
         <p class="muted provider-intro">Connect your own provider accounts. Credentials are sent only to the authenticated same-origin backend and are never shown again or saved in browser storage.</p>
-        <div class="cost-safety"><strong>Important cost notice</strong><p>“Free” means you believe this account uses a provider free tier; it does not guarantee unlimited use or zero charges. Provider quotas and billing rules are controlled by each provider. Ask a parent or guardian to review any paid API account before using it.</p><span>NO AUTOMATIC PAID FALLBACK · USER CHOOSES EVERY SWITCH</span></div>
+        <div class="cost-safety"><strong>Important cost notice</strong><p>“Free” means you believe this account uses a provider free tier; it does not guarantee unlimited use or zero charges. Provider quotas and billing rules are controlled by each provider. Ask a parent or guardian to review any paid API account before using it.</p><span>AUTOMATIC FAILOVER · SAME BILLING MODE ONLY</span></div>
         <div class="provider-control-grid">
           <label>Usage mode
             <select id="provider-billing-mode" disabled><option value="free">Free tier</option><option value="paid">Paid API</option></select>
@@ -98,6 +99,18 @@
           <label class="wide-field">Model from provider catalog<select id="provider-model-select" disabled><option value="">Load models after adding an API key</option></select><span class="field-hint">Models are retrieved from the provider using your saved credential. Selecting a model marks the profile ready.</span></label>
         </div>
         <p id="provider-settings-status" class="status" role="status" aria-live="polite">Checking secure provider service…</p>
+        <section class="limit-monitor" aria-labelledby="limit-monitor-title">
+          <div class="section-heading"><div><p class="eyebrow">PHASE 66 / AUTOMATIC FAILOVER</p><h3 id="limit-monitor-title">AI Limit Monitor</h3></div><span class="step-number">LIVE STATUS WHEN CONFIGURED</span></div>
+          <p class="muted limit-intro">Provider quota percentages are shown only when a provider supplies trustworthy telemetry. Otherwise the status stays Unknown until a real response confirms a limit or recovery.</p>
+          <div class="limit-grid">
+            <article class="limit-card"><strong>OpenAI</strong><span class="limit-state">UNKNOWN</span><small>No verified quota telemetry</small></article>
+            <article class="limit-card"><strong>Claude</strong><span class="limit-state">UNKNOWN</span><small>No verified quota telemetry</small></article>
+            <article class="limit-card"><strong>Gemini</strong><span class="limit-state">UNKNOWN</span><small>No verified quota telemetry</small></article>
+            <article class="limit-card"><strong>DeepSeek</strong><span class="limit-state">UNKNOWN</span><small>No verified quota telemetry</small></article>
+            <article class="limit-card"><strong>Grok</strong><span class="limit-state">UNKNOWN</span><small>No verified quota telemetry</small></article>
+          </div>
+          <div class="failover-policy"><strong>Automatic switching policy</strong><p>Temporary backup stays within the selected Free or Paid mode. Free never switches to Paid automatically. Every switch is recorded, duplicate task execution is prevented, and the original provider is restored after a verified recovery at the next safe stage boundary.</p></div>
+        </section>
         <div class="provider-generation">
           <div class="section-heading"><div><p class="eyebrow">MANUAL PROVIDER SELECTION</p><h3>Test a selected AI provider</h3></div></div>
           <label>Provider for this request<select id="provider-generate-select" disabled><option value="">No ready profile in selected mode</option></select></label>
@@ -105,7 +118,7 @@
           <button id="provider-generate-button" class="primary" type="button" disabled>Send test request</button>
           <div id="provider-generation-result" class="provider-result" role="status" aria-live="polite">No provider request has been sent.</div>
           <div id="provider-manual-switch" class="manual-switch" hidden>
-            <strong>Provider limit reached</strong><p>Choose another ready profile in the same usage mode. Nothing will switch until you select it and send a new request.</p>
+            <strong>Provider limit reached</strong><p>The system will temporarily use an eligible backup in the same billing mode, then return to the original provider after recovery at a safe task boundary.</p>
             <label>Alternative provider<select id="provider-alternative-select"></select></label>
             <button id="provider-use-alternative" class="secondary" type="button">Select this alternative</button>
           </div>
