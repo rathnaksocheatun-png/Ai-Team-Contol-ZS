@@ -20,7 +20,11 @@ CREATE TABLE office_processing_jobs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (owner_user_id, idempotency_key),
   CHECK (attempt_count <= max_attempts),
-  CHECK ((status IN ('leased','running')) = (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)),
+  CHECK (
+    (status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+    OR
+    (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL)
+  ),
   CHECK (status <> 'succeeded' OR result_digest IS NOT NULL),
   CHECK (status NOT IN ('succeeded','failed','cancelled') OR lease_owner IS NULL)
 );
@@ -44,7 +48,7 @@ CREATE TABLE office_processing_job_events (
   from_status TEXT CHECK (from_status IS NULL OR from_status IN ('queued','leased','running','retry_wait','succeeded','failed','cancelled')),
   to_status TEXT NOT NULL CHECK (to_status IN ('queued','leased','running','retry_wait','succeeded','failed','cancelled')),
   attempt_number INTEGER NOT NULL CHECK (attempt_number BETWEEN 0 AND 5),
-  safe_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  safe_metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(safe_metadata) = 'object' AND pg_column_size(safe_metadata) <= 4096),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX office_processing_job_events_job_created_idx
