@@ -1,6 +1,6 @@
 # Phase 67 — Design Slide
 
-Status: product scope, Design Slide navigation/panel, local-only PPTX file selection validation, prompt field, animation preference preview, and inactive generate control are implemented. The browser prototype does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until the document-processing pipeline and preservation tests are implemented.
+Status: product scope, Design Slide navigation/panel, local-only PPTX file selection validation, prompt field, animation preference preview, inactive generate control, and a backend ZIP/PPTX package safety inspector with unit tests are implemented. The inspector is not connected to an upload endpoint. The browser prototype does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until authenticated upload, isolated processing, content extraction/comparison, and preservation tests are implemented.
 
 ## Product scope
 
@@ -15,6 +15,18 @@ Add one workspace tab named **Design Slide** for students and university learner
 5. Export a new, editable \`.pptx\` while retaining the untouched original.
 
 The initial release targets \`.pptx\`. Other formats must not be accepted until conversion behavior and content preservation can be validated.
+
+
+## Implemented package safety inspection
+
+The backend includes `pptx-package-inspector.mjs`, a bounded package-level validator that:
+- Limits input to 50 MB, archive entries to 2,000, each uncompressed entry to 25 MB, total uncompressed content to 100 MB, and compression ratio to 100:1.
+- Rejects malformed ZIP directories, multi-disk and ZIP64 archives, encryption, unsupported compression/flags, duplicate or traversal paths, inconsistent local headers, corrupt CRC/decompression, and missing required PowerPoint parts.
+- Rejects macro/VBA, ActiveX, embedded OLE/package content, and XML DTD/entity declarations.
+- Confirms a presentation part and validates that slide IDs resolve to existing slide XML parts.
+- Returns only basic package metadata (slide count, entry count, notes/chart/media presence); it does not extract full text, prove content preservation, or rewrite the deck.
+
+This inspector is not yet exposed through an HTTP route and must not be treated as a complete Office document sanitizer. Uploaded files remain untrusted, and a maintained XML parser plus deeper relationship/content validation are required before production processing.
 
 ## Content-preservation requirements (release blockers)
 
@@ -62,6 +74,6 @@ The initial release targets \`.pptx\`. Other formats must not be accepted until 
 
 ## Delivery boundary
 
-Phase 67 adds the Design Slide navigation entry, local-only file selection and basic PPTX package signature checks, prompt and animation preference controls, an inactive generate button, UI contract tests, and this product/engineering contract. No file upload endpoint, AI generation, PowerPoint mutation, or export is active yet. Do not enable the generate button until preservation validation and security acceptance tests pass.
+Phase 67 adds the Design Slide navigation entry, local-only file selection and basic PPTX package signature checks, prompt and animation preference controls, an inactive generate button, UI contract tests, a bounded backend ZIP/PPTX package inspector with tests, and this product/engineering contract. No file upload endpoint, AI generation, PowerPoint mutation, or export is active yet. Do not enable the generate button until authenticated upload, isolated processing, preservation validation, and security acceptance tests pass.
 
 Future feature ideas mentioned by the user are intentionally not added to scope.
