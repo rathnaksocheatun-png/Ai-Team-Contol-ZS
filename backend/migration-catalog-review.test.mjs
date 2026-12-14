@@ -41,3 +41,15 @@ test("catalog review rejects unsafe filenames", () => {
     { filename: "../001_base.sql", sql: "SELECT 1;" }
   ]), /Invalid migration filename/);
 });
+
+test("catalog report includes deterministic checksums and flags destructive statements", async () => {
+  const catalog = await loadCatalog();
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.checksums.length, 12);
+  assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
+  assert.deepEqual(report.destructive, []);
+  const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
+  const unsafe = reviewMigrationCatalog(changed);
+  assert.equal(unsafe.valid, false);
+  assert.deepEqual(unsafe.destructive, ["012_session_csrf_tokens.sql"]);
+});

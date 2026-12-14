@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const FILE_PATTERN = /^(\d{3})_[a-z0-9_]+\.sql$/;
 
 export function reviewMigrationCatalog(migrations) {
@@ -12,11 +14,14 @@ export function reviewMigrationCatalog(migrations) {
   }).sort((a, b) => a.version - b.version);
 
   const duplicates = [];
+  for (let i = 1; i < entries.length; i++) {
+    if (entries[i].version === entries[i - 1].version) duplicates.push(entries[i].version);
+  }
+  const present = new Set(entries.map(item => item.version));
   const gaps = [];
-  for (let i = 0; i < entries.length; i++) {
-    if (i > 0 && entries[i].version === entries[i - 1].version) duplicates.push(entries[i].version);
-    const expected = i + 1;
-    if (entries[i].version !== expected) gaps.push({ expected, found: entries[i].version });
+  const maxVersion = entries.at(-1)?.version ?? 0;
+  for (let expected = 1; expected <= maxVersion; expected++) {
+    if (!present.has(expected)) gaps.push({ expected, found: entries.find(item => item.version > expected)?.version ?? null });
   }
 
   const requiredObjects = [
@@ -39,12 +44,20 @@ export function reviewMigrationCatalog(migrations) {
       !source.includes("ALTER TABLE " + dep.object);
   }).map(dep => ({ ...dep, reason: "Required predecessor file/object is missing." }));
 
+  const destructive = entries.filter(item => /\\bDROP\\s+TABLE\\b|\\bDROP\\s+COLUMN\\b|\\bTRUNCATE\\b|\\bDELETE\\s+FROM\\b/i.test(item.sql.replace(/--.*$/gm, ""))).map(item => item.filename);
+  const checksums = entries.map(item => Object.freeze({
+    filename: item.filename,
+    sha256: createHash("sha256").update(item.sql, "utf8").digest("hex")
+  }));
+
   return Object.freeze({
     count: entries.length,
     orderedFiles: entries.map(item => item.filename),
     duplicates: Object.freeze(duplicates),
     gaps: Object.freeze(gaps),
     dependencyIssues: Object.freeze(dependencyIssues),
-    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0
+    destructive: Object.freeze(destructive),
+    checksums: Object.freeze(checksums),
+    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && destructive.length === 0
   });
 }

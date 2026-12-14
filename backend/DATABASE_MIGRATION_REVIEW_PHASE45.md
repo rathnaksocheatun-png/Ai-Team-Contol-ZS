@@ -7,6 +7,7 @@ This phase performs a source-only review of the twelve checked-in SQL migrations
 - The repository contains migrations 001 through 012.
 - Filenames sort into a contiguous numeric sequence with no duplicate versions or gaps.
 - Static predecessor checks cover the objects used by migrations 005–012.
+- The catalog review reports deterministic SHA-256 checksums and flags obvious destructive SQL such as DROP TABLE/COLUMN, TRUNCATE, and DELETE FROM for manual review.
 - The test verifies filenames, ordering, and selected predecessor object declarations. It is not a SQL parser and does not prove that PostgreSQL will accept every statement.
 
 ## Review findings requiring attention before production
