@@ -60,7 +60,8 @@ async function dispatchExecutionRoute(request,response,{executionApi,authenticat
  const origin=request.headers.origin,mutating=request.method!=="GET";
  if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}\n if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
  const body=mutating?await readJsonBody(request):undefined,operation=executionApi[action];
  if(typeof operation!=="function"){sendJson(response,503,{error:"execution_operation_unavailable"});return true;}
  const result=await operation({auth:request.auth,params,...(body?{body}:{})});
@@ -80,7 +81,8 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
  const origin=request.headers.origin,mutating=request.method!=="GET";
  if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}\n if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
  const body=mutating?await readJsonBody(request):undefined;const operation=taskApi[action];
  if(typeof operation!=="function"){sendJson(response,503,{error:"task_operation_unavailable"});return true;}
  const result=await operation({auth:request.auth,params:taskId?{taskId}:{},...(body?{body}:{})});
