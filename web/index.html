@@ -77,17 +77,17 @@
         <div class="cost-safety"><strong>Important cost notice</strong><p>“Free” means you believe this account uses a provider free tier; it does not guarantee unlimited use or zero charges. Provider quotas and billing rules are controlled by each provider. Ask a parent or guardian to review any paid API account before using it.</p><span>NO AUTOMATIC PAID FALLBACK · USER CHOOSES EVERY SWITCH</span></div>
         <div class="provider-control-grid">
           <label>Usage mode
-            <select id="provider-billing-mode"><option value="free">Free tier</option><option value="paid">Paid API</option></select>
+            <select id="provider-billing-mode" disabled><option value="free">Free tier</option><option value="paid">Paid API</option></select>
             <span class="field-hint">Only profiles classified in this mode will be offered for generation.</span>
           </label>
           <label>AI provider
-            <select id="provider-choice"><option value="openai">OpenAI — ChatGPT</option><option value="anthropic">Anthropic — Claude</option><option value="google">Google — Gemini</option><option value="deepseek">DeepSeek</option><option value="xai">xAI — Grok</option></select>
+            <select id="provider-choice" disabled><option value="openai">OpenAI — ChatGPT</option><option value="anthropic">Anthropic — Claude</option><option value="google">Google — Gemini</option><option value="deepseek">DeepSeek</option><option value="xai">xAI — Grok</option></select>
           </label>
           <label class="wide-field">API key
-            <input id="provider-key" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your provider API key here">
+            <input id="provider-key" type="password" disabled autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your provider API key here">
             <span class="field-hint">Do not paste API keys into ChatGPT chat. The key is cleared from this field immediately after submission.</span>
           </label>
-          <div class="provider-actions"><button id="provider-add-button" class="primary" type="button">Add API profile</button><button id="provider-replace-button" class="secondary" type="button" disabled>Replace selected key</button></div>
+          <div class="provider-actions"><button id="provider-add-button" class="primary" type="button" disabled>Add API profile</button><button id="provider-replace-button" class="secondary" type="button" disabled>Replace selected key</button></div>
         </div>
         <div class="provider-profile-tools">
           <label>Saved provider profiles<select id="provider-manage-select"><option value="">Loading provider profiles…</option></select></label>

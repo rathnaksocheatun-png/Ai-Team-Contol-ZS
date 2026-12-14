@@ -31,6 +31,7 @@ async function loadProviders(){
   status.textContent="Loaded "+allProviderProfiles.length+" provider profile(s). Credentials remain server-side.";
  }catch(error){
   allProviderProfiles=[];providerProfiles=[];setOptions(manage,"Provider service unavailable",[],p=>p.id,p=>p.providerId);manage.disabled=true;
+  for(const id of ["provider-add-button","provider-key","provider-billing-mode","provider-choice"])byId(id).disabled=true;
   setOptions(byId("provider-profile-select"),"Sign in and connect a verified provider",[],p=>p.id,p=>p.providerId);
   byId("provider-profile-select").disabled=true;byId("plan-task-button").disabled=true;refreshGenerationChoices();
   status.textContent=error.message+" The provider backend may still be disabled.";
