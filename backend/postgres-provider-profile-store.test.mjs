@@ -55,3 +55,17 @@ test("persists Grok profiles and billing mode metadata", async () => {
   assert.equal(call.values[2], "xai");
   assert.equal(call.values[5], "free_tier");
 });
+
+test("lists profiles only for the requested owner and includes the stored billing mode", async () => {
+  let call;
+  const store = new PostgresProviderProfileStore({ pool: { async query(sql, values) {
+    call = { sql, values };
+    return { rows: [{ ...row, billing_mode: "free_tier" }] };
+  } } });
+  const profiles = await store.list(user);
+  assert.deepEqual(call.values, [user]);
+  assert.match(call.sql, /WHERE user_id=\$1/);
+  assert.match(call.sql, /billing_mode/);
+  assert.equal(profiles[0].billingMode, "free_tier");
+  assert.equal(profiles[0].secretRef, "vault-ref");
+});

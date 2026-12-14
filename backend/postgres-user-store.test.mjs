@@ -35,3 +35,28 @@ test("auth context trusts only claims returned by injected verifier", async () =
   assert.equal(seen[0].subject, "user-1");
   await assert.rejects(() => middleware({ sessionIsValid: false }), /Authentication required/);
 });
+
+test("rejects missing or malformed verified identity claims before user lookup", async () => {
+  let lookups = 0;
+  const middleware = createVerifiedAuthContext({
+    verifySession: async request => request.claims,
+    userStore: { async resolveVerifiedIdentity() { lookups++; return "user"; } }
+  });
+  for (const claims of [null, {}, { issuer: "https://id.example" },
+    { issuer: "https://id.example", subject: " " },
+    { issuer: "x".repeat(513), subject: "sub" },
+    { issuer: "https://id.example", subject: "s".repeat(256) }]) {
+    await assert.rejects(() => middleware({ claims }), error => error.code === "unauthorized");
+  }
+  assert.equal(lookups, 0);
+});
+
+test("rejects invalid user-store identity results and never trusts caller-supplied identity", async () => {
+  const middleware = createVerifiedAuthContext({
+    verifySession: async () => ({ issuer: "https://id.example", subject: "verified-subject" }),
+    userStore: { async resolveVerifiedIdentity() { return ""; } }
+  });
+  const request = { auth: { userId: "attacker" }, body: { userId: "attacker" } };
+  await assert.rejects(() => middleware(request), error => error.code === "unauthorized");
+  assert.equal(request.auth.userId, "attacker");
+});
