@@ -77,7 +77,7 @@ export function validateProductionConfig(env = process.env) {
   const adminOidcSubject = identityPolicy.adminSubject;
   const sessionLifetimeSeconds = Number.parseInt(env.SESSION_LIFETIME_SECONDS ?? "43200", 10);
   if (!Number.isInteger(sessionLifetimeSeconds) || sessionLifetimeSeconds < 300 || sessionLifetimeSeconds > 86400) throw new Error("SESSION_LIFETIME_SECONDS must be from 300 to 86400.");
-  return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
+  return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
 export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient } = {}) {
