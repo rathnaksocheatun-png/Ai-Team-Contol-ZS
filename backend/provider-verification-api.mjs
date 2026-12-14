@@ -1,5 +1,5 @@
 import { ModelCatalogError } from "./ai-provider-model-catalog.mjs";
-const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek"]);
+const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek", "xai"]);
 function principal(request) {
   const userId = request?.auth?.userId;
   if (typeof userId !== "string" || !userId.trim() || userId.length > 128) {

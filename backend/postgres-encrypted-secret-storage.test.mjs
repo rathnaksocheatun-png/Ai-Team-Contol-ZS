@@ -31,3 +31,8 @@ test("rejects malformed references and plaintext-shaped records", async () => {
   await assert.rejects(() => store.get("not-a-uuid"), /UUID/);
   await assert.rejects(() => store.put(ref, { ...record, ciphertext: undefined }), /invalid/);
 });
+
+test("accepts xAI encrypted secret records without storing plaintext", async () => {
+  const store = new PostgresEncryptedSecretStorage({ pool: { async query(sql, values) { assert.match(sql, /INSERT INTO encrypted_provider_secrets/); assert.equal(values[2], "xai"); return { rows: [] }; } } });
+  await store.put(ref, { ...record, providerId: "xai" });
+});

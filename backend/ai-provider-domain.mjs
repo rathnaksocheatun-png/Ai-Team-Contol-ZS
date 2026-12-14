@@ -37,7 +37,7 @@ export function toPublicProviderProfile(profile) {
   return Object.freeze({
     id: profile.id, providerId: profile.providerId,
     providerLabel: providers[profile.providerId].label,
-    model: profile.model, status: profile.status, enabled: profile.enabled,
+    model: profile.model, billingMode: profile.billingMode ?? "unknown", status: profile.status, enabled: profile.enabled,
   });
 }
 export function selectProviderProfile(profiles, profileId) {

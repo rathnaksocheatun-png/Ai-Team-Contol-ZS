@@ -17,3 +17,10 @@ Every operation derives ownership only from `request.auth.userId`, which must be
 - Tests use fake vault/store/gateway dependencies. No real API keys or external provider calls are used.
 - Production wiring must add verified login/session middleware, PostgreSQL and durable encrypted vault adapters, TLS, strict origin/CSRF protection, request-size limits, per-user rate/usage limits, audit events, and a provider verification workflow before enabling routes.
 - Never put provider credentials in browser storage, URLs, logs, chat messages, or GitHub commits. Do not deploy or merge automatically.
+
+## Phase 37: billing mode and manual provider switching
+- Provider profile creation accepts `billingMode`: `unknown`, `free_tier`, or `paid`.
+- Generation requests include `mode: "free" | "paid"` and a user-selected `profileId`.
+- A mismatch is rejected before vault access or provider calls.
+- Rate-limit/quota failures return a manual switch notice and eligible same-mode alternatives. No automatic provider switch is performed.
+- The UI must display the selected provider, billing mode, and warning that a provider's free quota is not guaranteed or unlimited.

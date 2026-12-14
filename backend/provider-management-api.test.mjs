@@ -33,6 +33,7 @@ function setup() {
   };
   const credentialService = new ProviderCredentialService({ vault, store, makeId: () => "profile-" + next });
   const gateway = { async generate({ userId, profiles: list, profileId, prompt }) {
+    if (prompt === "limit") { const error = new Error("limit"); error.category = "rate_limited"; throw error; }
     const profile = list.find(x => x.id === profileId);
     if (!profile || profile.status !== "ready" || !profile.enabled) throw Error("Selected provider is not enabled and verified.");
     const credential = await vault.get({ userId, providerId: profile.providerId, secretRef: profile.secretRef });
@@ -50,7 +51,7 @@ test("all endpoints require trusted request.auth.userId, not body userId", async
 
 test("add and list return safe metadata and never echo the credential", async () => {
   const { api, secrets } = setup();
-  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key } });
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "free_tier" } });
   assert.equal(added.status, 201);
   assert.equal(added.body.provider.status, "configured_unverified");
   assert.equal(JSON.stringify(added.body).includes(key), false);
@@ -64,7 +65,7 @@ test("add and list return safe metadata and never echo the credential", async ()
 
 test("replace resets verification and remove is owner scoped", async () => {
   const { api } = setup();
-  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "google", model: "test-model", credential: key } });
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "google", model: "test-model", credential: key, billingMode: "free_tier" } });
   const id = added.body.provider.id;
   const denied = await api.replace({ auth: { userId: "other" }, params: { profileId: id }, body: { credential: "replacement-credential-123456" } });
   assert.equal(denied.status, 404);
@@ -77,7 +78,7 @@ test("replace resets verification and remove is owner scoped", async () => {
 
 test("Grok can be registered as an unverified provider without exposing credentials", async () => {
   const { api } = setup();
-  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "xai", model: "grok-test", credential: key } });
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "xai", model: "grok-test", credential: key, billingMode: "free_tier" } });
   assert.equal(added.status, 201);
   assert.equal(added.body.provider.providerId, "xai");
   assert.equal(added.body.provider.status, "configured_unverified");
@@ -86,12 +87,12 @@ test("Grok can be registered as an unverified provider without exposing credenti
 
 test("generation response is normalized and does not expose credentials", async () => {
   const { api, profiles } = setup();
-  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "deepseek", model: "test-model", credential: key } });
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "deepseek", model: "test-model", credential: key, billingMode: "free_tier" } });
   const id = added.body.provider.id;
   const stored = profiles.get(id).profile;
   stored.status = "ready";
   profiles.set(id, { userId: "owner", profile: stored });
-  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: id, prompt: "hello" } });
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: id, mode: "free", prompt: "hello" } });
   assert.equal(result.status, 200);
   assert.equal(result.body.content, "mock:hello");
   assert.equal(JSON.stringify(result.body).includes(key), false);
@@ -99,8 +100,21 @@ test("generation response is normalized and does not expose credentials", async 
 
 test("generation rejects unverified profiles without exposing internal error text", async () => {
   const { api } = setup();
-  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "anthropic", model: "test-model", credential: key } });
-  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: added.body.provider.id, prompt: "hello" } });
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "anthropic", model: "test-model", credential: key, billingMode: "free_tier" } });
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: added.body.provider.id, mode: "free", prompt: "hello" } });
   assert.equal(result.status, 409);
   assert.deepEqual(result.body, { error: "provider_not_ready" });
+});
+
+test("generation returns manual same-mode alternatives after a provider limit without automatic fallback", async () => {
+  const { api, profiles } = setup();
+  const first = await api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "gpt-free", credential: key, billingMode: "free_tier" } });
+  const second = await api.add({ auth: { userId: "owner" }, body: { providerId: "xai", model: "grok-free", credential: key, billingMode: "free_tier" } });
+  for (const item of [first, second]) { const stored = profiles.get(item.body.provider.id).profile; stored.status = "ready"; profiles.set(stored.id, { userId: "owner", profile: stored }); }
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: first.body.provider.id, mode: "free", prompt: "limit" } });
+  assert.equal(result.status, 429);
+  assert.equal(result.body.error, "provider_limit_reached");
+  assert.equal(result.body.manualSelectionRequired, true);
+  assert.equal(result.body.automaticFallback, false);
+  assert.equal(result.body.alternatives[0].profileId, second.body.provider.id);
 });

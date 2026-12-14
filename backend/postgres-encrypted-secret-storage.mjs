@@ -7,7 +7,7 @@ const validRecord = value => {
   if (!value || typeof value !== "object" || value.version !== 1 ||
       value.algorithm !== "aes-256-gcm" ||
       typeof value.userId !== "string" || !UUID.test(value.userId) ||
-      !["openai", "anthropic", "google", "deepseek"].includes(value.providerId) ||
+      !["openai", "anthropic", "google", "deepseek", "xai"].includes(value.providerId) ||
       typeof value.iv !== "string" || typeof value.tag !== "string" ||
       typeof value.ciphertext !== "string") throw new TypeError("Encrypted secret record is invalid.");
   return value;

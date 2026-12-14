@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-const providers = new Set(["openai","anthropic","google","deepseek"]);
+const providers = new Set(["openai","anthropic","google","deepseek","xai"]);
+const billingModes = new Set(["unknown","free_tier","paid"]);
 const str = (v,n,max) => { if(typeof v!=="string"||!v.trim()||v.length>max) throw new TypeError(n+" is invalid."); return v.trim(); };
 const credential = v => { if(typeof v!=="string"||v.length<16||v.length>4096||v.trim()!==v||/[\r\n]/.test(v)) throw new TypeError("Credential format is invalid."); return v; };
-const safe = p => Object.freeze({id:p.id,providerId:p.providerId,model:p.model,status:p.status,enabled:p.enabled,createdAt:p.createdAt,updatedAt:p.updatedAt});
+const safe = p => Object.freeze({id:p.id,providerId:p.providerId,model:p.model,billingMode:p.billingMode ?? "unknown",status:p.status,enabled:p.enabled,createdAt:p.createdAt,updatedAt:p.updatedAt});
 export class ProviderCredentialService {
  constructor({vault,store,now=()=>new Date().toISOString(),makeId=randomUUID}) { if(!vault||!store) throw new TypeError("Vault and profile store required."); Object.assign(this,{vault,store,now,makeId}); }
- async add({userId,providerId,model,credential:raw}) {
+ async add({userId,providerId,model,credential:raw,billingMode="unknown"}) {
   const owner=str(userId,"userId",128), provider=str(providerId,"providerId",32);
   if(!providers.has(provider)) throw new TypeError("Unsupported AI provider.");
   const selectedModel=str(model,"model",128), secret=credential(raw), id=this.makeId();
+  if(!billingModes.has(billingMode)) throw new TypeError("Billing mode must be unknown, free_tier, or paid.");
   const secretRef=await this.vault.put({userId:owner,providerId:provider,credential:secret});
-  const profile={id,providerId:provider,model:selectedModel,secretRef,status:"configured_unverified",enabled:true,createdAt:this.now(),updatedAt:this.now()};
+  const profile={id,providerId:provider,model:selectedModel,billingMode,secretRef,status:"configured_unverified",enabled:true,createdAt:this.now(),updatedAt:this.now()};
   try { await this.store.save(owner,profile); } catch { try{await this.vault.delete({userId:owner,secretRef});}catch{} throw new Error("Profile save failed; credential value was not returned."); }
   return safe(profile);
  }

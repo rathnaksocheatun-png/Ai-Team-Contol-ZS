@@ -5,7 +5,7 @@ import { PostgresProviderProfileStore } from "./postgres-provider-profile-store.
 const user = "11111111-1111-4111-8111-111111111111";
 const other = "33333333-3333-4333-8333-333333333333";
 const id = "22222222-2222-4222-8222-222222222222";
-const row = { id, provider_id: "openai", model_id: "model-x", secret_ref: "vault-ref",
+const row = { id, provider_id: "openai", model_id: "model-x", secret_ref: "vault-ref", billing_mode: "unknown",
   status: "configured_unverified", enabled: true,
   created_at: new Date("2026-01-01T00:00:00Z"), updated_at: new Date("2026-01-02T00:00:00Z") };
 
@@ -41,8 +41,17 @@ test("does not allow an existing profile id to be reassigned to another owner", 
   }};
   const store = new PostgresProviderProfileStore({ pool });
   await assert.rejects(() => store.save(other, {
-    id, providerId: "openai", model: "model-x", secretRef: "vault-ref",
+    id, providerId: "openai", model: "model-x", secretRef: "vault-ref", billingMode: "unknown",
     status: "configured_unverified", enabled: true,
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
   }), /ownership conflict/);
+});
+
+test("persists Grok profiles and billing mode metadata", async () => {
+  let call;
+  const store = new PostgresProviderProfileStore({ pool: { async query(sql, values) { call = { sql, values }; return { rows: [{ id }] }; } } });
+  await store.save(user, { id, providerId: "xai", model: "grok-test", secretRef: "vault-ref", billingMode: "free_tier", status: "configured_unverified", enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  assert.match(call.sql, /billing_mode/);
+  assert.equal(call.values[2], "xai");
+  assert.equal(call.values[5], "free_tier");
 });
