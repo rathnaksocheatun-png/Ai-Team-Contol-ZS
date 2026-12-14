@@ -1,4 +1,5 @@
 const ROLES=Object.freeze(["planner","developer","reviewer"]);
+const ALL_ROLES=new Set([...ROLES,"coordinator"]);
 export const TEAM_COLLABORATION_LIMITS=Object.freeze({maxFollowUpRounds:1,maxFollowUpCalls:1,maxInitialSpecialistCalls:3,automaticFollowUp:false,automaticProviderSwitch:false});
 const fields=["findings","evidence","assumptions","risks","tests"];
 function cleanList(value,label){
@@ -6,13 +7,13 @@ function cleanList(value,label){
  return Object.freeze(value.map((item)=>{if(typeof item!=="string"||!item.trim()||item.length>1000)throw new TypeError(label+" contains an invalid item.");return item.trim();}));
 }
 export function parseStructuredTeamReport(content,role){
- if(!ROLES.includes(role))throw new TypeError("Unknown specialist role.");
+ if(!ALL_ROLES.has(role))throw new TypeError("Unknown AI team role.");
  let parsed;
  try{parsed=JSON.parse(content);}catch{return Object.freeze({role,structured:false,findings:Object.freeze([]),evidence:Object.freeze([]),assumptions:Object.freeze([]),risks:Object.freeze(["Report was not valid JSON; human review is required."]),proposedChange:"",tests:Object.freeze([]),conflicts:Object.freeze([])});}
  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new TypeError("Structured report must be a JSON object.");
  const normalized={role,structured:true};
  for(const field of fields)normalized[field]=cleanList(parsed[field]??[],field);
- if(typeof parsed.proposedChange!=="string"||parsed.proposedChange.length>3000)throw new TypeError("proposedChange must be a bounded string.");
+ if(typeof parsed.proposedChange!=="string"||!parsed.proposedChange.trim()||parsed.proposedChange.length>3000)throw new TypeError("proposedChange must be a non-empty bounded string.");
  normalized.proposedChange=parsed.proposedChange.trim();
  if(!Array.isArray(parsed.conflicts)||parsed.conflicts.length>10)throw new TypeError("conflicts must be an array of at most 10 items.");
  normalized.conflicts=Object.freeze(parsed.conflicts.map(item=>{
