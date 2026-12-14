@@ -24,7 +24,8 @@ async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,i
   catch{try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,401,{error:"login_failed"});}return true;
  }
  if(url.pathname==="/auth/logout"&&request.method==="POST"){
-  if(request.headers.origin!==allowedOrigin){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+  if(!browserOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+  if(!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
   if(!await allowedByLimiter(authRateLimiter,request,"logout")){sendJson(response,429,{error:"rate_limited"});return true;}
   try{await oidcLoginFlow.logout({request,response});sendJson(response,200,{authenticated:false});}catch{sendJson(response,401,{error:"logout_failed"});}return true;
  }
