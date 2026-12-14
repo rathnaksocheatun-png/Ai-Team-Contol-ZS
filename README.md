@@ -24,7 +24,7 @@ Standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, Cl
 - Obtain appropriate adult review before enabling paid services or billing.
 
 ## Current status
-Phase 10 adds server-side provider adapters and a gateway with mock tests. It does not enable HTTP routes, production login, database connections, a durable vault, or real AI API requests. No provider credentials are needed for this phase. No billing is enabled and no deployment is performed.
+Phase 14 adds dependency-injected provider HTTP route mounting with strict Origin checks, secure-transport gating, verified-principal injection, bounded JSON parsing, and route tests. The default server still disables provider routes until production authentication, durable PostgreSQL/vault dependencies, trusted TLS configuration, and an exact frontend Origin are injected. No provider credentials are needed for this phase. No billing is enabled and no deployment is performed.
 
 ## Run locally
 Node.js 20 or newer.
