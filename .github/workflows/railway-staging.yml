@@ -1,0 +1,65 @@
+name: Railway Staging Deploy
+
+on:
+  push:
+    branches:
+      - staging
+    paths:
+      - "backend/**"
+      - ".github/workflows/railway-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railway-staging
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+  deploy-staging:
+    name: Deploy to Railway staging
+    needs: test
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    environment: railway-staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate staging deployment configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RAILWAY_TOKEN}" ]]; then
+            echo "::error::Missing RAILWAY_TOKEN in the railway-staging GitHub Environment."
+            exit 1
+          fi
+          if [[ -z "${RAILWAY_SERVICE_ID}" ]]; then
+            echo "::error::Missing RAILWAY_SERVICE_ID in the railway-staging GitHub Environment."
+            exit 1
+          fi
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli
+      - name: Deploy backend to Railway staging
+        working-directory: backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+        run: railway up --service "${RAILWAY_SERVICE_ID}" --environment staging --ci
+
