@@ -19,6 +19,7 @@ test("migration catalog has a contiguous ordered sequence and required predecess
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
+  assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
     "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018"
@@ -34,6 +35,16 @@ test("catalog review rejects duplicate versions and sequence gaps", () => {
   assert.deepEqual(report.duplicates, [3]);
   assert.deepEqual(report.gaps, [{ expected: 2, found: 3 }]);
   assert.equal(report.valid, false);
+});
+
+test("catalog review detects missing critical provider and queue schema constraints", async () => {
+  const catalog = await loadCatalog();
+  const changed = catalog.map(item => item.filename === "018_office_processing_jobs.sql"
+    ? { ...item, sql: item.sql.replace("UNIQUE (owner_user_id, idempotency_key)", "UNIQUE (id)") }
+    : item);
+  const report = reviewMigrationCatalog(changed);
+  assert.equal(report.valid, false);
+  assert.ok(report.schemaIssues.some(issue => issue.file === "018_office_processing_jobs.sql" && issue.fragment.includes("UNIQUE (owner_user_id, idempotency_key)")));
 });
 
 test("catalog review rejects unsafe filenames", () => {
