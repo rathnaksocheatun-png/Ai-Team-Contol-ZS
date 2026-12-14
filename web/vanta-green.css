@@ -109,3 +109,22 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
  .design-slide-preservation{padding:10px 0 0;border-left:0;border-top:1px solid #244524}
  .design-slide-actions{align-items:flex-start;flex-direction:column}
 }
+
+
+/* Phase 75/76 — Trend AI visual workspace */
+.trend-ai-panel { border-color: rgba(0,255,135,.28); }
+.trend-ai-admin { display:grid; gap:16px; padding:18px; margin:18px 0; border:1px solid rgba(0,255,135,.32); border-radius:14px; background:rgba(0,255,135,.035); }
+.trend-ai-admin[hidden] { display:none !important; }
+.trend-ai-admin-head,.trend-ai-gallery-head,.trend-ai-admin-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.admin-only-tag,.visual-only-tag { color:#00ff87; border:1px solid rgba(0,255,135,.4); border-radius:999px; padding:5px 10px; font-size:10px; letter-spacing:.12em; font-weight:800; }
+.trend-ai-gallery-head span:not(.visual-only-tag) { display:block; color:var(--muted,#9aa); font-size:12px; margin-top:4px; }
+.trend-ai-media-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; margin-top:14px; }
+.trend-ai-empty { min-height:150px; grid-column:1/-1; display:grid; place-content:center; justify-items:center; gap:8px; border:1px dashed rgba(0,255,135,.25); border-radius:12px; color:var(--muted,#9aa); text-align:center; padding:20px; }
+.trend-ai-empty span { color:#00ff87; font-size:28px; }
+.trend-ai-empty strong { color:var(--text,#fff); }
+.trend-ai-empty small { font-size:11px; }
+.trend-ai-privacy-note,.trend-ai-memory-note { color:var(--muted,#9aa); font-size:12px; line-height:1.65; margin-top:14px; }
+.trend-ai-memory-note { padding:14px 16px; border-left:3px solid #00ff87; background:rgba(0,255,135,.045); border-radius:0 10px 10px 0; }
+.trend-ai-memory-note strong { color:#00ff87; }
+.trend-ai-memory-note p { margin:6px 0 0; }
+@media(max-width:640px){.trend-ai-media-gallery{grid-template-columns:repeat(2,minmax(0,1fr));}.trend-ai-admin{padding:14px;}}
