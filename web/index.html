@@ -129,8 +129,14 @@
         <div id="activity" class="empty-state"><span class="empty-icon">◷</span><strong>No activity yet</strong><p>Preview actions will appear here. Real task history needs a secure backend.</p></div>
       </section>
       <section class="panel admin-panel" id="admin">
-        <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION / PHASE 51</p><h2>Admin Control Panel</h2></div><span class="step-number">SINGLE ADMIN</span></div>
+        <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION / PHASE 54</p><h2>Admin Control Panel</h2></div><span class="step-number">SINGLE ADMIN</span></div>
         <p class="muted admin-intro">Review provider-secret cleanup jobs that reached the dead-letter queue. Admin access is checked by the secure backend for every request.</p>
+        <div class="member-access-panel">
+          <div class="section-heading"><div><p class="eyebrow">PRIVATE ACCESS / PHASE 54</p><h3>Three-person access overview</h3></div><span class="step-number">1 ADMIN · 2 MEMBERS</span></div>
+          <p class="muted admin-intro">Only the configured Admin can view these account slots. Identity subjects and private account identifiers are never shown. This panel is read-only; access changes require a reviewed server-side allowlist update.</p>
+          <div class="admin-toolbar"><button id="admin-members-refresh" class="secondary" type="button" disabled>Refresh members</button><span id="admin-members-status" class="status" role="status" aria-live="polite">Checking member access…</span></div>
+          <div id="admin-members-list" class="member-access-list"><div class="admin-empty">No member data loaded.</div></div>
+        </div>
         <div class="admin-toolbar"><button id="admin-cleanup-refresh" class="secondary" type="button" disabled>Refresh jobs</button><span id="admin-cleanup-status" class="status" role="status" aria-live="polite">Checking admin access…</span></div>
         <div id="admin-cleanup-list" class="admin-cleanup-list"><div class="admin-empty">No admin data loaded.</div></div>
         <div class="backend-lock admin-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Restricted administrative access</strong><p>Only the single server-configured administrator identity can view or retry these jobs. No secret values or secret references are displayed. Retry does not force-delete credentials.</p></div></div>

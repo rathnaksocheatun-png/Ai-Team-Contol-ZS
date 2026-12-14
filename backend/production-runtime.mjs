@@ -35,6 +35,7 @@ import { PostgresProviderSecretCleanupQueue } from "./postgres-provider-secret-c
 import { ProviderSecretCleanupOperations } from "./provider-secret-cleanup-operations.mjs";
 import { createSingleAdminAuthorizer } from "./single-admin-authorizer.mjs";
 import { createPrivateIdentityPolicy } from "./private-identity-access.mjs";
+import { PrivateMemberDashboard } from "./private-member-dashboard.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -141,6 +142,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
+  const privateMemberDashboard = new PrivateMemberDashboard({ pool, slots: config.identityPolicy.getDashboardSlots(), authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   let providerSecretCleanupQueue = null;
   let providerSecretCleanupOperations = null;
   if (config.adminOidcSubject) {
@@ -148,7 +150,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,

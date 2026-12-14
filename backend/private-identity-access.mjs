@@ -13,5 +13,6 @@ export function createPrivateIdentityPolicy({ issuer, allowedSubjectsJson, admin
   const allowed = new Set(subjects);
   const trustedIssuer = parsedIssuer.href;
   const trustedAdmin = adminSubject.trim();
-  return Object.freeze({ adminSubject: trustedAdmin, memberCount: 2, isAllowed({ issuer: candidateIssuer, subject }) { return candidateIssuer === trustedIssuer && typeof subject === "string" && allowed.has(subject); } });
+  const slots = Object.freeze(subjects.map(subject => Object.freeze({ authSubject: trustedIssuer + "|" + subject, role: subject === trustedAdmin ? "admin" : "member", label: subject === trustedAdmin ? "Admin" : "Member " + (subjects.filter(value => value !== trustedAdmin).indexOf(subject) + 1) })));
+  return Object.freeze({ adminSubject: trustedAdmin, memberCount: 2, getDashboardSlots() { return slots; }, isAllowed({ issuer: candidateIssuer, subject }) { return candidateIssuer === trustedIssuer && typeof subject === "string" && allowed.has(subject); } });
 }

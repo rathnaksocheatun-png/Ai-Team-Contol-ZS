@@ -99,6 +99,16 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
 
 const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
 const ADMIN_CLEANUP_JOB_PATH=/^\/api\/admin\/provider-secret-cleanup\/dead-letter\/([0-9a-f-]{36})\/retry$/i;
+const ADMIN_MEMBERS_PATH="/api/admin/members";
+async function dispatchAdminMembersRoute(request,response,{dashboard,authenticate,allowedOrigin,isSecureRequest}){
+ const url=new URL(request.url,"http://localhost");if(url.pathname!==ADMIN_MEMBERS_PATH)return false;
+ if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
+ if(!dashboard||typeof authenticate!=="function"){sendJson(response,503,{error:"admin_members_unavailable"});return true;}
+ const origin=request.headers.origin;if(origin&&origin!==allowedOrigin){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}const members=await dashboard.listMembers({actor:request.auth});sendJson(response,200,{members});}
+ catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}return true;
+}
 async function dispatchAdminCleanupRoute(request,response,{operations,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost");
  const match=url.pathname.match(ADMIN_CLEANUP_JOB_PATH);
@@ -143,6 +153,7 @@ export function createBackendServer(options={}){
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter,verifyCsrfToken:options.verifyCsrfToken,issueCsrfToken:options.issueCsrfToken}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
