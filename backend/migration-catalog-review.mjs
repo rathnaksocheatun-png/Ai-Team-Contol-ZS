@@ -44,8 +44,8 @@ export function reviewMigrationCatalog(migrations) {
 
   const normalizeSql = value => value.replace(/\\s+/g, " ").trim();
   const requiredSqlFragments = [
-    { file: "011_provider_modes_and_xai.sql", fragment: "CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
-    { file: "011_provider_modes_and_xai.sql", fragment: "CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
+    { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE provider_profiles ADD CONSTRAINT provider_profiles_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
+    { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE encrypted_provider_secrets ADD CONSTRAINT encrypted_provider_secrets_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
     { file: "016_provider_limit_monitor.sql", fragment: "ADD CONSTRAINT provider_profiles_id_user_id_unique UNIQUE (id, user_id)" },
     { file: "016_provider_limit_monitor.sql", fragment: "FOREIGN KEY (profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE CASCADE" },
     { file: "017_shared_ai_learning_memory.sql", fragment: "CHECK ((status = 'approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR status <> 'approved')" },
