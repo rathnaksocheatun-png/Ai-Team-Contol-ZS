@@ -1,6 +1,6 @@
 # Phase 66 — Provider Limit Persistence
 
-Status: migration design and durable PostgreSQL persistence are the next implementation slice. Automatic failover routing, request assignment, stage-boundary restoration, and worker integration remain disabled.
+Status: migration 016 and an owner-scoped PostgreSQL provider-limit store are added with transaction locking and append-only event writes. Automatic failover routing, durable request assignment, stage-boundary restoration, and worker integration remain disabled.
 
 ## Migration 016
 
@@ -12,12 +12,13 @@ Status: migration design and durable PostgreSQL persistence are the next impleme
 
 ## Remaining Phase 66 blockers
 
-1. Implement a PostgreSQL store that locks the owned provider profile row and commits current status plus audit event atomically.
+1. Add and run tests for the PostgreSQL store, including ownership rejection, transaction rollback, and bounded audit history.
 2. Add durable idempotent logical-request assignments with original and temporary provider IDs.
 3. Implement safe stage-boundary restoration and prevent duplicate stage submissions under concurrency.
 4. Integrate gateway failover only after the assignment store is complete.
 5. Add end-to-end tests for same-billing-mode failover and recovery.
 6. Connect UI to live authenticated telemetry without fabricated quota values.
-7. Keep worker disabled until review and all acceptance tests pass.
+7. Rehearse migration 016 against a disposable/staging database before applying it to any live database.
+8. Keep worker disabled until review and all acceptance tests pass.
 
 PR #38 remains Draft and must not be merged or deployed automatically.
