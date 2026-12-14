@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 const providers = new Set(["openai","anthropic","google","deepseek","xai"]);
 const billingModes = new Set(["unknown","free_tier","paid"]);
 const str = (v,n,max) => { if(typeof v!=="string"||!v.trim()||v.length>max) throw new TypeError(n+" is invalid."); return v.trim(); };
-const credential = v => { if(typeof v!=="string"||v.length<16||v.trim()!==v||v.length>4096||/[\\r\\n]/.test(v)) throw new TypeError("Credential format is invalid."); return v; };
+const credential = v => { if(typeof v!=="string"||v.length<16||v.trim()!==v||v.length>4096||/[\r\n]/.test(v)) throw new TypeError("Credential format is invalid."); return v; };
 const safe = p => Object.freeze({id:p.id,providerId:p.providerId,model:p.model,billingMode:p.billingMode ?? "unknown",status:p.status,enabled:p.enabled,createdAt:p.createdAt,updatedAt:p.updatedAt});
 export class ProviderCredentialService {
  constructor({vault,store,cleanupQueue=null,now=()=>new Date().toISOString(),makeId=randomUUID}) {
