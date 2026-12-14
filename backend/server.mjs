@@ -42,6 +42,7 @@ async function dispatchProviderRoute(request,response,{providerManagementApi,pro
  if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
  try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
  const body=["add","replace","setBillingMode","selectModel","generate"].includes(route.action)?await readJsonBody(request):undefined;
  const apiRequest={auth:request.auth,params:route.profileId?{profileId:route.profileId}:{},...(body?{body}:{})};
  const controller=["verify","listModels","selectModel"].includes(route.action)?providerVerificationApi:providerManagementApi,operation=controller[route.action];

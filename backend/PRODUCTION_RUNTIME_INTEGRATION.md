@@ -26,3 +26,12 @@ Apply migrations in order under controlled review: 001 initial schema, 002 provi
 
 ## Not production-ready yet
 No identity provider is selected or configured; no real OIDC exchange or signature/JWKS verification occurred; the two OIDC adapters remain injected interfaces. No database migration was applied or database provisioned. Hosting, TLS, trusted proxy configuration, KMS/master-key management, rate limiting, audit logging, CSRF review, monitoring, and independent security review remain. Tests use fake adapters. No real credentials, AI provider calls, paid services, merge, or deployment were used.
+
+## Phase 44 — session-bound CSRF runtime wiring
+- Production runtime constructs one session-bound CSRF adapter from the same host-only session-cookie reader and PostgreSQL session service used by verified authentication.
+- The adapter is injected into the backend server for CSRF bootstrap, logout, Provider, Task, and Execution mutation boundaries.
+- The same verifier is injected into the GitHub App HTTP API so account disconnect is protected by the same active-session token lifecycle.
+- Provider mutation routes reject missing, invalid, throwing, or unavailable CSRF verification before reading mutation bodies or invoking provider controllers.
+- Each request is checked at one outer HTTP boundary; controller APIs do not consume the one-time token again.
+- OIDC authorization callback remains on its state, nonce, and PKCE flow and is not subjected to application CSRF token validation.
+- No production environment was configured and no database migration was applied. Runtime composition is code-only until an independently reviewed deployment is approved.

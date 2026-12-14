@@ -6,6 +6,7 @@ import { PostgresEncryptedSecretStorage } from "./postgres-encrypted-secret-stor
 import { PostgresOidcLoginTransactionStore } from "./postgres-oidc-login-transaction-store.mjs";
 import { PostgresSessionService } from "./postgres-session-service.mjs";
 import { createSessionCookieAdapters } from "./session-cookie-adapters.mjs";
+import { createSessionCsrfAdapters } from "./session-csrf-adapters.mjs";
 import { createOidcLoginFlow } from "./oidc-login-flow.mjs";
 import { AesGcmVault } from "./encrypted-vault.mjs";
 import { ProviderCredentialService } from "./provider-credential-service.mjs";
@@ -107,6 +108,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     return { issuer: claims.iss, subject: claims.sub, audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp };
   };
   const authenticate = createVerifiedAuthContext({ userStore, verifySession });
+  const csrf = createSessionCsrfAdapters({ readSessionToken: cookies.readSessionToken, sessionService });
   let githubAppApi = null;
   let githubAccountStore = null;
   let taskStore = null;
@@ -121,7 +123,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     githubAccountStore = new PostgresGitHubAccountStore({ pool });
     const installationFlow = createGitHubAppInstallationFlow({ appSlug: githubAdapter.appSlug, stateStore: new PostgresGitHubInstallationStateStore({ pool }), accountStore: githubAccountStore, inspectInstallation: githubAdapter.inspectInstallation });
     const accountApi = createGitHubAccountRepositoryApi({ accountStore: githubAccountStore, createInstallationClient: async ({ account }) => githubAdapter.createInstallationClient({ installationId: account.installationId }) });
-    githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest });
+    githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest, verifyCsrfToken: csrf.verifyCsrfToken });
     taskStore = new PostgresTaskStore({ pool });
     taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway });
     executionRunStore = new PostgresExecutionRunStore({ pool });
@@ -134,7 +136,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,
