@@ -82,7 +82,7 @@ export function transitionOfficeJob(job, action, input = {}) {
       break;
     }
     case "start":
-      if (job.status !== "leased" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration || input.leaseGeneration !== job.leaseGeneration ||
+      if (job.status !== "leased" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now)) fail("office_job_lease_invalid");
       if (job.cancelRequestedAt) { next.status = "cancelled"; next.leaseOwner = null; next.leaseExpiresAt = null; break; }
       next.status = "running";
