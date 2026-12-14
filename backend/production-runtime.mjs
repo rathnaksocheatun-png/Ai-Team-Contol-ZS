@@ -1,5 +1,6 @@
 import { createBackendServer } from "./server.mjs";
 import { createVerifiedAuthContext } from "./verified-auth-context.mjs";
+import { createOidcSessionVerifier } from "./oidc-session-verifier.mjs";
 import { PostgresUserStore } from "./postgres-user-store.mjs";
 import { PostgresProviderProfileStore } from "./postgres-provider-profile-store.mjs";
 import { PostgresEncryptedSecretStorage } from "./postgres-encrypted-secret-storage.mjs";
@@ -43,11 +44,11 @@ export function validateProductionConfig(env = process.env) {
 }
 
 export function createProductionRuntime({
-  env = process.env, pool, verifySession, isSecureRequest, fetchImpl = globalThis.fetch
+  env = process.env, pool, readSessionToken, verifySessionToken, isSecureRequest, fetchImpl = globalThis.fetch
 } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
-  if (typeof verifySession !== "function") throw new TypeError("A trusted OIDC/session verifier is required.");
+  if (typeof readSessionToken !== "function" || typeof verifySessionToken !== "function") throw new TypeError("A secure-cookie session reader and maintained OIDC token verifier are required.");
   if (typeof isSecureRequest !== "function") throw new TypeError("A trusted TLS transport verifier is required.");
 
   const userStore = new PostgresUserStore({ pool });
@@ -61,21 +62,13 @@ export function createProductionRuntime({
   const providerManagementApi = createProviderManagementApi({ credentialService, profileStore, gateway });
   const providerVerificationApi = createProviderVerificationApi({ profileStore, vault, modelCatalog });
 
-  const authenticate = createVerifiedAuthContext({
-    userStore,
-    verifySession: async request => {
-      const claims = await verifySession(request);
-      const audiences = Array.isArray(claims?.audience) ? claims.audience : [claims?.audience];
-      if (!claims || claims.issuer !== config.oidcIssuer ||
-          !audiences.includes(config.oidcAudience) ||
-          typeof claims.subject !== "string" || !claims.subject.trim()) {
-        const error = new Error("Session claims are invalid.");
-        error.code = "unauthorized";
-        throw error;
-      }
-      return { issuer: claims.issuer, subject: claims.subject };
-    }
+  const verifySession = createOidcSessionVerifier({
+    readSessionToken,
+    verifyToken: verifySessionToken,
+    issuer: config.oidcIssuer,
+    audience: config.oidcAudience
   });
+  const authenticate = createVerifiedAuthContext({ userStore, verifySession });
 
   const server = createBackendServer({
     providerManagementApi, providerVerificationApi, authenticate,
