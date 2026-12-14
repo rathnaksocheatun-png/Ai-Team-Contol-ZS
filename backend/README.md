@@ -33,3 +33,7 @@ Keep credentials backend-only. Never use an in-memory test store for real creden
 
 ## Not implemented
 Production login/session issuance, OIDC signature verification library integration, GitHub App authorization, cloud database provisioning and migration execution, managed KMS/master-key lifecycle, production composition and dependency health checks, task workers, merge, or deployment. No production environment values have been configured or stored.
+
+ 
+## Phase 42 — CSRF and request validation
+State-changing cookie-authenticated routes fail closed unless a trusted session-bound CSRF verifier is injected. Mutations also require exact Origin and reject cross-site Fetch Metadata. The verifier must check an unpredictable session-bound token from a custom header, compare safely, and never log or expose tokens. Default startup still keeps integrations disabled; OIDC callback remains protected by its state/nonce flow.

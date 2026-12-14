@@ -7,7 +7,9 @@ function readJsonBody(request){return new Promise((resolve,reject)=>{const conte
 function routeError(error){const status=error?.code==="unauthorized"?401:([400,401,403,404,413,415].includes(error?.statusCode)?error.statusCode:500);const code=status===401?"unauthorized":status===403?"forbidden":status===404?"not_found":status===413?"payload_too_large":status===415?"unsupported_media_type":status===400?"invalid_request":"request_failed";return{status,body:{error:code}};}
 function matchProviderRoute(pathname,method){if(pathname==="/api/providers"&&method==="GET")return{action:"list"};if(pathname==="/api/providers/generate"&&method==="POST")return{action:"generate"};if(pathname==="/api/providers"&&method==="POST")return{action:"add"};const m=pathname.match(PROFILE_PATH);if(!m)return null;const[,profileId,suffix]=m;if(!suffix&&method==="DELETE")return{action:"remove",profileId};if(suffix==="credential"&&method==="PUT")return{action:"replace",profileId};if(suffix==="billing-mode"&&method==="PUT")return{action:"setBillingMode",profileId};if(suffix==="verify"&&method==="POST")return{action:"verify",profileId};if(suffix==="models"&&method==="GET")return{action:"listModels",profileId};if(suffix==="model"&&method==="PUT")return{action:"selectModel",profileId};return{action:"methodNotAllowed"};}
 async function allowedByLimiter(limiter,request,action){if(typeof limiter!=="function")return true;return await limiter({request,action})===true;}
-async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,isSecureRequest,authRateLimiter}){
+function browserOriginAllowed(request,allowedOrigin){if(typeof allowedOrigin!=="string"||!allowedOrigin||request.headers.origin!==allowedOrigin)return false;const site=request.headers["sec-fetch-site"];return site===undefined||site==="same-origin";}
+async function csrfAllowed(request,verifyCsrfToken){if(typeof verifyCsrfToken!=="function")return false;try{return await verifyCsrfToken({request,auth:request.auth??null})===true;}catch{return false;}}
+async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,isSecureRequest,authRateLimiter,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost");if(!["/auth/login","/auth/callback","/auth/logout","/auth/status"].includes(url.pathname))return false;
  if(!oidcLoginFlow){sendJson(response,503,{error:"login_unavailable"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
@@ -28,12 +30,12 @@ async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,i
  }
  response.setHeader("Allow",url.pathname==="/auth/logout"?"POST":"GET");sendJson(response,405,{error:"method_not_allowed"});return true;
 }
-async function dispatchProviderRoute(request,response,{providerManagementApi,providerVerificationApi,authenticate,allowedOrigin,isSecureRequest}){
+async function dispatchProviderRoute(request,response,{providerManagementApi,providerVerificationApi,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost"),route=matchProviderRoute(url.pathname,request.method);if(!route)return false;
  if(route.action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST, PUT, DELETE"});return true;}
  if(!providerManagementApi||!providerVerificationApi||typeof authenticate!=="function"){sendJson(response,503,{error:"provider_routes_unavailable"});return true;}
  const origin=request.headers.origin,mutating=!["GET","HEAD","OPTIONS"].includes(request.method);
- if(typeof allowedOrigin!=="string"||!allowedOrigin||(mutating&&origin!==allowedOrigin)||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
  try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
  const body=["add","replace","setBillingMode","selectModel","generate"].includes(route.action)?await readJsonBody(request):undefined;
@@ -46,7 +48,7 @@ async function dispatchProviderRoute(request,response,{providerManagementApi,pro
 const TASK_ID_PATH=/^\/api\/tasks\/([0-9a-f-]{36})(?:\/(approve))?$/i;
 const EXECUTION_TASK_PATH=/^\/api\/tasks\/([0-9a-f-]{36})\/execution-preflight$/i;
 const EXECUTION_RUN_PATH=/^\/api\/execution-runs(?:\/([0-9a-f-]{36})(?:\/(cancel|confirmation-challenge|confirm))?)?$/i;
-async function dispatchExecutionRoute(request,response,{executionApi,authenticate,allowedOrigin,isSecureRequest}){
+async function dispatchExecutionRoute(request,response,{executionApi,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost");let action=null,params={};
  const taskMatch=url.pathname.match(EXECUTION_TASK_PATH),runMatch=url.pathname.match(EXECUTION_RUN_PATH);
  if(url.pathname==="/api/execution-runs"&&request.method==="GET")action="list";
@@ -56,9 +58,9 @@ async function dispatchExecutionRoute(request,response,{executionApi,authenticat
  if(action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST"});return true;}
  if(!executionApi||typeof authenticate!=="function"){sendJson(response,503,{error:"execution_routes_unavailable"});return true;}
  const origin=request.headers.origin,mutating=request.method!=="GET";
- if(typeof allowedOrigin!=="string"||!allowedOrigin||(mutating&&origin!==allowedOrigin)||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}\n if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
  const body=mutating?await readJsonBody(request):undefined,operation=executionApi[action];
  if(typeof operation!=="function"){sendJson(response,503,{error:"execution_operation_unavailable"});return true;}
  const result=await operation({auth:request.auth,params,...(body?{body}:{})});
@@ -67,7 +69,7 @@ async function dispatchExecutionRoute(request,response,{executionApi,authenticat
  }catch(error){const result=routeError(error);sendJson(response,result.status,result.body);}return true;
 }
 
-async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedOrigin,isSecureRequest}){
+async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost");let action=null,taskId=null;
  if(url.pathname==="/api/tasks"&&request.method==="GET")action="list";
  else if(url.pathname==="/api/tasks/plan"&&request.method==="POST")action="plan";
@@ -76,9 +78,9 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
  if(action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST"});return true;}
  if(!taskApi||typeof authenticate!=="function"){sendJson(response,503,{error:"task_routes_unavailable"});return true;}
  const origin=request.headers.origin,mutating=request.method!=="GET";
- if(typeof allowedOrigin!=="string"||!allowedOrigin||(mutating&&origin!==allowedOrigin)||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}\n if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
  const body=mutating?await readJsonBody(request):undefined;const operation=taskApi[action];
  if(typeof operation!=="function"){sendJson(response,503,{error:"task_operation_unavailable"});return true;}
  const result=await operation({auth:request.auth,params:taskId?{taskId}:{},...(body?{body}:{})});
@@ -94,11 +96,11 @@ export function createBackendServer(options={}){
   if(request.url==="/readyz"&&request.method==="GET"){try{const ready=typeof options.checkReadiness==="function"&&await options.checkReadiness()===true;return sendJson(response,ready?200:503,{status:ready?"ready":"not_ready"});}catch{return sendJson(response,503,{status:"not_ready"});}}
   if(request.url==="/readyz"&&request.method!=="GET"){response.setHeader("Allow","GET");return sendJson(response,405,{error:"method_not_allowed"});}
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
-  if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
+  if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
-  if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
-  if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
-  if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
+  if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   return sendJson(response,404,{error:"not_found"});
  }catch{if(!response.headersSent)sendJson(response,500,{error:"request_failed"});else response.destroy();}}, {maxHeaderSize:8*1024});
  server.headersTimeout=5000;server.requestTimeout=15000;server.keepAliveTimeout=5000;return server;
