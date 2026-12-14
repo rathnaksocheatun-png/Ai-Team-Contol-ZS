@@ -1,10 +1,10 @@
 # Phase 66 — Provider Limit Monitor and Automatic Failover
 
-Status: implementation design and source audit; not a live failover feature.
+Status: state-transition engine and unit tests added; durable persistence and automatic routing are not yet integrated. This is not a live failover feature.
 
 ## Verified baseline
 
-This document is based on the current head of PR #38 (`6dfc3fab8e4fffa30862e44dec031c49a3d70ebe`).
+This document was updated against the current Phase 66 branch head after the provider state engine was added.
 
 Existing implementation:
 - `ai-provider-adapters.mjs` classifies provider failures into rate_limited, quota_exceeded, billing_error, authentication, request_rejected, provider_unavailable, and other categories.
