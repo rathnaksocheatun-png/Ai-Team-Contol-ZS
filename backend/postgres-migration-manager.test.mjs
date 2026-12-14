@@ -7,7 +7,7 @@ function fakePool({ applied = [], failSql = null } = {}) {
   const client = {
     async query(sql, params = []) {
       state.queries.push({ sql, params });
-      if (sql === "SELECT pg_advisory_lock($1)" || sql === "SELECT pg_advisory_unlock($1)" || sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.startsWith("CREATE TABLE")) return { rows: [] };
+      if (sql === "SELECT pg_advisory_lock($1)" || sql === "SELECT pg_advisory_unlock($1)" || sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.includes("CREATE TABLE IF NOT EXISTS schema_migrations")) return { rows: [] };
       if (sql.startsWith("SELECT version, checksum")) return { rows: state.applied };
       if (sql.startsWith("INSERT INTO schema_migrations")) { state.applied.push({ version: params[0], checksum: params[1], applied_at: "now" }); return { rows: [] }; }
       if (failSql && sql === failSql) throw new Error("simulated migration failure");
