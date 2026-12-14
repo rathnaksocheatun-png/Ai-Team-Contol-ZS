@@ -1,4 +1,4 @@
-# Backend — security foundation
+# Backend — security and task foundation
 
 The backend remains a minimal Node.js HTTP service with no third-party runtime dependencies.
 
@@ -19,18 +19,24 @@ The service binds to `127.0.0.1:3000` by default. Check `http://127.0.0.1:3000/h
 - `GET /health` — basic process health only.
 - All other routes return `404`; non-GET methods on `/health` return `405`.
 
-Security headers, no-store caching, request/header timeouts, and a conservative default loopback bind are enabled. The service does not accept task descriptions, account selections, repository changes, file uploads, or credentials.
+## Phase 5 task foundation
+
+- `task-domain.mjs` — pure task validation, approval binding, and lifecycle transition rules.
+- `task-domain.test.mjs` — tests for account/repository/plan binding and lifecycle rules.
+- `migrations/001_initial_schema.sql` — PostgreSQL schema proposal, not yet applied.
+- `TASK_DATA_MODEL.md` — lifecycle and persistence notes.
+
+The task module does not persist data or run background jobs. The SQL migration is not connected to a database.
 
 ## Authentication and GitHub authorization
 
-See [AUTHORIZATION_DESIGN.md](./AUTHORIZATION_DESIGN.md) for the Phase 4 design. It is a specification only: login, OAuth, sessions, GitHub App installation, token storage, and approval endpoints are not implemented.
+See [AUTHORIZATION_DESIGN.md](./AUTHORIZATION_DESIGN.md). It is a specification only: login, OAuth, sessions, GitHub App installation, token storage, and approval endpoints are not implemented.
 
 ## Explicitly not implemented
 
 - User login, sessions, OAuth, GitHub App installation, or multi-account authorization.
+- Database connection, migrations, persistence, or background workers.
 - AI provider adapters or API keys.
-- Task queue, persistent task history, approval records, or cancellation.
-- Repository writes, branch creation, pull requests, merge, or deployment.
-- Production CORS policy, rate limiting, audit logging, or database storage.
+- Repository writes, merge, or deployment.
 
-These must be designed, implemented, tested, and reviewed before enabling public task endpoints. Provider credentials and GitHub private keys must remain in a trusted server-side secret manager; never place them in browser code, committed files, or workflow logs. Use least privilege and obtain appropriate adult review before enabling paid services or billing.
+Keep credentials on a trusted server-side secret manager. Never place them in browser code, committed files, or workflow logs. Do not expose this scaffold publicly before production authentication, TLS, origin policy, rate limiting, monitoring, and secret management are implemented and reviewed.
