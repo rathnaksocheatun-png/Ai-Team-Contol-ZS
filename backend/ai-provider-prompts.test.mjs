@@ -31,6 +31,23 @@ test("all four roles have distinct responsibilities and do not overstep",()=>{
   assert.match(createAIProviderPrompt({providerId:"google",role:"coordinator",userPrompt:"x"}).systemPrompt,/Do not modify code/);
 });
 
+test("all five providers receive the modern Website App Bot UX UI contract",()=>{
+  for(const providerId of providers){
+    const result=createAIProviderPrompt({providerId,role:"developer",taskType:"website_app_bot",userPrompt:"Build the approved product experience."});
+    for(const required of [
+      "modern UX/UI quality contract",
+      "clear information hierarchy",
+      "Design mobile-first and responsively",
+      "loading, empty, success, validation error",
+      "keyboard navigation",
+      "conversational UX",
+      "Do not remove existing features"
+    ]){
+      assert.ok(result.systemPrompt.includes(required),providerId+" missing "+required);
+    }
+  }
+});
+
 test("Design Slide prompt enforces exact content preservation and blocks unsafe embedded content",()=>{
   for(const providerId of providers){
     const result=createAIProviderPrompt({providerId,role:"developer",taskType:"design_slide",userPrompt:"Redesign this deck"});
@@ -58,6 +75,6 @@ test("rejects unknown providers, roles, and task types",()=>{
 test("lists the five supported prompt profiles without exposing secrets",()=>{
   const profiles=listAIProviderPromptProfiles();
   assert.deepEqual(profiles.map(x=>x.providerId),providers);
-  assert.ok(profiles.every(x=>x.roles.length===4&&x.taskTypes.includes("design_slide")));
+  assert.ok(profiles.every(x=>x.roles.length===4&&x.taskTypes.includes("design_slide")&&x.taskTypes.includes("website_app_bot")));
   assert.equal(JSON.stringify(profiles).includes("secret"),false);
 });
