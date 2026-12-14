@@ -32,7 +32,8 @@ export function createAITeamOrchestrator({gateway}){
  if(!gateway||typeof gateway.generate!=="function")throw new TypeError("A trusted AI provider gateway is required.");
  return Object.freeze({
   async execute({userId,task,taskDescription,profiles,assignments,signal}){
-   required(userId,"userId");\n   required(taskDescription,"taskDescription",6000);
+   required(userId,"userId");
+   required(taskDescription,"taskDescription",6000);
    if(!signal||typeof signal.addEventListener!=="function")throw new TypeError("An explicit cancellation signal is required.");
    const team=validateTeamAssignments({task,profiles,assignments});
    const profileById=new Map(profiles.map(p=>[p.id,p]));
