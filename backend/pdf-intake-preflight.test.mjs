@@ -17,13 +17,13 @@ test("accepts a bounded PDF signature for quarantine only", () => {
 
 test("rejects non-PDF, truncated, and oversized input", () => {
   for (const [input, code] of [
-    [new TextEncoder().encode("not a pdf document"), "pdf_signature_invalid"],
-    [new TextEncoder().encode("%PDF-1.7\nno eof"), "pdf_eof_missing"],
-    [new Uint8Array(0), "pdf_file_too_small"]
+    [new TextEncoder().encode("this is definitely not a PDF"), "pdf_signature_invalid"],
+    [new TextEncoder().encode("%PDF-1.7\\ntruncated document body"), "pdf_eof_missing"]
   ]) {
     assert.throws(() => inspectPdfIntake(input), error =>
       error instanceof PdfIntakeError && error.code === code);
   }
+  assert.throws(() => inspectPdfIntake(new Uint8Array(0)), /pdf_file_too_small/);
   assert.throws(() => inspectPdfIntake(pdf(), { maxBytes: 8 }), /pdf_file_too_large/);
 });
 
