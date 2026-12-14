@@ -33,7 +33,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "010_execution_confirmation_challenges.sql", prior: "007_execution_preflight_runs.sql", object: "task_execution_runs" },
     { file: "011_provider_modes_and_xai.sql", prior: "002_provider_profiles.sql", object: "provider_profiles" },
     { file: "011_provider_modes_and_xai.sql", prior: "003_encrypted_provider_secrets.sql", object: "encrypted_provider_secrets" },
-    { file: "012_session_csrf_tokens.sql", prior: "004_oidc_login_sessions.sql", object: "app_sessions" }
+    { file: "012_session_csrf_tokens.sql", prior: "004_oidc_login_sessions.sql", object: "app_sessions" },
+    { file: "013_owner_consistency_constraints.sql", prior: "007_execution_preflight_runs.sql", object: "task_execution_runs" }
   ];
 
   const names = new Set(entries.map(item => item.filename));
