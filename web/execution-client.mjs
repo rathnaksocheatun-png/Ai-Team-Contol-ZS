@@ -1,0 +1,6 @@
+async function request(path,options={}){let response;try{response=await fetch(path,{...options,credentials:"same-origin",headers:{Accept:"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(options.headers??{})}});}catch{throw Error("Execution review service is unavailable.");}let data={};try{data=await response.json();}catch{}if(!response.ok){const messages={400:"The selected AI team is incomplete or invalid.",401:"Sign in to continue.",403:"The selected GitHub destination failed a security check.",404:"The task or run was not found.",409:"Execution review could not be prepared. Check approval and provider status.",503:"Execution review is not configured on the server."};throw Error(messages[response.status]??"Execution review request failed.");}return data;}
+export function createExecutionApiClient(){return Object.freeze({
+ prepare:async(taskId,payload)=>(await request("/api/tasks/"+encodeURIComponent(taskId)+"/execution-preflight",{method:"POST",headers:{Origin:globalThis.location?.origin??"https://localhost"},body:JSON.stringify(payload)})),
+ list:async()=>(await request("/api/execution-runs")).runs??[],
+ cancel:async(runId)=>(await request("/api/execution-runs/"+encodeURIComponent(runId)+"/cancel",{method:"POST",headers:{Origin:globalThis.location?.origin??"https://localhost"},body:"{}"})).run
+});}
