@@ -45,11 +45,15 @@ export class PostgresEncryptedSecretStorage {
     });
   }
 
-  async delete(secretRef) {
+  async delete(secretRef, binding = null) {
     const id = validRef(secretRef);
+    if (!binding || typeof binding.userId !== "string" || !UUID.test(binding.userId) ||
+        !["openai","anthropic","google","deepseek","xai"].includes(binding.providerId)) {
+      throw new TypeError("Owner and provider binding are required for deletion.");
+    }
     const result = await this.pool.query(
-      "DELETE FROM encrypted_provider_secrets WHERE secret_ref=$1 RETURNING secret_ref",
-      [id]
+      "DELETE FROM encrypted_provider_secrets WHERE secret_ref=$1 AND user_id=$2 AND provider_id=$3 RETURNING secret_ref",
+      [id, binding.userId, binding.providerId]
     );
     return Boolean(result.rows?.length);
   }

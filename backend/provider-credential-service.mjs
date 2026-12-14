@@ -10,11 +10,11 @@ export class ProviderCredentialService {
   if(cleanupQueue && typeof cleanupQueue.enqueue!=="function") throw new TypeError("Cleanup queue must support enqueue.");
   Object.assign(this,{vault,store,cleanupQueue,now,makeId});
  }
- async scheduleCleanup({userId,secretRef,reason}) {
-  try { await this.vault.delete({userId,secretRef}); return false; }
+ async scheduleCleanup({userId,providerId,secretRef,reason}) {
+  try { await this.vault.delete({userId,providerId,secretRef}); return false; }
   catch {
    if(this.cleanupQueue) {
-    try { await this.cleanupQueue.enqueue({userId,secretRef,reason}); } catch {}
+    try { await this.cleanupQueue.enqueue({userId,providerId,secretRef,reason}); } catch {}
    }
    return true;
   }
@@ -28,7 +28,7 @@ export class ProviderCredentialService {
   const profile={id,providerId:provider,model:selectedModel,billingMode,secretRef,status:"configured_unverified",enabled:true,createdAt:this.now(),updatedAt:this.now()};
   try { await this.store.save(owner,profile); }
   catch {
-   const cleanupPending=await this.scheduleCleanup({userId:owner,secretRef,reason:"profile_save_failed"});
+   const cleanupPending=await this.scheduleCleanup({userId:owner,providerId:provider,secretRef,reason:"profile_save_failed"});
    const error=new Error("Profile save failed; credential value was not returned.");
    error.cleanupPending=cleanupPending;
    throw error;
@@ -42,19 +42,19 @@ export class ProviderCredentialService {
   const next={...old,secretRef:nextRef,status:"configured_unverified",enabled:true,updatedAt:this.now()};
   try { await this.store.save(owner,next); }
   catch {
-   const cleanupPending=await this.scheduleCleanup({userId:owner,secretRef:nextRef,reason:"profile_replace_failed"});
+   const cleanupPending=await this.scheduleCleanup({userId:owner,providerId:old.providerId,secretRef:nextRef,reason:"profile_replace_failed"});
    const error=new Error("Replacement failed; existing profile retained.");
    error.cleanupPending=cleanupPending;
    throw error;
   }
-  const oldSecretCleanupPending=await this.scheduleCleanup({userId:owner,secretRef:old.secretRef,reason:"replaced_secret"});
+  const oldSecretCleanupPending=await this.scheduleCleanup({userId:owner,providerId:old.providerId,secretRef:old.secretRef,reason:"replaced_secret"});
   return Object.freeze({...safe(next),oldSecretCleanupPending});
  }
  async remove({userId,profileId}) {
   const owner=str(userId,"userId",128),id=str(profileId,"profileId",128),old=await this.store.get(owner,id);
   if(!old) return Object.freeze({removed:false,cleanupPending:false});
   await this.store.save(owner,{...old,enabled:false,status:"disabled",updatedAt:this.now()});
-  const cleanupPending=await this.scheduleCleanup({userId:owner,secretRef:old.secretRef,reason:"profile_removed"});
+  const cleanupPending=await this.scheduleCleanup({userId:owner,providerId:old.providerId,secretRef:old.secretRef,reason:"profile_removed"});
   if(cleanupPending) return Object.freeze({removed:false,cleanupPending:true});
   await this.store.delete(owner,id);
   return Object.freeze({removed:true,cleanupPending:false});
