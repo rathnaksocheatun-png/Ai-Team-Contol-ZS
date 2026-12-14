@@ -1,0 +1,41 @@
+import { selectProviderProfile, createGenerationRequest } from "./ai-provider-domain.mjs";
+import { ProviderRequestError } from "./ai-provider-adapters.mjs";
+
+export class AIProviderGateway {
+  constructor({ vault, adapters }) {
+    if (!vault || typeof vault.get !== "function") throw new TypeError("A trusted server-side vault is required.");
+    if (!adapters || typeof adapters !== "object") throw new TypeError("Provider adapters are required.");
+    this.vault = vault;
+    this.adapters = adapters;
+  }
+
+  async generate({ userId, profiles, profileId, prompt, maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
+    if (typeof userId !== "string" || !userId.trim()) throw new TypeError("Authenticated user is required.");
+    const profile = selectProviderProfile(profiles, profileId);
+    const adapter = this.adapters[profile.providerId];
+    if (!adapter || typeof adapter.generate !== "function") throw new ProviderRequestError("provider_not_available");
+    const request = createGenerationRequest({ prompt, maxOutputTokens, timeoutMs });
+    const credential = await this.vault.get({
+      userId, providerId: profile.providerId, secretRef: profile.secretRef
+    });
+
+    const controller = new AbortController();
+    const onAbort = () => controller.abort(new Error("cancelled"));
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error("timeout")), request.timeoutMs);
+    try {
+      if (controller.signal.aborted) throw new ProviderRequestError("cancelled");
+      return await adapter.generate(profile, request, credential, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted && controller.signal.reason?.message === "timeout") {
+        throw new ProviderRequestError("timeout");
+      }
+      if (controller.signal.aborted) throw new ProviderRequestError("cancelled");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+}
