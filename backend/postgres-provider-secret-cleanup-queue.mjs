@@ -46,22 +46,4 @@ export class PostgresProviderSecretCleanupQueue {
   const r=await this.pool.query("DELETE FROM provider_secret_cleanup_jobs WHERE id=$1 AND status='processing' RETURNING id",[jobId]);
   return Boolean(r.rows?.length);
  }
-
- async listDeadLetter({userId,limit=50}={}){
-  const u=owner(userId);
-  if(!Number.isInteger(limit)||limit<1||limit>100)throw new TypeError("limit must be between 1 and 100.");
-  const r=await this.pool.query(`SELECT id,provider_id,reason,attempts,last_error_code,available_at,created_at
-   FROM provider_secret_cleanup_jobs
-   WHERE user_id=$1 AND status='dead_letter'
-   ORDER BY created_at DESC LIMIT $2`,[u,limit]);
-  return (r.rows??[]).map(x=>Object.freeze({id:x.id,providerId:x.provider_id,reason:x.reason,attempts:x.attempts,lastErrorCode:x.last_error_code,availableAt:x.available_at,createdAt:x.created_at}));
- }
- async retryDeadLetter({userId,jobId}={}){
-  const u=owner(userId);
-  if(typeof jobId!=="string"||!UUID.test(jobId))throw new TypeError("jobId must be a UUID.");
-  const r=await this.pool.query(`UPDATE provider_secret_cleanup_jobs
-   SET status='pending',attempts=0,available_at=now(),lease_until=NULL
-   WHERE user_id=$1 AND id=$2 AND status='dead_letter' RETURNING id`,[u,jobId]);
-  return Boolean(r.rows?.length);
- }
 }
