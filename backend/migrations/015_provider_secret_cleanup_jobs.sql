@@ -9,7 +9,7 @@ CREATE TABLE provider_secret_cleanup_jobs (
   )),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0 AND attempts <= 8),
   available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  last_error_code TEXT CHECK (last_error_code IN ('vault_unavailable','secret_delete_failed')),
+  last_error_code TEXT CHECK (last_error_code IN ('vault_unavailable','secret_delete_failed','secret_still_referenced')),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','dead_letter')),
   lease_until TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

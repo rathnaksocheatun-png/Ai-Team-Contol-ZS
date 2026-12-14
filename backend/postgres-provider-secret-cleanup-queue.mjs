@@ -34,7 +34,7 @@ export class PostgresProviderSecretCleanupQueue {
  async markAttempt({jobId,availableAt,errorCode}){
   if(typeof jobId!=="string"||!UUID.test(jobId))throw new TypeError("jobId must be a UUID.");
   if(typeof availableAt!=="string"||!Number.isFinite(Date.parse(availableAt)))throw new TypeError("availableAt is invalid.");
-  if(!["vault_unavailable","secret_delete_failed"].includes(errorCode))throw new TypeError("errorCode is invalid.");
+  if(!["vault_unavailable","secret_delete_failed","secret_still_referenced"].includes(errorCode))throw new TypeError("errorCode is invalid.");
   const r=await this.pool.query(`UPDATE provider_secret_cleanup_jobs
    SET attempts=attempts+1,available_at=$2,last_error_code=$3,
        status=CASE WHEN attempts+1>=8 THEN 'dead_letter' ELSE 'pending' END,lease_until=NULL
