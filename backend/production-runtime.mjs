@@ -137,7 +137,13 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
-  let providerSecretCleanupQueue = null;\n  let providerSecretCleanupOperations = null;\n  if (typeof authorizeAdminCleanup === "function") {\n    providerSecretCleanupQueue = new PostgresProviderSecretCleanupQueue({ pool });\n    providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: authorizeAdminCleanup });\n  }\n  const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
+  let providerSecretCleanupQueue = null;
+  let providerSecretCleanupOperations = null;
+  if (typeof authorizeAdminCleanup === "function") {
+    providerSecretCleanupQueue = new PostgresProviderSecretCleanupQueue({ pool });
+    providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: authorizeAdminCleanup });
+  }
+  const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
   const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
