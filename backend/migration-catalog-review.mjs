@@ -42,6 +42,22 @@ export function reviewMigrationCatalog(migrations) {
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" }
   ];
 
+  const normalizeSql = value => value.replace(/\\s+/g, " ").trim();
+  const requiredSqlFragments = [
+    { file: "011_provider_modes_and_xai.sql", fragment: "CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
+    { file: "011_provider_modes_and_xai.sql", fragment: "CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
+    { file: "016_provider_limit_monitor.sql", fragment: "ADD CONSTRAINT provider_profiles_id_user_id_unique UNIQUE (id, user_id)" },
+    { file: "016_provider_limit_monitor.sql", fragment: "FOREIGN KEY (profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE CASCADE" },
+    { file: "017_shared_ai_learning_memory.sql", fragment: "CHECK ((status = 'approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR status <> 'approved')" },
+    { file: "018_office_processing_jobs.sql", fragment: "UNIQUE (owner_user_id, idempotency_key)" },
+    { file: "018_office_processing_jobs.sql", fragment: "CHECK (status <> 'succeeded' OR result_digest IS NOT NULL)" },
+    { file: "018_office_processing_jobs.sql", fragment: "CHECK ((status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL))" }
+  ];
+  const schemaIssues = requiredSqlFragments.filter(item => {
+    const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
+    return !normalizeSql(source).includes(normalizeSql(item.fragment));
+  }).map(item => ({ ...item, reason: "Required schema compatibility fragment is missing." }));
+
   const names = new Set(entries.map(item => item.filename));
   const dependencyIssues = requiredObjects.filter(dep => {
     if (!names.has(dep.file) || !names.has(dep.prior)) return true;
@@ -62,8 +78,9 @@ export function reviewMigrationCatalog(migrations) {
     duplicates: Object.freeze(duplicates),
     gaps: Object.freeze(gaps),
     dependencyIssues: Object.freeze(dependencyIssues),
+    schemaIssues: Object.freeze(schemaIssues),
     destructive: Object.freeze(destructive),
     checksums: Object.freeze(checksums),
-    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && destructive.length === 0
+    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && schemaIssues.length === 0 && destructive.length === 0
   });
 }
