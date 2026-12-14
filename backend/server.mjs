@@ -51,6 +51,7 @@ export function createBackendServer(options={}){
   if(request.url==="/readyz"&&request.method!=="GET"){response.setHeader("Allow","GET");return sendJson(response,405,{error:"method_not_allowed"});}
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
+  if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   return sendJson(response,404,{error:"not_found"});
  }catch{if(!response.headersSent)sendJson(response,500,{error:"request_failed"});else response.destroy();}}, {maxHeaderSize:8*1024});

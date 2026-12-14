@@ -15,6 +15,12 @@ import { AIProviderModelCatalog } from "./ai-provider-model-catalog.mjs";
 import { createProviderManagementApi } from "./provider-management-api.mjs";
 import { createProviderVerificationApi } from "./provider-verification-api.mjs";
 import { createReadinessCheck } from "./runtime-readiness.mjs";
+import { PostgresGitHubAccountStore } from "./postgres-github-account-store.mjs";
+import { PostgresGitHubInstallationStateStore } from "./postgres-github-installation-state-store.mjs";
+import { createGitHubAppInstallationFlow } from "./github-app-installation-flow.mjs";
+import { createGitHubAccountRepositoryApi } from "./github-account-repository-api.mjs";
+import { createGitHubAppRuntimeAdapter } from "./github-app-runtime-adapter.mjs";
+import { createGitHubAppHttpApi } from "./github-app-http-api.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -54,7 +60,7 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
@@ -92,14 +98,23 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     return { issuer: claims.iss, subject: claims.sub, audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp };
   };
   const authenticate = createVerifiedAuthContext({ userStore, verifySession });
+  let githubAppApi = null;
+  let githubAccountStore = null;
+  if (env.GITHUB_APP_SLUG) {
+    const githubAdapter = createGitHubAppRuntimeAdapter({ appSlug: env.GITHUB_APP_SLUG, createAppClient: createGitHubAppClient, createInstallationClient: createGitHubInstallationClient });
+    githubAccountStore = new PostgresGitHubAccountStore({ pool });
+    const installationFlow = createGitHubAppInstallationFlow({ appSlug: githubAdapter.appSlug, stateStore: new PostgresGitHubInstallationStateStore({ pool }), accountStore: githubAccountStore, inspectInstallation: githubAdapter.inspectInstallation });
+    const accountApi = createGitHubAccountRepositoryApi({ accountStore: githubAccountStore, createInstallationClient: async ({ account }) => githubAdapter.createInstallationClient({ installationId: account.installationId }) });
+    githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest });
+  }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
 
   return Object.freeze({
     server,
     listen() { server.listen(config.port, config.host); return server; },
     close() { return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore }),
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds })
   });
 }
