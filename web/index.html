@@ -23,7 +23,7 @@
     <main class="main-content" id="overview">
       <header class="topbar">
         <div><p class="eyebrow">CONTROL ROOM / WORKSPACE</p><h1>Dashboard</h1><p class="subheading">Coordinate your AI team and keep every repository change under your control.</p></div>
-        <span class="preview-tag">PREVIEW BUILD</span>
+        <div class="auth-controls"><span id="auth-status" class="preview-tag">Checking sign-in…</span><button id="login-button" class="primary" type="button" hidden>Sign in</button><button id="logout-button" class="secondary" type="button" hidden>Sign out</button></div>
       </header>
       <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This dashboard is a frontend preview. It does not connect to GitHub or AI services, store credentials, or run background jobs.</p></div></section>
       <section class="stats-grid" aria-label="Workspace summary">
