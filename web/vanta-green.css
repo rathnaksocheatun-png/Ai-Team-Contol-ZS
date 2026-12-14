@@ -1,0 +1,66 @@
+/* AI Team Control Center — Vanta Black / Neon Green visual system.
+   Loaded after styles.css so existing layout and behavior remain intact. */
+:root{
+ color-scheme:dark;
+ --bg:#000000;--surface:#080b08;--surface2:#050705;--line:#18351a;
+ --muted:#8da18d;--text:#efffee;--blue:#39ff14;--green:#39ff14;
+ --vanta:#000000;--panel:#080b08;--neon:#39ff14;--neon-dim:#173d19;
+ --neon-glow:0 0 18px rgba(57,255,20,.12);
+}
+html,body{background:var(--vanta);color:var(--text)}
+body{background:radial-gradient(ellipse at 78% -20%,rgba(57,255,20,.075),transparent 38%),#000;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
+.sidebar{background:#030503;border-color:#173117;box-shadow:8px 0 30px rgba(0,0,0,.3)}
+.brand{color:#f2fff0}.brand small{color:#7f9c7b}
+.brand-mark{background:#39ff14;color:#001500;border:1px solid #70ff55;border-radius:11px;box-shadow:0 0 22px rgba(57,255,20,.2);font-weight:950}
+.nav-label,.eyebrow{color:#75e968}
+.nav-item{color:#9bb09a;border-radius:8px;transition:background .18s,border-color .18s,color .18s}
+.nav-item.active,.nav-item:hover{background:#0b190b;color:#baffae;box-shadow:inset 2px 0 #39ff14}
+.sidebar-note,.stat-card,.panel{background:linear-gradient(145deg,#090d09,#050705);border-color:#1b3a1b;box-shadow:var(--neon-glow)}
+.sidebar-note{color:#c7e9c2}.sidebar-note small,.sidebar-bottom{color:#81947f}
+.live-dot{background:#39ff14;box-shadow:0 0 10px #39ff14}
+.main-content{max-width:1180px}
+h1,h2,h3{color:#f0ffed}
+.subheading,.muted{color:#9aab98}
+.preview-tag,.step-number,.activity-count{border-color:#285328;background:#081208;color:#aaff9e}
+.notice,.backend-lock,.cost-safety,.manual-switch{background:#080e08;border-color:#315a2b;color:#d9ffd2}
+.notice-icon,.lock-icon{border-color:#39ff14;color:#39ff14}
+.notice p,.backend-lock p,.cost-safety p,.manual-switch p{color:#9cb998}
+.stats-grid{gap:14px}
+.stat-card{border-radius:13px}
+.stat-label,.model-label{color:#82e878}
+.stat-card strong{color:#baffae;text-shadow:0 0 18px rgba(57,255,20,.12)}
+.stat-card small,.field-hint{color:#849982}
+.panel{border-radius:15px}
+.section-heading{gap:12px}
+input:not([type=checkbox]),textarea,select{background:#030503;border-color:#244524;color:#edffeb;border-radius:9px}
+input:focus,textarea:focus,select:focus{border-color:#39ff14;box-shadow:0 0 0 3px rgba(57,255,20,.13)}
+.provider,.provider-generation,.plan-preview-wrap,.github-selected-summary,.run-card{background:#050805;border-color:#1b3c1b}
+.provider-icon{background:#0d1c0d;color:#8dff7d}
+.provider-state{color:#a6ef9b}
+.provider strong,.provider-generation h3{color:#edffeb}
+button{border-radius:9px;transition:transform .16s,box-shadow .16s,border-color .16s}
+button:not(:disabled):hover{transform:translateY(-1px)}
+.primary{background:#39ff14;color:#001400;border:1px solid #7bff65;box-shadow:0 0 18px rgba(57,255,20,.16);font-weight:850}
+.primary:not(:disabled):hover{background:#67ff4a;box-shadow:0 0 24px rgba(57,255,20,.25)}
+.secondary{background:#0b150b;color:#c9ffc2;border:1px solid #285328}
+.secondary:not(:disabled):hover{background:#102010;border-color:#39ff14}
+.danger{background:#0b150b;color:#baffae;border:1px solid #315a2b}
+button:disabled{opacity:.42}
+.status{color:#a7ef9a}
+.approval-check{background:#050805;border-color:#285328}
+.approval-check input{accent-color:#39ff14}
+.guardrail-list{color:#a7e99d}
+.empty-icon{color:#39ff14}
+.activity-entry{border-color:#1b3c1b;color:#d4f5ce}
+.member-access-card,.admin-job{background:#050805;border-color:#1b3c1b}
+.member-role{color:#aaff9e}
+footer{color:#71856f}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #39ff14;outline-offset:3px}
+::selection{background:#39ff14;color:#001400}
+@media(max-width:760px){
+ .sidebar{background:#030503;border-bottom:1px solid #173117}
+ .main-content{padding:22px 14px}
+ .stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .panel{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
