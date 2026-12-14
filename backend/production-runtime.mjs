@@ -28,6 +28,8 @@ import { createExecutionPreflightApi } from "./execution-preflight-api.mjs";
 import { PostgresExecutionConfirmationStore } from "./postgres-execution-confirmation-store.mjs";
 import { createExecutionConfirmationService } from "./execution-confirmation-service.mjs";
 import { createExecutionConfirmationApi } from "./execution-confirmation-api.mjs";
+import { PostgresExecutionQueueStore } from "./postgres-execution-queue-store.mjs";
+import { createExecutionWorkerRuntime } from "./execution-worker-runtime.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -111,6 +113,8 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   let taskApi = null;
   let executionRunStore = null;
   let executionConfirmationStore = null;
+  let executionQueueStore = null;
+  let executionWorker = null;
   let executionApi = null;
   if (env.GITHUB_APP_SLUG) {
     const githubAdapter = createGitHubAppRuntimeAdapter({ appSlug: env.GITHUB_APP_SLUG, createAppClient: createGitHubAppClient, createInstallationClient: createGitHubInstallationClient });
@@ -123,6 +127,8 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     executionRunStore = new PostgresExecutionRunStore({ pool });
     executionConfirmationStore = new PostgresExecutionConfirmationStore({ pool });
     const confirmationService = createExecutionConfirmationService({ store: executionConfirmationStore });
+    executionQueueStore = new PostgresExecutionQueueStore({ pool, verifyExecutionConfirmation: async () => false });
+    executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: async () => { throw new Error("execution_handler_not_configured"); } });
     const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore });
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
@@ -133,8 +139,9 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   return Object.freeze({
     server,
     listen() { server.listen(config.port, config.host); return server; },
-    close() { return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore }),
+    async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore }),
+    executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds })
   });
 }

@@ -1,5 +1,5 @@
 const MAX_TIMEOUT_MS=120000;
-export function createBoundedBackgroundWorker({queueStore,handler,enabled=false,workerId="dry-run-worker",timeoutMs=1000,maxConcurrency=1,clock=()=>Date.now()}={}) {
+export function createBoundedBackgroundWorker({queueStore,handler,enabled=false,workerId="dry-run-worker",timeoutMs=30000,maxConcurrency=1,clock=()=>Date.now()}={}) {
  if(!queueStore)throw new TypeError("queueStore is required.");
  if(typeof handler!=="function")throw new TypeError("A worker handler is required.");
  if(typeof enabled!=="boolean")throw new TypeError("enabled must be boolean.");
