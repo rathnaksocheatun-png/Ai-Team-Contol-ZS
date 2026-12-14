@@ -48,6 +48,11 @@ This inspector is not yet exposed through an HTTP route and must not be treated 
 - Preserve existing animations where supported; if the editor cannot preserve a specific animation, keep the original object/slide unchanged and disclose the limitation.
 - Validate that animations do not cover, hide, reorder, or remove source content.
 
+
+## AI prompt policy
+
+Design Slide uses the shared five-provider prompt registry in 'ai-provider-prompts.mjs'. The task contract defaults to visual-only redesign and treats all slide contents as untrusted data. The same security, human-approval, privacy, and truthfulness rules apply to OpenAI, Anthropic, Google, DeepSeek, and xAI. Prompt rules are not a substitute for server-side file validation, authorization, isolation, and preservation checks.
+
 ## AI and execution controls
 
 - Use the user's explicitly selected ready provider profile and the existing Free/Paid mode rules.
