@@ -98,7 +98,7 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
 
 
 const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
-const ADMIN_CLEANUP_JOB_PATH=/^\\/api\\/admin\\/provider-secret-cleanup\\/dead-letter\\/([0-9a-f-]{36})\\/retry$/i;
+const ADMIN_CLEANUP_JOB_PATH=/^\/api\/admin\/provider-secret-cleanup\/dead-letter\/([0-9a-f-]{36})\/retry$/i;
 async function dispatchAdminCleanupRoute(request,response,{operations,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
  const url=new URL(request.url,"http://localhost");
  const match=url.pathname.match(ADMIN_CLEANUP_JOB_PATH);
