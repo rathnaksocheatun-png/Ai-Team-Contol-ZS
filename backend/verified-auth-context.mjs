@@ -6,7 +6,7 @@ const unauthorized = () => {
   return error;
 };
 
-export function createVerifiedAuthContext({ verifySession, userStore }) {
+export function createVerifiedAuthContext({ verifySession, userStore, identityPolicy = null }) {
   if (typeof verifySession !== "function" || !userStore ||
       typeof userStore.resolveVerifiedIdentity !== "function") {
     throw new TypeError("A trusted session verifier and user store are required.");
@@ -20,6 +20,13 @@ export function createVerifiedAuthContext({ verifySession, userStore }) {
         typeof claims.subject !== "string" || !claims.subject.trim() ||
         claims.subject.length > 255) {
       throw unauthorized();
+    }
+
+    // Reject unknown identities before the user store can create or resolve an account.
+    if (identityPolicy !== null) {
+      let allowed = false;
+      try { allowed = identityPolicy.isAllowed({ issuer: claims.issuer, subject: claims.subject }) === true; } catch {}
+      if (!allowed) throw unauthorized();
     }
 
     let userId;

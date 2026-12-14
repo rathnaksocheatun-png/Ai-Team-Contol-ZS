@@ -22,6 +22,28 @@ test("rejects non-HTTPS or malformed identity claims", async () => {
   await assert.rejects(() => store.resolveVerifiedIdentity({ issuer: "https://id.example", subject: "" }), /subject/);
 });
 
+test("private allowlist rejects unknown subjects before creating or resolving a user", async () => {
+  let lookups = 0;
+  const middleware = createVerifiedAuthContext({
+    verifySession: async () => ({ issuer: "https://id.example", subject: "outsider" }),
+    identityPolicy: { isAllowed: ({ issuer, subject }) => issuer === "https://id.example" && ["admin", "member-one", "member-two"].includes(subject) },
+    userStore: { async resolveVerifiedIdentity() { lookups++; return "user"; } }
+  });
+  await assert.rejects(() => middleware({}), error => error.code === "unauthorized");
+  assert.equal(lookups, 0);
+});
+
+test("private allowlist permits only configured admin and two member identities", async () => {
+  const seen = [];
+  const middleware = createVerifiedAuthContext({
+    verifySession: async request => ({ issuer: "https://id.example", subject: request.subject }),
+    identityPolicy: { isAllowed: ({ issuer, subject }) => issuer === "https://id.example" && ["admin", "member-one", "member-two"].includes(subject) },
+    userStore: { async resolveVerifiedIdentity({ subject }) { seen.push(subject); return "user-" + subject; } }
+  });
+  for (const subject of ["admin", "member-one", "member-two"]) assert.equal((await middleware({ subject })).userId, "user-" + subject);
+  assert.deepEqual(seen, ["admin", "member-one", "member-two"]);
+});
+
 test("auth context trusts only claims returned by injected verifier", async () => {
   const seen = [];
   const middleware = createVerifiedAuthContext({

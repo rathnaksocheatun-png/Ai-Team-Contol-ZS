@@ -5,7 +5,9 @@ const REQUIRED = Object.freeze([
   "SESSION_AUDIENCE",
   "OIDC_ISSUER",
   "OIDC_CLIENT_ID",
-  "OIDC_CLIENT_SECRET"
+  "OIDC_CLIENT_SECRET",
+  "ALLOWED_OIDC_SUBJECTS",
+  "ADMIN_OIDC_SUBJECT"
 ]);
 
 function nonEmpty(env, name) {
@@ -59,6 +61,13 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 256) invalid.push("OIDC_CLIENT_ID");
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.length < 16 || env.OIDC_CLIENT_SECRET.length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && env.ADMIN_OIDC_SUBJECT.trim().length > 255) invalid.push("ADMIN_OIDC_SUBJECT");
+  if (nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) {
+    try {
+      const subjects = JSON.parse(env.ALLOWED_OIDC_SUBJECTS);
+      if (!Array.isArray(subjects) || subjects.length !== 3 || subjects.some(value => typeof value !== "string" || !value.trim() || value.length > 255) || new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) invalid.push("ALLOWED_OIDC_SUBJECTS");
+    } catch { invalid.push("ALLOWED_OIDC_SUBJECTS"); }
+  }
+  if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && !nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) invalid.push("ALLOWED_OIDC_SUBJECTS");
   if (env.NODE_ENV !== "production") invalid.push("NODE_ENV");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
