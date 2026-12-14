@@ -2,7 +2,8 @@ const PROVIDERS = Object.freeze({
   openai: { endpoint: "https://api.openai.com/v1/chat/completions" },
   anthropic: { endpoint: "https://api.anthropic.com/v1/messages" },
   google: { endpoint: "https://generativelanguage.googleapis.com/v1beta/models/" },
-  deepseek: { endpoint: "https://api.deepseek.com/chat/completions" }
+  deepseek: { endpoint: "https://api.deepseek.com/chat/completions" },
+  xai: { endpoint: "https://api.x.ai/v1/chat/completions" }
 });
 
 export class ProviderRequestError extends Error {
