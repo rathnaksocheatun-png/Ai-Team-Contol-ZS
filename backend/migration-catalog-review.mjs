@@ -44,7 +44,7 @@ export function reviewMigrationCatalog(migrations) {
       !source.includes("ALTER TABLE " + dep.object);
   }).map(dep => ({ ...dep, reason: "Required predecessor file/object is missing." }));
 
-  const destructive = entries.filter(item => /\\bDROP\\s+TABLE\\b|\\bDROP\\s+COLUMN\\b|\\bTRUNCATE\\b|\\bDELETE\\s+FROM\\b/i.test(item.sql.replace(/--.*$/gm, ""))).map(item => item.filename);
+  const destructive = entries.filter(item => /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i.test(item.sql.replace(/--.*$/gm, ""))).map(item => item.filename);
   const checksums = entries.map(item => Object.freeze({
     filename: item.filename,
     sha256: createHash("sha256").update(item.sql, "utf8").digest("hex")
