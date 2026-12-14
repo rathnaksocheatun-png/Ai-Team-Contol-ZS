@@ -45,12 +45,13 @@ async function dispatchProviderRoute(request,response,{providerManagementApi,pro
 }
 const TASK_ID_PATH=/^\/api\/tasks\/([0-9a-f-]{36})(?:\/(approve))?$/i;
 const EXECUTION_TASK_PATH=/^\/api\/tasks\/([0-9a-f-]{36})\/execution-preflight$/i;
-const EXECUTION_RUN_PATH=/^\/api\/execution-runs\/([0-9a-f-]{36})(?:\/(cancel))?$/i;
+const EXECUTION_RUN_PATH=/^\/api\/execution-runs(?:\/([0-9a-f-]{36})(?:\/(cancel))?)?$/i;
 async function dispatchExecutionRoute(request,response,{executionApi,authenticate,allowedOrigin,isSecureRequest}){
  const url=new URL(request.url,"http://localhost");let action=null,params={};
  const taskMatch=url.pathname.match(EXECUTION_TASK_PATH),runMatch=url.pathname.match(EXECUTION_RUN_PATH);
+ if(url.pathname==="/api/execution-runs"&&request.method==="GET")action="list";
  if(taskMatch&&request.method==="POST"){action="prepare";params.taskId=taskMatch[1];}
- else if(runMatch){params.runId=runMatch[1];action=runMatch[2]==="cancel"&&request.method==="POST"?"cancel":!runMatch[2]&&request.method==="GET"?"get":"methodNotAllowed";}
+ else if(runMatch&&runMatch[1]){params.runId=runMatch[1];action=runMatch[2]==="cancel"&&request.method==="POST"?"cancel":!runMatch[2]&&request.method==="GET"?"get":"methodNotAllowed";}
  if(!action)return false;
  if(action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST"});return true;}
  if(!executionApi||typeof authenticate!=="function"){sendJson(response,503,{error:"execution_routes_unavailable"});return true;}

@@ -23,9 +23,10 @@ export function createExecutionPreflightApi({taskStore,runStore,accountStore,acc
    const profiles=await profileStore.list(userId);
    const assignments=validateTeamAssignments({task,profiles,assignments:input.assignments});
    const created=now(),run=await runStore.createAwaitingRun({id:randomUUID(),taskId,userId,githubAccountId:accountId,repositoryId,repositoryFullName,planDigest:task.planDigest,assignments,createdAt:new Date(created).toISOString(),expiresAt:new Date(created+30*60*1000).toISOString()});
-   return{status:201,body:{run:publicRun(run),executionStarted:false,notice:"Preflight saved. No AI provider was called and no GitHub changes were made."}};
+   return{status:201,body:{run:publicRun(run),executionStarted:false,executionPolicy:{providerCallsEnabled:false,githubWritesEnabled:false,reason:"Review-only phase. No provider calls, charges, or GitHub writes can start."},notice:"Preflight saved. No AI provider was called and no GitHub changes were made."}};
   }),
-  get:request=>safe(async()=>{const userId=principal(request),run=await runStore.getForUser(userId,request.params.runId);return run?{status:200,body:{run:publicRun(run)}}:{status:404,body:{error:"not_found"}};}),
+  list:request=>safe(async()=>{const userId=principal(request),runs=await runStore.listForUser(userId);return{status:200,body:{runs:runs.map(publicRun),executionPolicy:{providerCallsEnabled:false,githubWritesEnabled:false,reason:"Review-only phase. No provider calls, charges, or GitHub writes can start."}}};}),
+  get:request=>safe(async()=>{const userId=principal(request),run=await runStore.getForUser(userId,request.params.runId);return run?{status:200,body:{run:publicRun(run),executionPolicy:{providerCallsEnabled:false,githubWritesEnabled:false}}}:{status:404,body:{error:"not_found"}};}),
   cancel:request=>safe(async()=>{const userId=principal(request),run=await runStore.cancelForUser({userId,runId:request.params.runId});return run?{status:200,body:{run:publicRun(run)}}:{status:409,body:{error:"run_not_cancellable"}};})
  });
 }

@@ -17,7 +17,7 @@
       <a class="nav-item" href="#new-task">＋ <span>New task</span></a>
       <a class="nav-item" href="#team">◎ <span>AI team</span></a>
       <a class="nav-item" href="#providers">⌘ <span>Providers</span></a>
-      <div class="sidebar-note"><span class="live-dot"></span> Local preview mode <small>No provider or GitHub connection is active.</small></div>
+      <div class="sidebar-note"><span class="live-dot"></span> Review-only mode <small>Provider calls and GitHub writes are disabled.</small></div>
       <div class="sidebar-bottom">Human approval required<br>for merge &amp; deployment.</div>
     </aside>
     <main class="main-content" id="overview">
@@ -25,7 +25,7 @@
         <div><p class="eyebrow">CONTROL ROOM / WORKSPACE</p><h1>Dashboard</h1><p class="subheading">Coordinate your AI team and keep every repository change under your control.</p></div>
         <div class="auth-controls"><span id="auth-status" class="preview-tag">Checking sign-in…</span><button id="login-button" class="primary" type="button" hidden>Sign in</button><button id="logout-button" class="secondary" type="button" hidden>Sign out</button></div>
       </header>
-      <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This dashboard is a frontend preview. It does not connect to GitHub or AI services, store credentials, or run background jobs.</p></div></section>
+      <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This workspace can prepare approval-bound review records. AI provider calls, API charges, repository writes, merge and deployment remain disabled here.</p></div></section>
       <section class="stats-grid" aria-label="Workspace summary">
         <article class="stat-card"><span class="stat-label">AI PROVIDERS</span><strong>4</strong><small>Not connected</small></article>
         <article class="stat-card"><span class="stat-label">ACTIVE TASKS</span><strong>0</strong><small>No jobs running</small></article>
@@ -112,7 +112,7 @@
         <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Task activity</h2></div><span class="activity-count">0 events</span></div>
         <div id="activity" class="empty-state"><span class="empty-icon">◷</span><strong>No activity yet</strong><p>Preview actions will appear here. Real task history needs a secure backend.</p></div>
       </section>
-      <footer>AI Team Control Center · Phase 27 Task Manager <span>Secure by design. Human in control.</span></footer>
+      <footer>AI Team Control Center · Phase 30 Execution Review <span>Secure by design. Human in control.</span></footer>
     </main>
   </div>
   <script type="module" src="app.js"></script>
