@@ -75,6 +75,15 @@ test("replace resets verification and remove is owner scoped", async () => {
   assert.deepEqual(removed, { status: 200, body: { removed: true } });
 });
 
+test("Grok can be registered as an unverified provider without exposing credentials", async () => {
+  const { api } = setup();
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "xai", model: "grok-test", credential: key } });
+  assert.equal(added.status, 201);
+  assert.equal(added.body.provider.providerId, "xai");
+  assert.equal(added.body.provider.status, "configured_unverified");
+  assert.equal(JSON.stringify(added.body).includes(key), false);
+});
+
 test("generation response is normalized and does not expose credentials", async () => {
   const { api, profiles } = setup();
   const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "deepseek", model: "test-model", credential: key } });

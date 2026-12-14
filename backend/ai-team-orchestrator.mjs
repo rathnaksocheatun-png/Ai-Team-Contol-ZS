@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 const ROLES = Object.freeze(["planner","developer","reviewer","coordinator"]);
+const PROVIDERS = new Set(["openai","anthropic","google","deepseek","xai"]);
 const ROLE_GUIDANCE = Object.freeze({
  planner:"Turn the approved task and accepted plan into a concise implementation checklist. Do not write or execute code.",
  developer:"Propose an implementation approach and illustrative code-level guidance for the approved task. Do not claim files were changed.",
@@ -24,6 +25,7 @@ export function validateTeamAssignments({task,profiles,assignments}){
   seen.add(profileId);
   const profile=byId.get(profileId);
   if(!profile||profile.status!=="ready"||profile.enabled!==true)throw new Error("Every selected AI profile must belong to this user and be enabled and verified.");
+  if(!PROVIDERS.has(profile.providerId))throw new TypeError("Unsupported AI provider.");
   if(seenProviders.has(profile.providerId))throw new TypeError("Each AI role must use a different provider.");
   seenProviders.add(profile.providerId);
   normalized.push(Object.freeze({role,profileId,providerId:profile.providerId,model:profile.model}));

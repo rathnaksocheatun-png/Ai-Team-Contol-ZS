@@ -1,4 +1,4 @@
-const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek"]);
+const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek", "xai"]);
 const MAX_CREDENTIAL_LENGTH = 4096;
 
 function principal(request) {

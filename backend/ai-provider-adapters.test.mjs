@@ -43,6 +43,16 @@ test("DeepSeek adapter uses its fixed endpoint", async () => {
   assert.equal(result.content, "DeepSeek reply");
 });
 
+test("Grok adapter uses the xAI endpoint and OpenAI-compatible response format", async () => {
+  let call;
+  const adapter = new AIProviderAdapter({ providerId: "xai", fetchImpl: async (...args) => { call = args; return ok({ choices: [{ message: { content: "Grok reply" } }], usage: { prompt_tokens: 8, completion_tokens: 9, total_tokens: 17 } }); } });
+  const result = await adapter.generate(profile("xai", "grok-test"), { prompt: "hi", maxOutputTokens: 50 }, "xai-secret-123456789");
+  assert.equal(call[0], "https://api.x.ai/v1/chat/completions");
+  assert.equal(call[1].headers.Authorization, "Bearer xai-secret-123456789");
+  assert.equal(result.content, "Grok reply");
+  assert.deepEqual(result.usage, { inputTokens: 8, outputTokens: 9, totalTokens: 17 });
+});
+
 test("provider failures are sanitized and do not expose response bodies", async () => {
   const adapter = new AIProviderAdapter({ providerId: "openai", fetchImpl: async () => ({ ok: false, status: 429, async text() { return "private provider details"; } }) });
   await assert.rejects(() => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"), error => {
@@ -58,7 +68,7 @@ test("network errors are normalized and no arbitrary base URL is accepted", asyn
   const adapter = new AIProviderAdapter({ providerId: "openai", fetchImpl: async () => { throw new Error("sensitive request details"); } });
   await assert.rejects(() => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"), /network/);
   assert.throws(() => new AIProviderAdapter({ providerId: "custom" }), /Unsupported/);
-  assert.equal(Object.keys(createDefaultProviderAdapters({ fetchImpl: async () => ok({}) })).length, 4);
+  assert.equal(Object.keys(createDefaultProviderAdapters({ fetchImpl: async () => ok({}) })).length, 5);
 });
 
 test("rejects invalid prompt, credential, and mismatched adapter", async () => {

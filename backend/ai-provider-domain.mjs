@@ -3,6 +3,7 @@ const providers = Object.freeze({
   anthropic: { label: "Anthropic Claude" },
   google: { label: "Google Gemini" },
   deepseek: { label: "DeepSeek" },
+  xai: { label: "Grok (xAI)" },
 });
 const states = new Set(["not_configured", "configured_unverified", "ready", "disabled", "error"]);
 function requiredString(value, label, max = 160) {

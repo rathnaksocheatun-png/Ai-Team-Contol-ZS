@@ -31,7 +31,7 @@ function usage(input, output, total) {
 }
 
 function readUsage(providerId, data) {
-  if (providerId === "openai" || providerId === "deepseek") {
+  if (providerId === "openai" || providerId === "deepseek" || providerId === "xai") {
     return usage(data.usage?.prompt_tokens, data.usage?.completion_tokens, data.usage?.total_tokens);
   }
   if (providerId === "anthropic") {
@@ -46,7 +46,7 @@ function readUsage(providerId, data) {
 
 function extractText(providerId, data) {
   let value;
-  if (providerId === "openai" || providerId === "deepseek") value = data.choices?.[0]?.message?.content;
+  if (providerId === "openai" || providerId === "deepseek" || providerId === "xai") value = data.choices?.[0]?.message?.content;
   if (providerId === "anthropic") value = data.content?.filter(x => x.type === "text").map(x => x.text).join("\n");
   if (providerId === "google") value = data.candidates?.[0]?.content?.parts?.filter(x => typeof x.text === "string").map(x => x.text).join("");
   if (typeof value !== "string" || !value.trim()) throw new ProviderRequestError("invalid_response");
@@ -75,7 +75,7 @@ export class AIProviderAdapter {
     const model = encodeURIComponent(profile.model);
     let url, headers = { "Content-Type": "application/json" }, body;
 
-    if (this.providerId === "openai" || this.providerId === "deepseek") {
+    if (this.providerId === "openai" || this.providerId === "deepseek" || this.providerId === "xai") {
       url = PROVIDERS[this.providerId].endpoint;
       headers.Authorization = "Bearer " + credential;
       body = { model: profile.model, messages: [{ role: "user", content: request.prompt }], max_tokens: request.maxOutputTokens, stream: false };

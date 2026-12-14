@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 const ROLES = Object.freeze(["planner", "developer", "reviewer", "coordinator"]);
-const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek"]);
+const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek", "xai"]);
 const digest = value => createHash("sha256").update(value, "utf8").digest("hex");
 
 function fail(message) { throw new Error("Provider execution plan rejected: " + message); }

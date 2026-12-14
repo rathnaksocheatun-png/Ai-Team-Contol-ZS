@@ -10,13 +10,13 @@ const profiles = [
   { id: "p-openai", providerId: "openai", model: "model-a", status: "ready", enabled: true },
   { id: "p-anthropic", providerId: "anthropic", model: "model-b", status: "ready", enabled: true },
   { id: "p-google", providerId: "google", model: "model-c", status: "ready", enabled: true },
-  { id: "p-deepseek", providerId: "deepseek", model: "model-d", status: "ready", enabled: true }
+  { id: "p-xai", providerId: "xai", model: "model-d", status: "ready", enabled: true }
 ];
 const assignments = [
   { role: "planner", profileId: "p-openai", providerId: "openai", model: "model-a" },
   { role: "developer", profileId: "p-anthropic", providerId: "anthropic", model: "model-b" },
   { role: "reviewer", profileId: "p-google", providerId: "google", model: "model-c" },
-  { role: "coordinator", profileId: "p-deepseek", providerId: "deepseek", model: "model-d" }
+  { role: "coordinator", profileId: "p-xai", providerId: "xai", model: "model-d" }
 ];
 const run = { id: "run-1", taskId: task.id, userId: task.userId, status: "awaiting_execution_confirmation", planDigest, assignments };
 
@@ -24,6 +24,7 @@ test("creates ordered plan from persisted provider assignments without resolving
   const result = createAIProviderExecutionPlan({ run, task, profiles });
   assert.deepEqual(result.stages.map(x => x.role), ["planner", "developer", "reviewer", "coordinator"]);
   assert.equal(result.stages[0].providerId, "openai");
+  assert.equal(result.stages[3].providerId, "xai");
   assert.equal(result.mode, "plan_only");
   assert.equal(result.providerCallsEnabled, false);
   assert.equal(result.githubWritesEnabled, false);
