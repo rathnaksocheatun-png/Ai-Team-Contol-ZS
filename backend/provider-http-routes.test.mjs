@@ -14,6 +14,7 @@ function apis(capture){
    async add(req){capture.push(["add",req.auth.userId,req.body]);return{status:201,body:{provider:{id:"p1",status:"configured_unverified"}}};},
    async replace(req){capture.push(["replace",req.auth.userId]);return{status:200,body:{provider:{id:req.params.profileId}}};},
    async remove(req){capture.push(["remove",req.auth.userId]);return{status:200,body:{removed:true}};}
+   async generate(req){capture.push(["generate",req.auth.userId,req.body.mode,req.body.profileId]);return{status:200,body:{providerId:"xai",model:"grok-test",content:"ok"}};}
   },
   providerVerificationApi:{
    async verify(req){capture.push(["verify",req.auth.userId]);return{status:200,body:{verified:true}};},
@@ -37,3 +38,5 @@ test("provider routes pass only verified identity and do not echo submitted cred
 });});
 test("JSON content type is required before controller invocation",async()=>{const capture=[];await withServer(configured(capture),async base=>{const r=await fetch(base+"/api/providers",{method:"POST",headers:{origin,"content-type":"text/plain"},body:"{}"});assert.equal(r.status,415);assert.deepEqual(capture,[]);});});
 test("authentication verifier must attach a verified principal",async()=>{const capture=[],o={...configured(capture),authenticate:async()=>{}};await withServer(o,async base=>{const r=await fetch(base+"/api/providers",{headers:{origin}});assert.equal(r.status,401);});});
+
+test("provider generation route forwards explicit mode and selected profile",async()=>{const capture=[];await withServer(configured(capture),async base=>{const r=await fetch(base+"/api/providers/generate",{method:"POST",headers,body:JSON.stringify({mode:"free",profileId:"p1",prompt:"hello"})});assert.equal(r.status,200);assert.deepEqual(capture,[["generate","verified-user","free","p1"]]);});});
