@@ -38,7 +38,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "014_provider_secret_reference_integrity.sql", prior: "002_provider_profiles.sql", object: "provider_profiles" },
     { file: "014_provider_secret_reference_integrity.sql", prior: "003_encrypted_provider_secrets.sql", object: "encrypted_provider_secrets" },
     { file: "015_provider_secret_cleanup_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
-    { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" }
+    { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" }
   ];
 
   const names = new Set(entries.map(item => item.filename));
