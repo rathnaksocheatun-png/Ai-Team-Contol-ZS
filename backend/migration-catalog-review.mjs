@@ -42,7 +42,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" }
   ];
 
-  const normalizeSql = value => value.replace(/\\s+/g, " ").trim();
+  const normalizeSql = value => value.replace(/\s+/g, " ").trim();
   const requiredSqlFragments = [
     { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE provider_profiles ADD CONSTRAINT provider_profiles_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
     { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE encrypted_provider_secrets ADD CONSTRAINT encrypted_provider_secrets_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
