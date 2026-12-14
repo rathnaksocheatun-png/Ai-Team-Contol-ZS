@@ -1,6 +1,6 @@
 # Phase 67 — Design Slide
 
-Status: product scope and UI entry point only. This phase does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until the document-processing pipeline and preservation tests are implemented.
+Status: product scope, Design Slide navigation/panel, local-only PPTX file selection validation, prompt field, animation preference preview, and inactive generate control are implemented. The browser prototype does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until the document-processing pipeline and preservation tests are implemented.
 
 ## Product scope
 
@@ -62,6 +62,6 @@ The initial release targets \`.pptx\`. Other formats must not be accepted until 
 
 ## Delivery boundary
 
-Phase 67 adds the Design Slide navigation entry, a clearly marked inactive UI prototype, and this product/engineering contract. No file upload endpoint, AI generation, PowerPoint mutation, or export is active yet. Do not enable the generate button until preservation validation and security acceptance tests pass.
+Phase 67 adds the Design Slide navigation entry, local-only file selection and basic PPTX package signature checks, prompt and animation preference controls, an inactive generate button, UI contract tests, and this product/engineering contract. No file upload endpoint, AI generation, PowerPoint mutation, or export is active yet. Do not enable the generate button until preservation validation and security acceptance tests pass.
 
 Future feature ideas mentioned by the user are intentionally not added to scope.
