@@ -104,7 +104,7 @@ async function dispatchAdminMembersRoute(request,response,{dashboard,authenticat
  const url=new URL(request.url,"http://localhost");if(url.pathname!==ADMIN_MEMBERS_PATH)return false;
  if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
  if(!dashboard||typeof authenticate!=="function"){sendJson(response,503,{error:"admin_members_unavailable"});return true;}
- const origin=request.headers.origin;if(origin&&origin!==allowedOrigin){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
  try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}const members=await dashboard.listMembers({actor:request.auth});sendJson(response,200,{members});}
  catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}return true;

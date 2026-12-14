@@ -3,6 +3,7 @@ import { csrfHeaders } from "./csrf-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
 import { createProviderApiClient } from "./provider-client.mjs";
 import { createAdminCleanupApiClient } from "./admin-cleanup-client.mjs";
+import { createAdminMembersApiClient } from "./admin-members-client.mjs";
 const byId=id=>document.getElementById(id);
 const statusEl=byId("status"),activityEl=byId("activity"),githubStatus=byId("github-connection-status");
 const accountSelect=byId("github-account-select"),repositorySelect=byId("github-repository-select");
