@@ -82,6 +82,46 @@ function matchProviderRoute(pathname, method) {
   return { action: "methodNotAllowed" };
 }
 
+
+async function dispatchOidcRoute(request, response, { oidcLoginFlow, allowedOrigin, isSecureRequest }) {
+  const url = new URL(request.url, "http://localhost");
+  if (!["/auth/login", "/auth/callback", "/auth/logout"].includes(url.pathname)) return false;
+  if (!oidcLoginFlow) { sendJson(response, 503, { error: "login_unavailable" }); return true; }
+  if (!isSecureRequest(request)) { sendJson(response, 403, { error: "secure_transport_required" }); return true; }
+  if (url.pathname === "/auth/login" && request.method === "GET") {
+    try {
+      const result = await oidcLoginFlow.beginLogin();
+      response.writeHead(302, { ...SECURITY_HEADERS, Location: result.redirectUrl });
+      response.end();
+    } catch { sendJson(response, 503, { error: "login_unavailable" }); }
+    return true;
+  }
+  if (url.pathname === "/auth/callback" && request.method === "GET") {
+    if (url.searchParams.has("error")) { sendJson(response, 401, { error: "login_failed" }); return true; }
+    try {
+      await oidcLoginFlow.completeLogin({
+        state: url.searchParams.get("state"),
+        code: url.searchParams.get("code"),
+        response
+      });
+      response.writeHead(302, { ...SECURITY_HEADERS, Location: allowedOrigin + "/" });
+      response.end();
+    } catch { sendJson(response, 401, { error: "login_failed" }); }
+    return true;
+  }
+  if (url.pathname === "/auth/logout" && request.method === "POST") {
+    if (request.headers.origin !== allowedOrigin) { sendJson(response, 403, { error: "origin_not_allowed" }); return true; }
+    try {
+      await oidcLoginFlow.logout({ request, response });
+      sendJson(response, 200, { authenticated: false });
+    } catch { sendJson(response, 401, { error: "logout_failed" }); }
+    return true;
+  }
+  response.setHeader("Allow", url.pathname === "/auth/logout" ? "POST" : "GET");
+  sendJson(response, 405, { error: "method_not_allowed" });
+  return true;
+}
+
 async function dispatchProviderRoute(request, response, {
   providerManagementApi, providerVerificationApi, authenticate, allowedOrigin, isSecureRequest
 }) {
@@ -156,12 +196,15 @@ export function createBackendServer(options = {}) {
         response.setHeader("Allow", "GET");
         return sendJson(response, 405, { error: "method_not_allowed" });
       }
+      const secureCheck = options.isSecureRequest ?? (req => Boolean(req.socket?.encrypted));
+      const authHandled = await dispatchOidcRoute(request, response, { oidcLoginFlow: options.oidcLoginFlow, allowedOrigin: options.allowedOrigin, isSecureRequest: secureCheck });
+      if (authHandled) return;
       const handled = await dispatchProviderRoute(request, response, {
         providerManagementApi: options.providerManagementApi,
         providerVerificationApi: options.providerVerificationApi,
         authenticate: options.authenticate,
         allowedOrigin: options.allowedOrigin,
-        isSecureRequest: options.isSecureRequest ?? (req => Boolean(req.socket?.encrypted)),
+        isSecureRequest: secureCheck,
       });
       if (handled) return;
       return sendJson(response, 404, { error: "not_found" });
