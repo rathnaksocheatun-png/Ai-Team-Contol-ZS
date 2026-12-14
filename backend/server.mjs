@@ -47,6 +47,8 @@ export function createBackendServer(options={}){
  const server=createServer(async(request,response)=>{try{
   if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
   if(request.url==="/health"&&request.method!=="GET"){response.setHeader("Allow","GET");return sendJson(response,405,{error:"method_not_allowed"});}
+  if(request.url==="/readyz"&&request.method==="GET"){try{const ready=typeof options.checkReadiness==="function"&&await options.checkReadiness()===true;return sendJson(response,ready?200:503,{status:ready?"ready":"not_ready"});}catch{return sendJson(response,503,{status:"not_ready"});}}
+  if(request.url==="/readyz"&&request.method!=="GET"){response.setHeader("Allow","GET");return sendJson(response,405,{error:"method_not_allowed"});}
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
