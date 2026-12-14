@@ -13,7 +13,7 @@ function apis(capture){
    async list(req){capture.push(["list",req.auth.userId]);return{status:200,body:{providers:[]}};},
    async add(req){capture.push(["add",req.auth.userId,req.body]);return{status:201,body:{provider:{id:"p1",status:"configured_unverified"}}};},
    async replace(req){capture.push(["replace",req.auth.userId]);return{status:200,body:{provider:{id:req.params.profileId}}};},
-   async remove(req){capture.push(["remove",req.auth.userId]);return{status:200,body:{removed:true}};}
+   async remove(req){capture.push(["remove",req.auth.userId]);return{status:200,body:{removed:true}};},
    async generate(req){capture.push(["generate",req.auth.userId,req.body.mode,req.body.profileId]);return{status:200,body:{providerId:"xai",model:"grok-test",content:"ok"}};}
   },
   providerVerificationApi:{
