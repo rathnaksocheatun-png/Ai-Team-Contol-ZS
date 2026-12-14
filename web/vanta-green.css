@@ -77,3 +77,35 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .failover-policy p{margin:4px 0 0;color:#9cb998;font-size:11px;line-height:1.55}
 @media(max-width:900px){.limit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.limit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.limit-card{padding:10px}}
+
+
+/* Phase 67 — Design Slide workspace */
+.design-slide-panel{scroll-margin-top:22px}
+.design-slide-intro{max-width:760px;line-height:1.7}
+.design-slide-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:18px;margin:18px 0}
+.design-slide-upload,.design-slide-prompt{min-width:0}
+.design-slide-upload>label,.design-slide-prompt>label{font-weight:750}
+.slide-dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:190px;margin-top:8px;padding:20px;border:1px dashed #39ff14;border-radius:13px;background:radial-gradient(ellipse at center,rgba(57,255,20,.07),transparent 70%),#030503;text-align:center}
+.slide-upload-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #39ff14;border-radius:13px;color:#39ff14;font-size:25px}
+.slide-dropzone strong{color:#eaffea;font-size:14px}
+.slide-dropzone small{color:#849982;font-size:11px}
+.slide-dropzone input{max-width:100%;margin-top:7px;color:#a9c6a4;font-size:11px}
+.design-slide-file-info{min-height:42px;margin-top:9px;padding:10px 12px;border:1px solid #1b3c1b;border-radius:9px;background:#030503;color:#94aa90;font-size:11px;overflow-wrap:anywhere}
+.design-slide-prompt textarea{min-height:190px;resize:vertical}
+.design-slide-options{display:grid;grid-template-columns:minmax(140px,.8fr) minmax(160px,.7fr) minmax(220px,1.5fr);gap:12px;align-items:center;margin:12px 0;padding:13px;border:1px solid #1b3c1b;border-radius:11px;background:#030503}
+.design-slide-options>div:first-child strong,.design-slide-preservation strong{display:block;color:#c9ffc2;font-size:12px}
+.design-slide-options>div:first-child span,.design-slide-preservation span{display:block;margin-top:4px;color:#81947f;font-size:10px;line-height:1.5}
+.design-slide-options select{margin:0}
+.design-slide-preservation{padding-left:13px;border-left:1px solid #244524}
+.design-slide-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:14px}
+.design-slide-actions .status{font-size:11px}
+.design-slide-lock{margin-top:17px;padding:13px 15px;border:1px solid #315a2b;border-radius:10px;background:#080e08}
+.design-slide-lock strong{color:#baffae;font-size:12px}
+.design-slide-lock p{margin:5px 0 0;color:#9cb998;font-size:11px;line-height:1.65}
+@media(max-width:760px){
+ .design-slide-grid{grid-template-columns:1fr}
+ .slide-dropzone{min-height:165px}
+ .design-slide-options{grid-template-columns:1fr}
+ .design-slide-preservation{padding:10px 0 0;border-left:0;border-top:1px solid #244524}
+ .design-slide-actions{align-items:flex-start;flex-direction:column}
+}
