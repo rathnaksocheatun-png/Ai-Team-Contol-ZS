@@ -1,6 +1,6 @@
 # Phase 67 — Design Slide
 
-Status: product scope, Design Slide navigation/panel, local-only PPTX file selection validation, prompt field, animation preference preview, inactive generate control, and a backend ZIP/PPTX package safety inspector with unit tests are implemented. The inspector is not connected to an upload endpoint. The browser prototype does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until authenticated upload, isolated processing, content extraction/comparison, and preservation tests are implemented.
+Status: product scope, Design Slide navigation/panel, local-only PDF/PPTX file signature validation, prompt field, animation preference preview, inactive generate control, and a backend ZIP/PPTX package safety inspector with unit tests are implemented. The inspector is not connected to an upload endpoint. The browser prototype does not upload files to the server, invoke an AI provider, edit PowerPoint files, or export presentations. Those operations remain disabled until authenticated upload, isolated processing, content extraction/comparison, and preservation tests are implemented.
 
 ## Product scope
 
@@ -82,3 +82,42 @@ Design Slide uses the shared five-provider prompt registry in 'ai-provider-promp
 Phase 67 adds the Design Slide navigation entry, local-only file selection and basic PPTX package signature checks, prompt and animation preference controls, an inactive generate button, UI contract tests, a bounded backend ZIP/PPTX package inspector with tests, and this product/engineering contract. No file upload endpoint, AI generation, PowerPoint mutation, or export is active yet. Do not enable the generate button until authenticated upload, isolated processing, preservation validation, and security acceptance tests pass.
 
 Future feature ideas mentioned by the user are intentionally not added to scope.
+
+
+## PDF-to-Slides workflow (Phase 69 scope addition)
+
+### User experience
+- Accept a PDF upload (maximum 50 MB in the initial product contract) and a user-written prompt.
+- Show two clearly labeled modes: **Redesign PowerPoint** and **Create slides from PDF**.
+- For PDF, let the user describe the target audience, presentation purpose, approximate slide count, language, visual theme, level of detail, and animation preference in ordinary prompt text.
+- Produce an editable PowerPoint deck (`.pptx`) with a coherent title slide, section flow, readable layouts, and a closing/summary slide when appropriate.
+- Show an extracted-content/slide-outline preview and ask the user to review it before final generation.
+- Preserve the PDF upload unchanged and provide a clear distinction between source facts and AI-created design elements.
+
+### PDF content extraction and fidelity
+- Extract selectable PDF text and page structure with a maintained, sandboxed PDF parser.
+- Render page images only where needed for layout, diagrams, charts, scanned pages, or visual context; use OCR for scanned pages and label OCR-derived text as lower confidence.
+- Keep page number and source-region provenance for extracted facts so the user can trace slide content to the PDF.
+- Preserve names, dates, units, numerical values, citations, formulas, tables, and chart values. Never invent missing values or citations.
+- Do not silently omit dense, unreadable, password-protected, encrypted, damaged, or unsupported pages. Flag the affected page and ask for a clearer source or explicit user decision.
+- Summarization and reorganization are permitted in this PDF-to-new-slides workflow because the user is asking to create a new presentation; however, the system must not change factual meaning or fabricate details. Provide source references in speaker notes or a slide-level source panel where practical.
+- Clearly identify any generated illustration, decorative visual, or explanatory diagram that is not present in the source PDF.
+
+### PDF security and privacy
+- Treat PDFs as untrusted input. Validate MIME/signature and parse in an isolated, resource-limited process.
+- Enforce file-size, page-count, CPU, memory, decompression, and output-size limits.
+- Do not execute embedded scripts, launch external links, or fetch remote resources from the document.
+- Keep the source private to the authenticated user, disclose the selected AI provider before sending document content, and require explicit confirmation before any generation that may use paid credits.
+- Do not store document text or page images in logs. Apply short-lived storage and explicit deletion/retention controls.
+
+### PDF acceptance tests before activation
+1. Selectable-text PDF, multi-column PDF, scanned PDF, mixed text/image PDF, charts, tables, and diagrams.
+2. Validate OCR uncertainty and page-level source traceability.
+3. Verify exact numeric values, dates, names, units, formulas, and citations against the source.
+4. Ensure unreadable or unsupported pages are flagged rather than silently skipped.
+5. Verify generated PPTX opens and remains editable, with text and objects not flattened into page screenshots.
+6. Verify the original PDF remains unchanged and can be removed under the retention policy.
+7. Verify malformed, oversized, encrypted/password-protected, and resource-exhaustion PDFs fail safely.
+8. Verify the selected provider, Free/Paid mode, paid-cost confirmation, cancellation, and no provider calls before explicit start.
+
+The existing local browser check only recognizes the `%PDF-` signature or ZIP signature for PPTX. This is a file-type hint, not full validation; all authoritative PDF parsing and safety checks must run server-side before any provider call.
