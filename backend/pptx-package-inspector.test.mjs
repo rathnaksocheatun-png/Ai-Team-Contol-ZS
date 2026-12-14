@@ -53,6 +53,15 @@ test("rejects non-ZIP, missing PowerPoint parts, and missing slide relationships
   assert.throws(()=>inspectPptxPackage(makeZip(noSlide)),e=>e.code==="pptx_slide_relationship_invalid");
 });
 
+
+test("rejects encrypted and unsupported ZIP entry flags",()=>{
+  const zip=makeZip(validParts()),encrypted=Buffer.from(zip),eocd=zip.length-22;
+  const centralOffset=zip.readUInt32LE(eocd+16);
+  encrypted.writeUInt16LE(0x0801,6);
+  encrypted.writeUInt16LE(0x0801,centralOffset+8);
+  assert.throws(()=>inspectPptxPackage(encrypted),e=>e.code==="pptx_encrypted_or_invalid_entry");
+});
+
 test("rejects path traversal",()=>{
   const traversal=validParts();traversal["ppt/../evil.xml"]="<x/>";
   assert.throws(()=>inspectPptxPackage(makeZip(traversal)),e=>e.code==="pptx_unsafe_archive_path");
