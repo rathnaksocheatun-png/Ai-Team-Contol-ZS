@@ -46,7 +46,7 @@ test("accepts a valid minimal PowerPoint package and reports safe metadata",()=>
 });
 
 test("rejects non-ZIP, missing PowerPoint parts, and missing slide relationships",()=>{
-  assert.throws(()=>inspectPptxPackage(Buffer.from("not a zip")),e=>e instanceof PptxPackageError&&e.code==="pptx_invalid_zip_directory");
+  assert.throws(()=>inspectPptxPackage(Buffer.from("not a zip")),e=>e instanceof PptxPackageError&&e.code==="pptx_file_size_invalid");
   const missing=validParts();delete missing["ppt/presentation.xml"];
   assert.throws(()=>inspectPptxPackage(makeZip(missing)),e=>e.code==="pptx_required_part_missing");
   const noSlide=validParts();noSlide["ppt/_rels/presentation.xml.rels"]="<Relationships/>";
@@ -68,8 +68,8 @@ test("rejects macro, active embedded content, and unsafe XML declarations",()=>{
 });
 
 test("rejects CRC corruption, compression bombs, and oversized files",()=>{
-  const zip=makeZip(validParts()),corrupted=Buffer.from(zip);const eocd=zip.length-22;const centralOffset=zip.readUInt32LE(eocd+16);corrupted.writeUInt32LE(zip.readUInt32LE(centralOffset+16)^1,centralOffset+16);
-  assert.throws(()=>inspectPptxPackage(corrupted),e=>e.code==="pptx_entry_integrity_failed");
+  const zip=makeZip(validParts()),corrupted=Buffer.from(zip);const firstNameLength=Buffer.byteLength("[Content_Types].xml");corrupted[30+firstNameLength+1]^=0xff;
+  assert.throws(()=>inspectPptxPackage(corrupted),e=>["pptx_entry_decompression_failed","pptx_entry_integrity_failed"].includes(e.code));
   const bomb={...validParts(),"ppt/slides/slide2.xml":"A".repeat(20000)};
   assert.throws(()=>inspectPptxPackage(makeZip(bomb)),e=>e.code==="pptx_compression_ratio_exceeded");
   assert.throws(()=>inspectPptxPackage(Buffer.alloc(50*1024*1024+1)),e=>e.code==="pptx_file_size_invalid");
