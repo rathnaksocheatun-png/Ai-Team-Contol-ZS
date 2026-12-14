@@ -54,7 +54,7 @@ export function createGenerationRequest(input) {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new RangeError("timeoutMs must be an integer from 1000 to 120000.");
   const systemPrompt = input.systemPrompt ?? null;
   if (systemPrompt !== null && (typeof systemPrompt !== "string" || !systemPrompt.trim() || systemPrompt.length > 16000)) throw new TypeError("systemPrompt must be non-empty and at most 16000 characters when provided.");
-  return Object.freeze({ prompt: input.prompt.trim(), systemPrompt: systemPrompt?.trim() ?? null, maxOutputTokens, timeoutMs });
+  return Object.freeze({ prompt: input.prompt.trim(), ...(systemPrompt ? { systemPrompt: systemPrompt.trim() } : {}), maxOutputTokens, timeoutMs });
 }
 export class AIProviderAdapter {
   async generate(_profile, _request, _signal) {
