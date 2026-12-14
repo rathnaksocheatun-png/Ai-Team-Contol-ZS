@@ -121,3 +121,22 @@ test("gateway fails closed when shared memory retrieval fails", async () => {
   await assert.rejects(() => gateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello" }), /memory database unavailable/);
   assert.equal(credentialReads, 0);
 });
+
+\ntest("gateway uses a bounded configurable shared-memory budget instead of a hard-coded per-call ceiling", async () => {
+  let budget;
+  const gateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    learningMemoryStore: { async getApprovedContext(input) { budget = input; return { entries: [] }; } },
+    adapters: { openai: { async generate() { return { providerId: "openai", model: "model-x", content: "ok", usage: null }; } } },
+    sharedMemoryBudget: { maxEntries: 35, maxChars: 12000 }
+  });
+  await gateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello" });
+  assert.deepEqual(budget, { userId: user, providerId: "openai", maxEntries: 35, maxChars: 12000 });
+});
+
+test("gateway rejects unbounded shared-memory budget configuration", () => {
+  assert.throws(() => new AIProviderGateway({
+    vault: { async get() { return "secret"; } }, adapters: {},
+    sharedMemoryBudget: { maxEntries: 5000, maxChars: 999999 }
+  }), /Shared memory budget is invalid/);
+});
