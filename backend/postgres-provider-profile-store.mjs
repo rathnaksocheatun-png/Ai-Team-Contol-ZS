@@ -63,7 +63,7 @@ export class PostgresProviderProfileStore {
 
   async list(userId) {
     const result = await this.pool.query(
-      `SELECT id, provider_id, model_id, secret_ref, status, enabled, created_at, updated_at
+      `SELECT id, provider_id, model_id, secret_ref, billing_mode, status, enabled, created_at, updated_at
        FROM provider_profiles WHERE user_id=$1 ORDER BY created_at DESC`,
       [ownerId(userId)]
     );
