@@ -94,3 +94,24 @@ API responses must expose safe status fields only: provider ID, profile ID, stat
 ## Current implementation boundary
 
 This phase adds the Vanta Black / Neon Green stylesheet, links it from the dashboard, and adds the initial AI Limit Monitor panel. The displayed UNKNOWN cards are static UI scaffolding, not live provider telemetry. The existing provider gateway currently performs a single selected-profile request; it does not yet implement persistent health tracking or automatic failover. The execution worker remains disabled. PR #38 remains Draft and unmerged.
+
+
+## Phase 66 implementation progress (incremental)
+
+Implemented on the feature branch:
+- Provider adapter failures now include sanitized categories for rate limiting, confirmed quota signals, billing errors, authentication failures, rejected requests, and upstream availability.
+- Retry-After supports delta-seconds and HTTP-date parsing, bounded to 24 hours. Missing or malformed hints remain unknown.
+- Error messages remain generic and do not include upstream response bodies or credentials.
+- Pure policy helper isTemporaryProviderLimit identifies only rate_limited and quota_exceeded as temporary limit events.
+- Pure policy helper selectAutomaticFailoverProfile selects a deterministic, verified, enabled profile in the same billing mode, excludes the failed provider and any provider already assigned to another role, and returns null when no eligible backup exists.
+- Limit fallback notices are no longer produced for authentication, billing, malformed request, network, or upstream availability errors.
+
+Not implemented yet:
+- Durable provider-health/failover storage, transactional locking, task checkpoints, append-only audit events, recovery scheduler, and automatic provider routing are not yet wired into the task or execution APIs.
+- The UI currently shows static UNKNOWN cards and does not poll live provider-health data.
+- Existing manual provider selection UI remains until an end-to-end automatic failover path is implemented and tested.
+- Execution worker remains disabled.
+
+Verification:
+- Added Node test coverage for error classification, Retry-After parsing, same-mode selection, role-provider exclusion, and non-limit failure handling.
+- GitHub Actions did not report a pull_request workflow run for the latest policy-test commit at the time of this update. Tests must be run in CI or a trusted local Node 20+ environment before merge.
