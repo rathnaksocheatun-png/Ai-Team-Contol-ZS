@@ -22,7 +22,7 @@ function claimed() {
   });
 }
 function running() {
-  return transitionOfficeJob(claimed(), "start", { workerId: "worker-1", now: t0 });
+  return transitionOfficeJob(claimed(), "start", { workerId: "worker-1", leaseGeneration: 1, now: t0 });
 }
 
 test("creates bounded metadata-only Office job request", () => {
@@ -54,6 +54,7 @@ test("claims only due jobs and increments attempt count with bounded lease", () 
   const value = claimed();
   assert.equal(value.status, "leased");
   assert.equal(value.attemptCount, 1);
+  assert.equal(value.leaseGeneration, 1);
   assert.equal(value.leaseOwner, "worker-1");
   assert.throws(() => transitionOfficeJob(job(), "claim", {
     workerId: "worker-1", leaseMilliseconds: 30_000, now: "2026-12-15T00:00:01.000Z"
@@ -66,7 +67,7 @@ test("requires the active lease owner to start and heartbeat", () => {
     { code: "office_job_lease_invalid" });
   assert.equal(running().status, "running");
   assert.throws(() => transitionOfficeJob(lease, "heartbeat", {
-    workerId: "worker-1", leaseMilliseconds: 900_000, now: t0
+    workerId: "worker-1", leaseGeneration: 1, leaseMilliseconds: 900_000, now: t0
   }), { code: "office_job_lease_invalid" });
 });
 
@@ -78,7 +79,7 @@ test("supports owner-scoped cancellation and prevents completion after cancellat
     actorRole: "owner", actorUserId: owner, now: t0
   });
   const cancelled = transitionOfficeJob(requested, "complete", {
-    workerId: "worker-1", resultDigest, now: t0
+    workerId: "worker-1", leaseGeneration: 1, resultDigest, now: t0
   });
   assert.equal(cancelled.status, "cancelled");
   assert.equal(cancelled.resultDigest, null);
@@ -86,7 +87,7 @@ test("supports owner-scoped cancellation and prevents completion after cancellat
 
 test("retries retryable failures with bounded delay and stops after attempt budget", () => {
   const failed = transitionOfficeJob(running(), "fail", {
-    workerId: "worker-1", retryable: true, retryDelayMs: 5000,
+    workerId: "worker-1", leaseGeneration: 1, retryable: true, retryDelayMs: 5000,
     safeErrorCode: "parser_timeout", now: t0
   });
   assert.equal(failed.status, "retry_wait");
@@ -95,7 +96,7 @@ test("retries retryable failures with bounded delay and stops after attempt budg
   current = transitionOfficeJob(current, "claim", { workerId: "worker-1", leaseMilliseconds: 30_000, now: t0 });
   current = transitionOfficeJob(current, "start", { workerId: "worker-1", now: t0 });
   current = transitionOfficeJob(current, "fail", {
-    workerId: "worker-1", retryable: true, safeErrorCode: "parser_error", now: t0
+    workerId: "worker-1", leaseGeneration: 1, retryable: true, safeErrorCode: "parser_error", now: t0
   });
   assert.equal(current.status, "failed");
 });
@@ -114,9 +115,18 @@ test("reclaims expired leases through bounded retry or terminal failure", () => 
   assert.equal(terminal.status, "failed");
 });
 
+
+test("rejects stale lease generations even when a worker identifier is reused", () => {
+  const lease = claimed();
+  const stale = { ...lease, leaseGeneration: lease.leaseGeneration - 1 };
+  assert.throws(() => transitionOfficeJob(stale, "start", {
+    workerId: "worker-1", leaseGeneration: 0, now: t0
+  }), { code: "office_job_lease_invalid" });
+});
+
 test("completes only with a valid result digest and active lease", () => {
   assert.throws(() => transitionOfficeJob(running(), "complete", {
-    workerId: "worker-1", resultDigest: "bad", now: t0
+    workerId: "worker-1", leaseGeneration: 1, resultDigest: "bad", now: t0
   }), { code: "office_job_result_digest_invalid" });
   const completed = transitionOfficeJob(running(), "complete", {
     workerId: "worker-1", resultDigest, now: t0
