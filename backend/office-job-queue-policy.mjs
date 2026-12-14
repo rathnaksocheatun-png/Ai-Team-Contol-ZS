@@ -38,6 +38,7 @@ export function createOfficeJobRequest(input) {
     requestDigest: input.requestDigest,
     status: "queued",
     attemptCount: 0,
+    leaseGeneration: 0,
     maxAttempts: input.maxAttempts ?? MAX_ATTEMPTS,
     availableAt: iso(input.availableAt ?? Date.now(), "office_job_available_at_invalid"),
     leaseOwner: null,
@@ -76,11 +77,12 @@ export function transitionOfficeJob(job, action, input = {}) {
       next.leaseOwner = input.workerId;
       next.leaseExpiresAt = new Date(Date.parse(now) + input.leaseMilliseconds).toISOString();
       next.attemptCount = job.attemptCount + 1;
+      next.leaseGeneration = (job.leaseGeneration ?? 0) + 1;
       next.safeErrorCode = null;
       break;
     }
     case "start":
-      if (job.status !== "leased" || job.leaseOwner !== input.workerId ||
+      if (job.status !== "leased" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now)) fail("office_job_lease_invalid");
       if (job.cancelRequestedAt) { next.status = "cancelled"; next.leaseOwner = null; next.leaseExpiresAt = null; break; }
       next.status = "running";
