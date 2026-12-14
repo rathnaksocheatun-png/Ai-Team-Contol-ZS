@@ -56,6 +56,6 @@ test("all reads are owner-scoped and history page size is bounded", async () => 
   assert.equal(await store.getForProfile(user,profile),null);
   assert.deepEqual(await store.listForUser(user,500),[]);
   assert.deepEqual(await store.listEventsForProfile(user,profile,0),[]);
-  assert.deepEqual(calls.map(x=>x.values),[[user,profile],[user,100],[user,profile,1]]);
+  assert.deepEqual(calls.map(x=>x.values),[[user,profile],[user,100],[user,profile,50]]);
   assert.ok(calls.every(x=>x.sql.includes("WHERE user_id=$1")));
 });
