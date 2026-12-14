@@ -12,7 +12,7 @@ test("GitHub selector requests same-origin accounts and repositories without cre
 });
 test("GitHub selector validates account identifiers and uses DELETE for disconnect", async()=>{
  const calls=[];const client=createGitHubApiClient(async(url,options)=>{calls.push({url,options});return{ok:true,status:200,async json(){return{disconnected:true};}};});
- await assert.rejects(()=>client.listRepositories("../other"),/Invalid GitHub account/);
+ assert.throws(()=>client.listRepositories("../other"),/Invalid GitHub account/);
  await client.disconnect("acct_1");
  assert.equal(calls[0].options.method,"DELETE");
  assert.equal(calls[0].url,"/api/github/accounts/acct_1");
