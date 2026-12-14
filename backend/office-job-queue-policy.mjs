@@ -82,13 +82,13 @@ export function transitionOfficeJob(job, action, input = {}) {
       break;
     }
     case "start":
-      if (job.status !== "leased" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
+      if (job.status !== "leased" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now)) fail("office_job_lease_invalid");
       if (job.cancelRequestedAt) { next.status = "cancelled"; next.leaseOwner = null; next.leaseExpiresAt = null; break; }
       next.status = "running";
       break;
     case "heartbeat":
-      if (!["leased", "running"].includes(job.status) || job.leaseOwner !== input.workerId ||
+      if (!["leased", "running"].includes(job.status) || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now) ||
           !Number.isSafeInteger(input.leaseMilliseconds) || input.leaseMilliseconds < 1000 ||
           input.leaseMilliseconds > MAX_LEASE_MS) fail("office_job_lease_invalid");
@@ -106,7 +106,7 @@ export function transitionOfficeJob(job, action, input = {}) {
       }
       break;
     case "complete":
-      if (job.status !== "running" || job.leaseOwner !== input.workerId ||
+      if (job.status !== "running" || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now)) fail("office_job_lease_invalid");
       if (job.cancelRequestedAt) { next.status = "cancelled"; next.resultDigest = null; }
       else {
@@ -118,7 +118,7 @@ export function transitionOfficeJob(job, action, input = {}) {
       next.leaseExpiresAt = null;
       break;
     case "fail": {
-      if (!["leased", "running"].includes(job.status) || job.leaseOwner !== input.workerId ||
+      if (!["leased", "running"].includes(job.status) || job.leaseOwner !== input.workerId || input.leaseGeneration !== job.leaseGeneration ||
           !job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= Date.parse(now) ||
           !ID.test(input.safeErrorCode || "")) fail("office_job_failure_invalid");
       next.leaseOwner = null;
