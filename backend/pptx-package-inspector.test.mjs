@@ -70,6 +70,8 @@ test("rejects macro, active embedded content, and unsafe XML declarations",()=>{
 test("rejects CRC corruption, compression bombs, and oversized files",()=>{
   const zip=makeZip(validParts()),corrupted=Buffer.from(zip);const firstNameLength=Buffer.byteLength("[Content_Types].xml");corrupted[30+firstNameLength+1]^=0xff;
   assert.throws(()=>inspectPptxPackage(corrupted),e=>["pptx_entry_decompression_failed","pptx_entry_integrity_failed"].includes(e.code));
+  const badLocalHeader=Buffer.from(zip);badLocalHeader.writeUInt32LE(badLocalHeader.readUInt32LE(14)^1,14);
+  assert.throws(()=>inspectPptxPackage(badLocalHeader),e=>e.code==="pptx_invalid_local_header");
   const bomb={...validParts(),"ppt/slides/slide2.xml":"A".repeat(20000)};
   assert.throws(()=>inspectPptxPackage(makeZip(bomb)),e=>e.code==="pptx_compression_ratio_exceeded");
   assert.throws(()=>inspectPptxPackage(Buffer.alloc(50*1024*1024+1)),e=>e.code==="pptx_file_size_invalid");
