@@ -69,6 +69,7 @@ function validateInput(profile, request, credential) {
   if (typeof profile.model !== "string" || !profile.model.trim() || profile.model.length > 128) throw new TypeError("Provider model is invalid.");
   if (typeof credential !== "string" || credential.length < 16 || credential.length > 4096 || /[\r\n]/.test(credential)) throw new TypeError("Provider credential is invalid.");
   if (!request || typeof request.prompt !== "string" || !request.prompt.trim() || request.prompt.length > 20000) throw new TypeError("Prompt is invalid.");
+  if (request.systemPrompt !== undefined && (typeof request.systemPrompt !== "string" || !request.systemPrompt.trim() || request.systemPrompt.length > 16000)) throw new TypeError("System prompt is invalid.");
   if (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 8192) throw new TypeError("Output token limit is invalid.");
 }
 
