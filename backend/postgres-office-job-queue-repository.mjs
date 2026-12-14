@@ -62,7 +62,7 @@ export class PostgresOfficeJobQueueRepository{
   if(!Number.isInteger(leaseMilliseconds)||leaseMilliseconds<1000||leaseMilliseconds>MAX_LEASE_MS)invalid("leaseMilliseconds is invalid.");
   const now=this.#now(),expires=new Date(Date.parse(now)+leaseMilliseconds).toISOString();
   return this.#transaction(async client=>{
-   const selected=await client.query("SELECT * FROM office_processing_jobs WHERE status IN ('queued','retry_wait') AND available_at <= $1 AND attempt_count < max_attempts ORDER BY available_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1",[now]);
+   const selected=await client.query("SELECT * FROM office_processing_jobs WHERE status IN ('queued','retry_wait') AND available_at <= $1 AND attempt_count < max_attempts ORDER BY available_at,created_at LIMIT 1 FOR UPDATE SKIP LOCKED",[now]);
    const row=selected.rows?.[0];if(!row)return null;
    const updated=await client.query("UPDATE office_processing_jobs SET status='leased',lease_owner=$2,lease_expires_at=$3,attempt_count=attempt_count+1,lease_generation=lease_generation+1,safe_error_code=NULL,updated_at=$4 WHERE id=$1 AND status IN ('queued','retry_wait') RETURNING *",[row.id,workerId,expires,now]);
    if(!updated.rows?.[0])throw new Error("Locked queue row changed unexpectedly.");
@@ -141,7 +141,7 @@ export class PostgresOfficeJobQueueRepository{
   if(!Number.isInteger(limit)||limit<1||limit>100)invalid("limit must be between 1 and 100.");
   const now=this.#now();
   return this.#transaction(async client=>{
-   const selected=await client.query("SELECT * FROM office_processing_jobs WHERE status IN ('leased','running') AND lease_expires_at <= $1 ORDER BY lease_expires_at FOR UPDATE SKIP LOCKED LIMIT $2",[now,limit]);
+   const selected=await client.query("SELECT * FROM office_processing_jobs WHERE status IN ('leased','running') AND lease_expires_at <= $1 ORDER BY lease_expires_at LIMIT $2 FOR UPDATE SKIP LOCKED",[now,limit]);
    const results=[];
    for(const row of selected.rows??[]){
     const retry=!row.cancel_requested_at&&row.attempt_count<row.max_attempts;
