@@ -118,9 +118,9 @@ test("reclaims expired leases through bounded retry or terminal failure", () => 
 
 test("rejects stale lease generations even when a worker identifier is reused", () => {
   const lease = claimed();
-  const stale = { ...lease, leaseGeneration: lease.leaseGeneration - 1 };
-  assert.throws(() => transitionOfficeJob(stale, "start", {
-    workerId: "worker-1", leaseGeneration: 0, now: t0
+  const reclaimed = { ...lease, leaseGeneration: lease.leaseGeneration + 1 };
+  assert.throws(() => transitionOfficeJob(reclaimed, "start", {
+    workerId: "worker-1", leaseGeneration: lease.leaseGeneration, now: t0
   }), { code: "office_job_lease_invalid" });
 });
 
