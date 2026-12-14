@@ -4,12 +4,13 @@ Standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, Cl
 
 ## Structure
 - web/ — dashboard preview, not yet connected to AI providers or GitHub.
-- backend/ — Node.js security foundation, task lifecycle, provider adapter contract, credential service, encrypted-vault adapter, and authentication boundary.
+- backend/ — Node.js security foundation, task lifecycle, provider adapters, credential service, encrypted-vault adapter, and auth/database integration contracts.
 - backend/AUTHORIZATION_DESIGN.md — sign-in, GitHub account, and approval security.
 - backend/TASK_DATA_MODEL.md — task lifecycle and database design.
 - backend/AI_PROVIDER_ARCHITECTURE.md — user-managed provider architecture.
 - backend/SECURE_API_KEY_MANAGEMENT.md — credential lifecycle requirements.
-- backend/ENCRYPTED_VAULT_AND_AUTH_BOUNDARY.md — Phase 8 vault and identity boundary.
+- backend/ENCRYPTED_VAULT_AND_AUTH_BOUNDARY.md — Phase 8 vault boundary.
+- backend/AUTH_DATABASE_INTEGRATION.md — Phase 9 identity/database adapters.
 - backend/migrations/ — proposed PostgreSQL schemas, not applied.
 
 ## Safety and approvals
@@ -22,7 +23,7 @@ Standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, Cl
 - Obtain appropriate adult review before enabling paid services or billing.
 
 ## Current status
-Phase 8 adds an AES-256-GCM vault adapter, trusted-principal helper, provider-profile metadata migration, and tests. It does not include production authentication, durable vault storage, KMS/key rotation, database connection, credential HTTP endpoints, or real AI calls. The in-memory test store is not for real credentials.
+Phase 9 adds database adapters and a verified-auth integration seam, not a live login or database connection. No AI provider credentials are needed. No provider is selected, no billing is enabled, and no deployment is performed.
 
 ## Run locally
 Node.js 20 or newer.
