@@ -24,7 +24,7 @@ test("accepts verified unexpired claims and returns minimal identity", async () 
   });
 });
 test("rejects missing, short, oversized, and newline-containing tokens", async () => {
-  for (const token of [null, "", "short", "x".repeat(16385), "valid-token\\nforged"]) {
+  for (const token of [null, "", "short", "x".repeat(16385), "valid-token" + String.fromCharCode(10) + "forged"]) {
     await assert.rejects(() => setup({ token })({ url: "/api/providers?token=attacker" }), { code: "unauthorized" });
   }
 });
