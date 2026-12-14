@@ -58,7 +58,7 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_ISSUER") && !validHttpsUrl(env.OIDC_ISSUER)) invalid.push("OIDC_ISSUER");
   if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 256) invalid.push("OIDC_CLIENT_ID");
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.length < 16 || env.OIDC_CLIENT_SECRET.length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
-  if (env.NODE_ENV !== "production") invalid.push("NODE_ENV");
+  if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && env.ADMIN_OIDC_SUBJECT.trim().length > 255) invalid.push("ADMIN_OIDC_SUBJECT");\n  if (env.NODE_ENV !== "production") invalid.push("NODE_ENV");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
   return Object.freeze({

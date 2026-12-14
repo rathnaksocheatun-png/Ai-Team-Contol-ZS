@@ -133,9 +133,9 @@
         <p class="muted admin-intro">Review provider-secret cleanup jobs that reached the dead-letter queue. Admin access is checked by the secure backend for every request.</p>
         <div class="admin-toolbar"><button id="admin-cleanup-refresh" class="secondary" type="button" disabled>Refresh jobs</button><span id="admin-cleanup-status" class="status" role="status" aria-live="polite">Checking admin access…</span></div>
         <div id="admin-cleanup-list" class="admin-cleanup-list"><div class="admin-empty">No admin data loaded.</div></div>
-        <div class="backend-lock admin-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Restricted administrative access</strong><p>Only an independently verified admin role can view or retry these jobs. No secret values or secret references are displayed. Retry does not force-delete credentials.</p></div></div>
+        <div class="backend-lock admin-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Restricted administrative access</strong><p>Only the single server-configured administrator identity can view or retry these jobs. No secret values or secret references are displayed. Retry does not force-delete credentials.</p></div></div>
       </section>
-      <footer>AI Team Control Center · Phase 51 Admin Review <span>Secure by design. Human in control.</span></footer>
+      <footer>AI Team Control Center · Phase 52 Single Admin <span>Secure by design. Human in control.</span></footer>
     </main>
   </div>
   <script type="module" src="app.js"></script>

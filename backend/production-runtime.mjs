@@ -68,9 +68,9 @@ export function validateProductionConfig(env = process.env) {
   }
   const port = Number.parseInt(env.PORT ?? "3000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 to 65535.");
-  const sessionLifetimeSeconds = Number.parseInt(env.SESSION_LIFETIME_SECONDS ?? "43200", 10);
+  const adminOidcSubject = typeof env.ADMIN_OIDC_SUBJECT === "string" && env.ADMIN_OIDC_SUBJECT.trim() ? env.ADMIN_OIDC_SUBJECT.trim() : null;\n  if (adminOidcSubject && adminOidcSubject.length > 255) throw new Error("ADMIN_OIDC_SUBJECT must be at most 255 characters.");\n  const sessionLifetimeSeconds = Number.parseInt(env.SESSION_LIFETIME_SECONDS ?? "43200", 10);
   if (!Number.isInteger(sessionLifetimeSeconds) || sessionLifetimeSeconds < 300 || sessionLifetimeSeconds > 86400) throw new Error("SESSION_LIFETIME_SECONDS must be from 300 to 86400.");
-  return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
+  return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
 }
 
 export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient } = {}) {
