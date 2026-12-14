@@ -6,5 +6,6 @@ ALTER TABLE github_accounts
   ADD COLUMN account_type TEXT NOT NULL DEFAULT 'User';
 CREATE UNIQUE INDEX github_accounts_installation_unique
   ON github_accounts(installation_id) WHERE installation_id IS NOT NULL AND revoked_at IS NULL;
+-- connected_at is added by migration 006 before it is queried by the account store.
 CREATE INDEX github_accounts_user_active_idx
-  ON github_accounts(user_id, connected_at DESC) WHERE revoked_at IS NULL;
+  ON github_accounts(user_id, created_at DESC) WHERE revoked_at IS NULL;
