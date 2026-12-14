@@ -4,10 +4,11 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 
 ## Project structure
 - web/ — browser dashboard preview (not connected to AI providers or GitHub yet).
-- backend/ — minimal Node.js security foundation, task lifecycle rules, and provider-neutral AI adapter contract.
+- backend/ — minimal Node.js security foundation, task lifecycle, provider adapter contract, and credential-management service.
 - backend/AUTHORIZATION_DESIGN.md — sign-in, GitHub account, and approval security specification.
 - backend/TASK_DATA_MODEL.md — Phase 5 task lifecycle and database design.
-- backend/AI_PROVIDER_ARCHITECTURE.md — Phase 6 user-managed AI provider and credential-security design.
+- backend/AI_PROVIDER_ARCHITECTURE.md — Phase 6 user-managed AI provider architecture.
+- backend/SECURE_API_KEY_MANAGEMENT.md — Phase 7 secure credential management design.
 - backend/migrations/ — proposed PostgreSQL schema; not applied.
 - .github/workflows/ — manually triggered GitHub Actions scaffold.
 - .github/AI_TEAM_PROMPT.md — operating rules for the AI team.
@@ -23,7 +24,7 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 - Use least-privilege permissions and obtain appropriate adult review before enabling paid services or billing.
 
 ## Current status
-**Phase 6 — AI provider architecture foundation.** Provider catalog, safe profile validation, secret-reference redaction, explicit provider selection, bounded request shape, and adapter contract are included with tests. No external AI API is connected; no API keys are needed yet. Authentication, persistent storage, encrypted secret vault, real provider adapters, workers, and GitHub authorization remain unimplemented.
+**Phase 7 — secure credential-management foundation.** A dependency-injected service supports add, rotate, remove, and safe listing against a vault interface, with tests using a fake in-memory vault. No real credentials are collected or stored. Authentication, production vault, database persistence, HTTP endpoints, provider verification, and real AI adapters remain unimplemented.
 
 ## Run locally
 Requirements: Node.js 20 or newer.
