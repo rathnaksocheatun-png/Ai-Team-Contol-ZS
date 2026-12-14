@@ -1,5 +1,6 @@
 import { selectProviderProfile, createGenerationRequest } from "./ai-provider-domain.mjs";
 import { ProviderRequestError } from "./ai-provider-adapters.mjs";
+import { createAIProviderPrompt } from "./ai-provider-prompts.mjs";
 
 export class AIProviderGateway {
   constructor({ vault, adapters }) {
@@ -9,12 +10,13 @@ export class AIProviderGateway {
     this.adapters = adapters;
   }
 
-  async generate({ userId, profiles, profileId, prompt, maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
+  async generate({ userId, profiles, profileId, prompt, role = "developer", taskType = "general", context = null, maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
     if (typeof userId !== "string" || !userId.trim()) throw new TypeError("Authenticated user is required.");
     const profile = selectProviderProfile(profiles, profileId);
     const adapter = this.adapters[profile.providerId];
     if (!adapter || typeof adapter.generate !== "function") throw new ProviderRequestError("provider_not_available");
-    const request = createGenerationRequest({ prompt, maxOutputTokens, timeoutMs });
+    const governedPrompt = createAIProviderPrompt({ providerId: profile.providerId, role, taskType, userPrompt: prompt, context });
+    const request = createGenerationRequest({ prompt: governedPrompt.prompt, systemPrompt: governedPrompt.systemPrompt, maxOutputTokens, timeoutMs });
     const credential = await this.vault.get({
       userId, providerId: profile.providerId, secretRef: profile.secretRef
     });
