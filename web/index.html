@@ -98,21 +98,21 @@
       </section>
       <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team work on?</h2></div><span class="step-number">03</span></div>
-        <label>Task description <textarea id="task" rows="5" placeholder="Explain the goal, expected behavior, and any constraints..."></textarea></label>
+        <label>AI provider for planning<select id="provider-profile-select" disabled><option value="">Loading verified providers…</option></select><span class="field-hint">Only your own verified provider profiles are available. Plan generation may use paid API credits.</span></label><label>Task description <textarea id="task" rows="5" maxlength="6000" placeholder="Explain the goal, expected behavior, and any constraints..."></textarea></label><div class="actions"><button id="plan-task-button" class="primary" type="button" disabled>Create AI draft plan</button></div>
         <div class="guardrail-list"><span>✓ Create a separate working branch</span><span>✓ Run checks before proposing changes</span><span>✓ Open a Pull Request for your review</span><span>✓ Never merge or deploy automatically</span></div>
       </section>
       <section class="panel approval-panel">
         <div class="section-heading"><div><p class="eyebrow">04 / HUMAN CONTROL</p><h2>Review and approve the plan</h2></div><span class="step-number">04</span></div>
-        <p class="muted">In the finished system, you will approve the complete task plan once before work begins. This preview only checks that you have acknowledged the approval step.</p>
+        <p class="muted">The AI only drafts a plan. Review the full plan before approval. Approval does not start code changes, GitHub writes, merge, or deployment.</p><div id="plan-preview-wrap" class="plan-preview-wrap" hidden><label>AI-generated task plan<textarea id="plan-preview" rows="12" readonly></textarea></label><p id="approved-state" class="field-hint">Not approved</p></div>
         <label class="approval-check"><input id="approve" type="checkbox"><span><strong>I approve the complete task plan.</strong><small>I understand that merge and deployment still require my separate approval.</small></span></label>
-        <div class="actions"><button id="start" class="primary" type="button">Review task details <span>→</span></button><button id="stop" class="secondary" type="button">Stop preview</button></div>
+        <div class="actions"><button id="approve-plan-button" class="primary" type="button" disabled>Approve reviewed plan</button><button id="start" class="secondary" type="button">Edit task</button><button id="stop" class="secondary" type="button">Stop</button></div>
         <p id="status" class="status" role="status" aria-live="polite">Ready — no AI jobs are running.</p>
       </section>
       <section class="panel activity-panel">
         <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Task activity</h2></div><span class="activity-count">0 events</span></div>
         <div id="activity" class="empty-state"><span class="empty-icon">◷</span><strong>No activity yet</strong><p>Preview actions will appear here. Real task history needs a secure backend.</p></div>
       </section>
-      <footer>AI Team Control Center · Phase 13 provider dashboard preview <span>Secure by design. Human in control.</span></footer>
+      <footer>AI Team Control Center · Phase 27 Task Manager <span>Secure by design. Human in control.</span></footer>
     </main>
   </div>
   <script type="module" src="app.js"></script>

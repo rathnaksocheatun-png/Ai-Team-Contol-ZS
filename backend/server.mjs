@@ -43,6 +43,27 @@ async function dispatchProviderRoute(request,response,{providerManagementApi,pro
  const result=await operation(apiRequest);if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}sendJson(response,result.status,result.body);
  }catch(error){const result=routeError(error);sendJson(response,result.status,result.body);}return true;
 }
+const TASK_ID_PATH=/^\/api\/tasks\/([0-9a-f-]{36})(?:\/(approve))?$/i;
+async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedOrigin,isSecureRequest}){
+ const url=new URL(request.url,"http://localhost");let action=null,taskId=null;
+ if(url.pathname==="/api/tasks"&&request.method==="GET")action="list";
+ else if(url.pathname==="/api/tasks/plan"&&request.method==="POST")action="plan";
+ else {const match=url.pathname.match(TASK_ID_PATH);if(match){taskId=match[1];action=match[2]==="approve"&&request.method==="POST"?"approve":!match[2]&&request.method==="GET"?"get":"methodNotAllowed";}}
+ if(!action)return false;
+ if(action==="methodNotAllowed"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST"});return true;}
+ if(!taskApi||typeof authenticate!=="function"){sendJson(response,503,{error:"task_routes_unavailable"});return true;}
+ const origin=request.headers.origin,mutating=request.method!=="GET";
+ if(typeof allowedOrigin!=="string"||!allowedOrigin||(mutating&&origin!==allowedOrigin)||(!mutating&&origin&&origin!==allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+ const body=mutating?await readJsonBody(request):undefined;const operation=taskApi[action];
+ if(typeof operation!=="function"){sendJson(response,503,{error:"task_operation_unavailable"});return true;}
+ const result=await operation({auth:request.auth,params:taskId?{taskId}:{},...(body?{body}:{})});
+ if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
+ sendJson(response,result.status,result.body);
+ }catch(error){const result=routeError(error);sendJson(response,result.status,result.body);}return true;
+}
+
 export function createBackendServer(options={}){
  const server=createServer(async(request,response)=>{try{
   if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
@@ -52,6 +73,7 @@ export function createBackendServer(options={}){
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
+  if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   return sendJson(response,404,{error:"not_found"});
  }catch{if(!response.headersSent)sendJson(response,500,{error:"request_failed"});else response.destroy();}}, {maxHeaderSize:8*1024});
