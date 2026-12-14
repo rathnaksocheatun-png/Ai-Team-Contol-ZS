@@ -1,38 +1,30 @@
 # Phase 45 — Database Migration Review & Schema Compatibility
 
-## Reviewed migration sequence
-The repository contains the ordered proposal set 001–012:
-1. Initial users, GitHub accounts, tasks, approvals, and task events.
-2. Provider profile metadata.
-3. Encrypted provider secret records.
-4. OIDC login transactions and sessions.
-5. GitHub App installation metadata.
-6. GitHub installation state and account connection timestamp.
-7. Execution preflight runs and task ownership composite key.
-8. Execution lifecycle fields and status constraint.
-9. Queue scheduling and worker heartbeat fields.
-10. One-time execution confirmation challenges.
-11. Free/Paid provider mode and xAI provider constraints.
-12. Session-bound CSRF token hash.
+## Scope and method
+This phase performs a source-only review of the twelve checked-in SQL migrations and adds a deterministic catalog test. It does not connect to PostgreSQL, create a database, run SQL, alter user data, or apply any migration.
 
-## Static compatibility observations
-- Provider profile store reads/writes `billing_mode`, introduced by migration 011.
-- Provider IDs including `xai` are allowed by migration 011 in both profile and encrypted-secret tables.
-- GitHub account store uses `installation_id`, `account_type`, `connected_at`, and `revoked_at`, supplied across migrations 001, 005, and 006.
-- OIDC and session stores use the columns introduced in migration 004; the CSRF service's `csrf_token_hash` is introduced by migration 012.
-- Task and execution stores rely on tables/constraints introduced in migrations 001 and 007–010.
-- The migration set contains intentional `DROP CONSTRAINT` operations in migrations 008 and 011 to replace status/provider allowlists. No `DROP TABLE`, `DROP COLUMN`, `TRUNCATE`, or `DELETE FROM` statement was found in the reviewed SQL proposals.
-- This is a source-level review, not a live PostgreSQL compatibility test. A staging database and backup/restore rehearsal are still required before production.
+## Catalog result
+- The repository contains migrations 001 through 012.
+- Filenames sort into a contiguous numeric sequence with no duplicate versions or gaps.
+- Static predecessor checks cover the objects used by migrations 005–012.
+- The test verifies filenames, ordering, and selected predecessor object declarations. It is not a SQL parser and does not prove that PostgreSQL will accept every statement.
 
-## New static audit
-- `migration-catalog-audit.mjs` checks exact expected filenames 001–012, ordering, duplicates, missing/unexpected entries, malformed SQL entries, and obvious destructive SQL operations.
-- It returns SHA-256 checksums for operator review.
-- `postgres-migration-manager.mjs` now refuses incomplete or skipped migration sequences beginning anywhere other than 001.
-- The audit is pure in-memory code and opens no database connection.
+## Review findings requiring attention before production
+1. **Ownership relation for GitHub accounts:** `tasks.github_account_id` and `task_execution_runs.github_account_id` reference `github_accounts(id)`, but the schema does not declare a composite foreign key tying those account rows to the same `user_id`. Application-level ownership checks exist; consider adding a database-level composite ownership constraint in a separately reviewed migration.
+2. **Execution-run account ownership:** migration 007 adds `(task_id,user_id)` ownership for the task relation, while `github_account_id` remains a single-column foreign key. Review whether the selected account must be constrained to the same user at the database layer.
+3. **Provider secret reference type:** migration 002 stores `provider_profiles.secret_ref` as `TEXT`; migration 003 uses `UUID` for `encrypted_provider_secrets.secret_ref`. The application currently treats the reference as opaque metadata. Before production, standardize the type or document and test the deliberate conversion boundary; do not add a foreign key without checking existing adapter behavior and deletion semantics.
+4. **Migration status side effect:** `createPostgresMigrationManager().status()` calls `ensureTable()`, which creates `schema_migrations` if absent. Therefore it is not a strictly read-only status check on a fresh database. Production operators should know that even status inspection can create this metadata table; a future change should separate a no-write preflight from migration-table initialization.
+5. **Operational safeguards:** migration application requires explicit `confirm: true`, uses an advisory lock and per-migration transactions, and blocks unknown versions/checksum drift. These controls do not replace backup verification, staging rehearsal, least-privilege database roles, maintenance planning, and an approved rollback/recovery procedure.
 
-## Migration execution safety
-- No migration was applied to a database in this phase.
-- The existing migration manager's `status()` explicitly creates the `schema_migrations` ledger if called; it is not a read-only operation. Do not call it against a production database during a no-change review.
-- `applyPending({ confirm: true })` is an explicit database mutation and must only be used after an adult/operator has reviewed backups, credentials, target environment, and the exact release artifact.
-- Never run migrations automatically at application startup.
-- No live database credentials were configured. No database was provisioned or contacted.
+## Migration-specific notes
+- Migration 005 adds a partial unique index for active GitHub installation IDs. Confirm that one active installation is intentionally associated with only one local account.
+- Migration 008 expands execution statuses and adds bounded attempt metadata. The worker remains disabled; these columns do not activate processing.
+- Migration 011 leaves existing provider profiles at `unknown` billing mode until their owners classify them.
+- Migration 012 adds a nullable session CSRF hash. Existing sessions must obtain a token through the authenticated CSRF bootstrap route.
+
+## Release boundary
+- No PostgreSQL instance was contacted.
+- No SQL migration was executed or applied.
+- No credentials, paid services, provider API calls, merge, or deployment were used.
+- The AI Worker remains disabled.
+- PR #38 remains open and draft pending human review. Any future production migration requires separate adult/operator review and explicit authorization.
