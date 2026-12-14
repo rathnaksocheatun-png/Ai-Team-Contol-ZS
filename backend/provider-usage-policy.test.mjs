@@ -72,3 +72,13 @@ test("automatic failover rejects unknown mode and missing failed profile", async
   assert.throws(() => selectAutomaticFailoverProfile({ mode: "unknown", profiles, failedProfileId: "free-a" }), /Usage mode/);
   assert.throws(() => selectAutomaticFailoverProfile({ mode: "free", profiles, failedProfileId: "missing" }), /profile_not_found/);
 });
+
+
+test("authentication, billing and upstream failures never produce a provider-limit fallback notice", () => {
+  for (const category of ["authentication", "billing_error", "request_rejected", "provider_unavailable", "network"]) {
+    assert.equal(
+      createManualSwitchNotice({ error: { category }, mode: "free", profiles, failedProfileId: "free-a" }),
+      null
+    );
+  }
+});
