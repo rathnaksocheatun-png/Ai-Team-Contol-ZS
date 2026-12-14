@@ -9,6 +9,7 @@ CREATE TABLE office_processing_jobs (
   request_digest TEXT NOT NULL CHECK (request_digest ~ '^sha256:[a-f0-9]{64}$'),
   status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','running','retry_wait','succeeded','failed','cancelled')),
   attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 5),
+  lease_generation BIGINT NOT NULL DEFAULT 0 CHECK (lease_generation >= 0),
   max_attempts INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 5),
   available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   lease_owner TEXT CHECK (lease_owner IS NULL OR lease_owner ~ '^[A-Za-z0-9_-]{1,128}$'),
@@ -48,6 +49,7 @@ CREATE TABLE office_processing_job_events (
   from_status TEXT CHECK (from_status IS NULL OR from_status IN ('queued','leased','running','retry_wait','succeeded','failed','cancelled')),
   to_status TEXT NOT NULL CHECK (to_status IN ('queued','leased','running','retry_wait','succeeded','failed','cancelled')),
   attempt_number INTEGER NOT NULL CHECK (attempt_number BETWEEN 0 AND 5),
+  lease_generation BIGINT NOT NULL CHECK (lease_generation >= 0),
   safe_metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(safe_metadata) = 'object' AND pg_column_size(safe_metadata) <= 4096),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
