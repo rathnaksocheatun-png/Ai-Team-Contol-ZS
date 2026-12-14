@@ -6,6 +6,7 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 
 - `web/` — browser dashboard preview (not connected to AI providers or GitHub yet).
 - `backend/` — minimal Node.js security foundation; only a health endpoint is enabled.
+- `backend/AUTHORIZATION_DESIGN.md` — Phase 4 sign-in, GitHub account, and approval security specification.
 - `.github/workflows/` — manually triggered GitHub Actions scaffold.
 - `.github/AI_TEAM_PROMPT.md` — operating rules for the AI team.
 - `tests/` — project test plan placeholder.
@@ -17,15 +18,15 @@ A standalone web dashboard and GitHub Actions starter for coordinating ChatGPT, 
 - Workflows are manually started with `workflow_dispatch`; no push, schedule, pull-request, or deployment triggers are configured.
 - The current workflow only validates and records a task request. It does not call AI APIs, modify repository files, create branches or pull requests, merge, or deploy.
 - Select the GitHub account and target repository explicitly for every run. Never silently switch accounts or repositories.
-- The user approves the complete task plan once before work begins.
+- The user approves the complete task plan once before work begins. Changes to account, repository, plan, or permissions require fresh approval.
 - The user alone approves pull-request merges and deployments. Never merge or deploy automatically.
 - Stop scheduling further AI work when the task is complete. Cancellation of already-running external jobs will require provider-specific support in a future implementation.
 - Keep provider credentials and GitHub authorization tokens on a trusted backend only. Never put secrets in browser JavaScript, HTML, workflow logs, or committed files.
-- Use least-privilege permissions and obtain adult review before enabling paid services or billing.
+- Use least-privilege permissions and obtain appropriate adult review before enabling paid services or billing.
 
 ## Current status
 
-**Phase 3 — backend security foundation.** A minimal Node.js HTTP service and built-in tests are included. It binds to localhost by default, applies baseline security headers and timeouts, and exposes only `GET /health`. Authentication, database, task endpoints, GitHub authorization, AI integrations, and durable cancellation are not implemented.
+**Phase 4 — authorization design.** The Node.js backend still exposes only `GET /health`. The authentication and GitHub authorization security specification is documented, but actual login, OAuth, sessions, GitHub App connection, token storage, database, task endpoints, and AI integrations are not implemented.
 
 ## Run the backend locally
 
