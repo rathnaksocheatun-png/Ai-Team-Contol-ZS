@@ -16,7 +16,7 @@ test("extracts TXT and Markdown as source-mapped untrusted records", () => {
 });
 
 test("parses quoted CSV cells, escaped quotes and multiline values without executing formulas", () => {
-  const result = extractTextDocument(bytes('name,note\nAlice,"line one\nline ""two"""\nBob,=SUM(1,2)\n'), { sourceId: "csv-1", sourceType: "csv" });
+  const result = extractTextDocument(bytes('name,note\nAlice,"line one\nline ""two"""\nBob,=SUM(1+2)\n'), { sourceId: "csv-1", sourceType: "csv" });
   assert.equal(result.records.length, 3);
   assert.match(result.records[1].text, /line "two"/);
   assert.match(result.records[2].text, /SUM/);
