@@ -4,7 +4,7 @@ const MAX_BODY_BYTES=16*1024;
 const PROFILE_PATH=/^\/api\/providers\/([A-Za-z0-9_-]{1,128})(?:\/(credential|verify|models|model|billing-mode))?$/i;
 function sendJson(response,statusCode,payload,extraHeaders={}){response.writeHead(statusCode,{...SECURITY_HEADERS,"Content-Type":"application/json; charset=utf-8",...extraHeaders});response.end(JSON.stringify(payload));}
 function readJsonBody(request){return new Promise((resolve,reject)=>{const contentType=request.headers["content-type"]??"";if(!/^application\/json(?:\s*;|$)/i.test(contentType)){const e=new Error("JSON content type required.");e.statusCode=415;reject(e);return;}let size=0,settled=false;const chunks=[];request.on("data",chunk=>{if(settled)return;size+=chunk.length;if(size>MAX_BODY_BYTES){settled=true;const e=new Error("Request body too large.");e.statusCode=413;reject(e);request.resume();return;}chunks.push(chunk);});request.on("end",()=>{if(settled)return;settled=true;if(!chunks.length){resolve({});return;}try{const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();resolve(body);}catch{const e=new Error("Invalid JSON body.");e.statusCode=400;reject(e);}});request.on("error",reject);});}
-function routeError(error){const status=error?.code==="unauthorized"?401:([400,401,403,404,413,415].includes(error?.statusCode)?error.statusCode:500);const code=status===401?"unauthorized":status===403?"forbidden":status===404?"not_found":status===413?"payload_too_large":status===415?"unsupported_media_type":status===400?"invalid_request":"request_failed";return{status,body:{error:code}};}
+function routeError(error){const status=error?.code==="unauthorized"?401:error?.code==="forbidden"?403:([400,401,403,404,413,415].includes(error?.statusCode)?error.statusCode:500);const code=status===401?"unauthorized":status===403?"forbidden":status===404?"not_found":status===413?"payload_too_large":status===415?"unsupported_media_type":status===400?"invalid_request":"request_failed";return{status,body:{error:code}};}
 function matchProviderRoute(pathname,method){if(pathname==="/api/providers"&&method==="GET")return{action:"list"};if(pathname==="/api/providers/generate"&&method==="POST")return{action:"generate"};if(pathname==="/api/providers"&&method==="POST")return{action:"add"};const m=pathname.match(PROFILE_PATH);if(!m)return null;const[,profileId,suffix]=m;if(!suffix&&method==="DELETE")return{action:"remove",profileId};if(suffix==="credential"&&method==="PUT")return{action:"replace",profileId};if(suffix==="billing-mode"&&method==="PUT")return{action:"setBillingMode",profileId};if(suffix==="verify"&&method==="POST")return{action:"verify",profileId};if(suffix==="models"&&method==="GET")return{action:"listModels",profileId};if(suffix==="model"&&method==="PUT")return{action:"selectModel",profileId};return{action:"methodNotAllowed"};}
 async function allowedByLimiter(limiter,request,action){if(typeof limiter!=="function")return true;return await limiter({request,action})===true;}
 function browserOriginAllowed(request,allowedOrigin){if(typeof allowedOrigin!=="string"||!allowedOrigin||request.headers.origin!==allowedOrigin)return false;const site=request.headers["sec-fetch-site"];return site===undefined||site==="same-origin";}
@@ -96,6 +96,43 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
  }catch(error){const result=routeError(error);sendJson(response,result.status,result.body);}return true;
 }
 
+
+const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
+const ADMIN_CLEANUP_JOB_PATH=/^\\/api\\/admin\\/provider-secret-cleanup\\/dead-letter\\/([0-9a-f-]{36})\\/retry$/i;
+async function dispatchAdminCleanupRoute(request,response,{operations,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
+ const url=new URL(request.url,"http://localhost");
+ const match=url.pathname.match(ADMIN_CLEANUP_JOB_PATH);
+ const isList=url.pathname===ADMIN_CLEANUP_BASE&&request.method==="GET";
+ const isRetry=Boolean(match)&&request.method==="POST";
+ if(!isList&&!isRetry){
+  if(url.pathname===ADMIN_CLEANUP_BASE||url.pathname.startsWith(ADMIN_CLEANUP_BASE+"/")){
+   sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET, POST"});return true;
+  }
+  return false;
+ }
+ if(!operations||typeof authenticate!=="function"){sendJson(response,503,{error:"admin_cleanup_unavailable"});return true;}
+ const mutating=isRetry,origin=request.headers.origin;
+ if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&origin&&origin!==allowedOrigin)){
+  sendJson(response,403,{error:"origin_not_allowed"});return true;
+ }
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+  if(isList){
+   const raw=url.searchParams.get("limit"),limit=raw===null?50:Number(raw);
+   if(!Number.isInteger(limit)||limit<1||limit>100){sendJson(response,400,{error:"invalid_request"});return true;}
+   const jobs=await operations.listDeadLetter({actor:request.auth,limit});
+   sendJson(response,200,{jobs});return true;
+  }
+  const result=await operations.retryDeadLetter({actor:request.auth,jobId:match[1]});
+  sendJson(response,200,{retried:result.retried===true});return true;
+ }catch(error){
+  const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);return true;
+ }
+}
+
 export function createBackendServer(options={}){
  const server=createServer(async(request,response)=>{try{
   if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
@@ -105,7 +142,7 @@ export function createBackendServer(options={}){
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter,verifyCsrfToken:options.verifyCsrfToken,issueCsrfToken:options.issueCsrfToken}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
-  if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;\n  if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   return sendJson(response,404,{error:"not_found"});

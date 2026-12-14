@@ -2,16 +2,52 @@ import { createGitHubApiClient } from "./github-selector-client.mjs";
 import { csrfHeaders } from "./csrf-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
 import { createProviderApiClient } from "./provider-client.mjs";
+import { createAdminCleanupApiClient } from "./admin-cleanup-client.mjs";
 const byId=id=>document.getElementById(id);
 const statusEl=byId("status"),activityEl=byId("activity"),githubStatus=byId("github-connection-status");
 const accountSelect=byId("github-account-select"),repositorySelect=byId("github-repository-select");
 const accountInput=byId("account"),repositoryInput=byId("repo"),selectedSummary=byId("github-selected-summary");
-const githubApi=createGitHubApiClient(),taskApi=createTaskApiClient(),providerApi=createProviderApiClient();
+const githubApi=createGitHubApiClient(),taskApi=createTaskApiClient(),providerApi=createProviderApiClient(),adminCleanupApi=createAdminCleanupApiClient();
 let connectedAccounts=[],availableRepositories=[],selectedAccountId="",selectedRepositoryId="",selectedRepository="";
 let currentTask=null,providerProfiles=[],allProviderProfiles=[],providerModels=[];
 function addActivity(message){const entry=document.createElement("div");entry.className="activity-entry";entry.textContent=message;if(activityEl.classList.contains("empty-state")){activityEl.className="";activityEl.replaceChildren();}activityEl.prepend(entry);}
 function setOptions(select,placeholder,items,valueOf,labelOf){select.replaceChildren();const first=document.createElement("option");first.value="";first.textContent=placeholder;select.append(first);for(const item of items){const option=document.createElement("option");option.value=valueOf(item);option.textContent=labelOf(item);select.append(option);}}
-function updateSelectionSummary(){const account=connectedAccounts.find(item=>item.id===selectedAccountId);accountInput.value=account?.login??"";repositoryInput.value=selectedRepository;selectedSummary.textContent=account&&selectedRepository?"Task destination: "+account.login+" / "+selectedRepository.split("/").at(-1):account?"Account selected: "+account.login+". Choose a repository.":"No GitHub account or repository selected.";byId("github-disconnect-button").disabled=!account;}
+
+const adminCleanupStatus=byId("admin-cleanup-status"),adminCleanupList=byId("admin-cleanup-list"),adminCleanupRefresh=byId("admin-cleanup-refresh");
+function renderAdminCleanupJobs(jobs){
+ adminCleanupList.replaceChildren();
+ if(!jobs.length){const empty=document.createElement("div");empty.className="admin-empty";empty.textContent="No dead-letter cleanup jobs.";adminCleanupList.append(empty);return;}
+ for(const job of jobs){
+  const card=document.createElement("article");card.className="admin-job";
+  const details=document.createElement("div");details.className="admin-job-details";
+  const title=document.createElement("strong");title.textContent=(job.providerId??"Provider")+" · "+(job.reason??"Cleanup");
+  const meta=document.createElement("small");meta.textContent="Attempts: "+job.attempts+" · Error: "+(job.lastErrorCode??"unknown");
+  const created=document.createElement("small");created.textContent="Created: "+(job.createdAt??"Unknown");
+  details.append(title,meta,created);
+  const retry=document.createElement("button");retry.type="button";retry.className="secondary";retry.textContent="Retry cleanup";
+  retry.addEventListener("click",async()=>{
+   if(!window.confirm("Retry this cleanup job? This does not force-delete any credential."))return;
+   retry.disabled=true;adminCleanupStatus.textContent="Submitting admin-approved retry…";
+   try{const result=await adminCleanupApi.retry(job.id);adminCleanupStatus.textContent=result.retried?"Retry queued. Refreshing list…":"Job was no longer eligible for retry.";await loadAdminCleanup();}
+   catch(error){adminCleanupStatus.textContent=error.message;retry.disabled=false;}
+  });
+  card.append(details,retry);adminCleanupList.append(card);
+ }
+}
+async function loadAdminCleanup(){
+ if(!adminCleanupStatus||!adminCleanupList)return;
+ adminCleanupRefresh.disabled=true;adminCleanupStatus.textContent="Checking secure admin endpoint…";
+ try{
+  const result=await adminCleanupApi.list();renderAdminCleanupJobs(result.jobs??[]);
+  adminCleanupStatus.textContent="Admin access verified · "+(result.jobs?.length??0)+" job(s).";
+  adminCleanupRefresh.disabled=false;
+ }catch(error){
+  adminCleanupList.replaceChildren();const empty=document.createElement("div");empty.className="admin-empty";empty.textContent=error.message;adminCleanupList.append(empty);
+  adminCleanupStatus.textContent=error.message;adminCleanupRefresh.disabled=true;
+ }
+}
+adminCleanupRefresh?.addEventListener("click",loadAdminCleanup);
+\nfunction updateSelectionSummary(){const account=connectedAccounts.find(item=>item.id===selectedAccountId);accountInput.value=account?.login??"";repositoryInput.value=selectedRepository;selectedSummary.textContent=account&&selectedRepository?"Task destination: "+account.login+" / "+selectedRepository.split("/").at(-1):account?"Account selected: "+account.login+". Choose a repository.":"No GitHub account or repository selected.";byId("github-disconnect-button").disabled=!account;}
 async function loadRepositories(accountId,preferredRepositoryId=""){selectedRepositoryId="";selectedRepository="";availableRepositories=[];setOptions(repositorySelect,"Loading repositories…",[],x=>x.id,x=>x.fullName);repositorySelect.disabled=true;updateSelectionSummary();if(!accountId){setOptions(repositorySelect,"Select an account first",[],x=>x.id,x=>x.fullName);return;}try{const result=await githubApi.listRepositories(accountId);availableRepositories=result.repositories??[];setOptions(repositorySelect,availableRepositories.length?"Choose a repository":"No repositories available",availableRepositories,x=>x.id,x=>x.fullName+(x.private?" · Private":" · Public"));repositorySelect.disabled=availableRepositories.length===0;if(preferredRepositoryId&&availableRepositories.some(x=>x.id===preferredRepositoryId)){repositorySelect.value=preferredRepositoryId;const repo=availableRepositories.find(x=>x.id===preferredRepositoryId);selectedRepositoryId=repo.id;selectedRepository=repo.fullName;}updateSelectionSummary();}catch(error){setOptions(repositorySelect,"Could not load repositories",[],x=>x.id,x=>x.fullName);githubStatus.textContent=error.message;}}
 async function loadAccounts(){githubStatus.textContent="Loading connected GitHub accounts…";byId("github-refresh-button").disabled=true;try{const result=await githubApi.listAccounts();connectedAccounts=result.accounts??[];const previous=selectedAccountId;setOptions(accountSelect,connectedAccounts.length?"Choose a connected account":"No connected account",connectedAccounts,x=>x.id,x=>x.login+" · "+x.accountType);accountSelect.disabled=connectedAccounts.length===0;selectedAccountId=connectedAccounts.some(x=>x.id===previous)?previous:"";accountSelect.value=selectedAccountId;githubStatus.textContent=connectedAccounts.length+" connected account(s) available.";if(selectedAccountId)await loadRepositories(selectedAccountId,selectedRepositoryId);else{selectedRepositoryId="";selectedRepository="";setOptions(repositorySelect,"Select an account first",[],x=>x.id,x=>x.fullName);repositorySelect.disabled=true;updateSelectionSummary();}}catch(error){connectedAccounts=[];selectedAccountId="";selectedRepositoryId="";selectedRepository="";accountSelect.disabled=true;repositorySelect.disabled=true;setOptions(accountSelect,"GitHub connection unavailable",[],x=>x.id,x=>x.login);setOptions(repositorySelect,"Connect an account first",[],x=>x.id,x=>x.fullName);githubStatus.textContent=error.message+" — server GitHub App configuration may be missing.";updateSelectionSummary();}finally{byId("github-refresh-button").disabled=false;}}
 async function loadProviders(){
@@ -67,7 +103,7 @@ byId("approve-plan-button").addEventListener("click",async()=>{if(!currentTask)r
 byId("start").addEventListener("click",()=>{byId("task").focus();statusEl.textContent="Write the task, select a verified AI provider, then create a draft plan for review.";});
 byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jobs are started in Phase 27. Draft plans remain saved until cancelled in a later phase.";addActivity("No background job was running.");});
 const authStatus=byId("auth-status"),loginButton=byId("login-button"),logoutButton=byId("logout-button");
-async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
+async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();loadAdminCleanup();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
 logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const headers=await csrfHeaders();const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
 
@@ -132,4 +168,4 @@ byId("provider-use-alternative").addEventListener("click",()=>{
  byId("provider-manual-switch").hidden=true;
 });
 
-refreshAuthStatus().then(()=>loadProviders());loadAccounts();
+refreshAuthStatus().then(()=>{loadProviders();loadAdminCleanup();});loadAccounts();

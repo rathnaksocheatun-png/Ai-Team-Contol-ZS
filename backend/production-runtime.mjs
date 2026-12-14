@@ -31,6 +31,8 @@ import { createExecutionConfirmationService } from "./execution-confirmation-ser
 import { createExecutionConfirmationApi } from "./execution-confirmation-api.mjs";
 import { PostgresExecutionQueueStore } from "./postgres-execution-queue-store.mjs";
 import { createExecutionWorkerRuntime } from "./execution-worker-runtime.mjs";
+import { PostgresProviderSecretCleanupQueue } from "./postgres-provider-secret-cleanup-queue.mjs";
+import { ProviderSecretCleanupOperations } from "./provider-secret-cleanup-operations.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -70,7 +72,7 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, port, sessionLifetimeSeconds, host: env.HOST ?? "127.0.0.1" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, authorizeAdminCleanup } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
@@ -135,14 +137,14 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
-  const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
+  let providerSecretCleanupQueue = null;\n  let providerSecretCleanupOperations = null;\n  if (typeof authorizeAdminCleanup === "function") {\n    providerSecretCleanupQueue = new PostgresProviderSecretCleanupQueue({ pool });\n    providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: authorizeAdminCleanup });\n  }\n  const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds })
   });
