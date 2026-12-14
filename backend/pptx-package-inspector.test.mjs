@@ -68,7 +68,7 @@ test("rejects macro, active embedded content, and unsafe XML declarations",()=>{
 });
 
 test("rejects CRC corruption, compression bombs, and oversized files",()=>{
-  const zip=makeZip(validParts()),corrupted=Buffer.from(zip);corrupted[35]^=0xff;
+  const zip=makeZip(validParts()),corrupted=Buffer.from(zip);const eocd=zip.length-22;const centralOffset=zip.readUInt32LE(eocd+16);corrupted.writeUInt32LE(zip.readUInt32LE(centralOffset+16)^1,centralOffset+16);
   assert.throws(()=>inspectPptxPackage(corrupted),e=>e.code==="pptx_entry_integrity_failed");
   const bomb={...validParts(),"ppt/slides/slide2.xml":"A".repeat(20000)};
   assert.throws(()=>inspectPptxPackage(makeZip(bomb)),e=>e.code==="pptx_compression_ratio_exceeded");
