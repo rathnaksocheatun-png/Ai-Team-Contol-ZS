@@ -31,11 +31,35 @@
         <article class="stat-card"><span class="stat-label">ACTIVE TASKS</span><strong>0</strong><small>No jobs running</small></article>
         <article class="stat-card"><span class="stat-label">PENDING APPROVALS</span><strong>0</strong><small>Nothing to review</small></article>
       </section>
+      <section class="panel" id="github-connect">
+        <div class="section-heading"><div><p class="eyebrow">GITHUB / CONNECTION</p><h2>Connect GitHub &amp; choose a repository</h2></div><span class="step-number">PHASE 26</span></div>
+        <p class="muted github-intro">Connect your GitHub account through the official GitHub App installation page. Select the account and repository manually for each task.</p>
+        <div class="github-toolbar">
+          <button id="github-connect-button" class="primary" type="button">Connect GitHub <span>↗</span></button>
+          <button id="github-refresh-button" class="secondary" type="button">Refresh accounts</button>
+          <span id="github-connection-status" class="github-status" role="status" aria-live="polite">Checking GitHub connection…</span>
+        </div>
+        <div class="github-selection-grid">
+          <label>Connected GitHub account
+            <select id="github-account-select" disabled><option value="">No connected account</option></select>
+            <span class="field-hint">Choose one account for this task. The app will not switch accounts automatically.</span>
+          </label>
+          <label>Repository in selected account
+            <select id="github-repository-select" disabled><option value="">Select an account first</option></select>
+            <span class="field-hint">Only repositories available to the selected GitHub App installation will appear.</span>
+          </label>
+        </div>
+        <div class="github-selected-summary" id="github-selected-summary" aria-live="polite">No GitHub account or repository selected.</div>
+        <div class="github-actions">
+          <button id="github-disconnect-button" class="danger" type="button" disabled>Disconnect selected account</button>
+        </div>
+        <div class="backend-lock github-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Live GitHub connection requires private App configuration</strong><p>Do not paste GitHub tokens, private keys, or secrets here or in chat. GitHub App credentials and installation tokens belong only in the protected server environment. This interface will show an unavailable message until the server is configured.</p></div></div>
+      </section>
       <section class="panel" id="new-task">
-        <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Choose GitHub destination</h2></div><span class="step-number">01</span></div>
+        <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Confirm destination for this task</h2></div><span class="step-number">01</span></div>
         <div class="form-grid">
-          <label>GitHub account <input id="account" autocomplete="off" placeholder="Enter account owner (e.g. your username)"><span class="field-hint">Choose the account manually for every run. No account is connected in this preview.</span></label>
-          <label>Repository <input id="repo" autocomplete="off" placeholder="owner/repository"><span class="field-hint">Enter the full repository name.</span></label>
+          <label>Selected account <input id="account" autocomplete="off" placeholder="Choose a connected account above" readonly><span class="field-hint">This is filled only from the account you explicitly selected.</span></label>
+          <label>Selected repository <input id="repo" autocomplete="off" placeholder="Choose a repository above" readonly><span class="field-hint">The selected repository is used only for this task preview.</span></label>
         </div>
       </section>
       <section class="panel" id="team">
@@ -91,6 +115,6 @@
       <footer>AI Team Control Center · Phase 13 provider dashboard preview <span>Secure by design. Human in control.</span></footer>
     </main>
   </div>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
