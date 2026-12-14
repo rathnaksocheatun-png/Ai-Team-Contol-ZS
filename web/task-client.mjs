@@ -4,5 +4,5 @@ export function createTaskApiClient(){return Object.freeze({
  listProviders:async()=>{const r=await fetch("/api/providers",{credentials:"same-origin",headers:{Accept:"application/json"}});let d={};try{d=await r.json();}catch{}if(!r.ok)throw Error("Provider profiles unavailable.");return d;},
  list:()=>request(""),
  createPlan:async payload=>(await request("/plan",{method:"POST",headers:{},body:JSON.stringify(payload)})).task,
- approve:async(id,payload)=>(await request("/"+encodeURIComponent(id)+"/approve",{method:"POST",headers:{Origin:globalThis.location?.origin??"https://localhost"},body:JSON.stringify(payload)})).task
+ approve:async(id,payload)=>(await request("/"+encodeURIComponent(id)+"/approve",{method:"POST",headers:{},body:JSON.stringify(payload)})).task
 });}

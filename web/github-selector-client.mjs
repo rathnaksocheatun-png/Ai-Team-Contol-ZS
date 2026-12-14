@@ -1,3 +1,4 @@
+import { csrfHeaders } from "./csrf-client.mjs";
 const API = "/api/github";
 async function requestJson(fetchImpl, path, options = {}) {
   let response;

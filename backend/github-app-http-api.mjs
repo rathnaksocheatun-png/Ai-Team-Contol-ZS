@@ -18,7 +18,7 @@ function json(response, status, body, headers={}) {
   response.writeHead(status, {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers});
   response.end(JSON.stringify(body));
 }
-export function createGitHubAppHttpApi({installationFlow, accountApi, authenticate, allowedOrigin, isSecureRequest}) {
+export function createGitHubAppHttpApi({installationFlow, accountApi, authenticate, allowedOrigin, isSecureRequest, verifyCsrfToken}) {
   if (!installationFlow || typeof installationFlow.begin !== "function" || typeof installationFlow.complete !== "function" || typeof installationFlow.disconnect !== "function") throw new TypeError("GitHub installation flow is required.");
   if (!accountApi || typeof accountApi.listAccounts !== "function" || typeof accountApi.listRepositories !== "function") throw new TypeError("GitHub account API is required.");
   if (typeof authenticate !== "function" || typeof isSecureRequest !== "function" || typeof allowedOrigin !== "string") throw new TypeError("Trusted authentication, origin, and transport checks are required.");
@@ -47,7 +47,7 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
         response.end();
         return true;
       }
-      if (url.pathname === "/api/github/accounts" && method === "GET") {
+      if (method === "DELETE" && (typeof verifyCsrfToken !== "function" || await verifyCsrfToken({request,auth:request.auth}) !== true)) { json(response,403,{error:"csrf_validation_failed"}); return true; }\n      if (url.pathname === "/api/github/accounts" && method === "GET") {
         const result = await accountApi.listAccounts({auth:request.auth});
         json(response,result.status,result.body); return true;
       }

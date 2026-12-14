@@ -3,5 +3,5 @@ async function request(path,options={}){let response;try{let headers={Accept:"ap
 export function createExecutionApiClient(){return Object.freeze({
  prepare:async(taskId,payload)=>(await request("/api/tasks/"+encodeURIComponent(taskId)+"/execution-preflight",{method:"POST",headers:{},body:JSON.stringify(payload)})),
  list:async()=>(await request("/api/execution-runs")).runs??[],
- cancel:async(runId)=>(await request("/api/execution-runs/"+encodeURIComponent(runId)+"/cancel",{method:"POST",headers:{Origin:globalThis.location?.origin??"https://localhost"},body:"{}"})).run
+ cancel:async(runId)=>(await request("/api/execution-runs/"+encodeURIComponent(runId)+"/cancel",{method:"POST",headers:{},body:"{}"})).run
 });}

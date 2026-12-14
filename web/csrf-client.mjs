@@ -1,6 +1,6 @@
-export async function csrfHeaders(headers={}) {
+export async function csrfHeaders(headers={},fetchImpl=globalThis.fetch) {
  let response;
- try { response=await fetch("/auth/csrf",{method:"GET",credentials:"same-origin",headers:{Accept:"application/json"}}); }
+ try { response=await fetchImpl("/auth/csrf",{method:"GET",credentials:"same-origin",headers:{Accept:"application/json"}}); }
  catch { throw Error("Secure request validation is unavailable."); }
  if(!response.ok) throw Error("Sign in again or refresh the secure session before continuing.");
  let data;
