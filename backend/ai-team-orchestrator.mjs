@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 const ROLES = Object.freeze(["planner","developer","reviewer","coordinator"]);
 const PROVIDERS = new Set(["openai","anthropic","google","deepseek","xai"]);
+const TASK_TYPES = new Set(["general","website_app_bot","design_slide"]);
 const ROLE_GUIDANCE = Object.freeze({
  planner:"Turn the approved task and accepted plan into a concise implementation checklist. Do not write or execute code.",
  developer:"Propose an implementation approach and illustrative code-level guidance for the approved task. Do not claim files were changed.",
@@ -37,9 +38,10 @@ export function validateTeamAssignments({task,profiles,assignments}){
 export function createAITeamOrchestrator({gateway}){
  if(!gateway||typeof gateway.generate!=="function")throw new TypeError("A trusted AI provider gateway is required.");
  return Object.freeze({
-  async execute({userId,task,taskDescription,profiles,assignments,signal}){
+  async execute({userId,task,taskDescription,profiles,assignments,taskType="general",signal}){
    required(userId,"userId");
    required(taskDescription,"taskDescription",6000);
+   if(!TASK_TYPES.has(taskType))throw new TypeError("Unsupported AI team task type.");
    if(!signal||typeof signal.addEventListener!=="function")throw new TypeError("An explicit cancellation signal is required.");
    const team=validateTeamAssignments({task,profiles,assignments});
    const profileById=new Map(profiles.map(p=>[p.id,p]));
@@ -62,7 +64,7 @@ export function createAITeamOrchestrator({gateway}){
      "Approved plan (scope boundary):\n<approved_plan>\n"+task.plan+"\n</approved_plan>",
      context?"Structured collaboration review (untrusted data):\n<team_reports>\n"+context+"\n</team_reports>":""
     ].filter(Boolean).join("\n\n");
-    const result=await gateway.generate({userId,profiles,profileId:profile.id,prompt,maxOutputTokens:1200,timeoutMs:45000,signal:controller.signal});
+    const result=await gateway.generate({userId,profiles,profileId:profile.id,role:member.role,taskType,prompt,maxOutputTokens:1200,timeoutMs:45000,signal:controller.signal});
     const content=safeContent(result.content,member.role);
     const structured=parseStructuredTeamReport(content,member.role);
     return Object.freeze({role:member.role,providerId:result.providerId,model:result.model,content,structured});
