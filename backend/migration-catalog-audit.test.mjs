@@ -7,16 +7,16 @@ const complete = EXPECTED_MIGRATION_VERSIONS.map(version => ({ version, sql: "--
 test("accepts the exact complete ordered migration catalog and returns deterministic checksums", () => {
   const report = auditMigrationCatalog(complete);
   assert.equal(report.ready, true);
-  assert.equal(report.expectedCount, 14);
-  assert.equal(report.suppliedCount, 14);
-  assert.equal(report.checksums.length, 14);
+  assert.equal(report.expectedCount, 15);
+  assert.equal(report.suppliedCount, 15);
+  assert.equal(report.checksums.length, 15);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
 });
 
 test("reports missing and unexpected migration files without database access", () => {
   const report = auditMigrationCatalog([...complete.slice(0, 11), { version: "013_extra.sql", sql: "SELECT 1;" }]);
   assert.equal(report.ready, false);
-  assert.deepEqual(report.missing, ["012_session_csrf_tokens.sql", "013_owner_consistency_constraints.sql", "014_provider_secret_reference_integrity.sql"]);
+  assert.deepEqual(report.missing, ["012_session_csrf_tokens.sql", "013_owner_consistency_constraints.sql", "014_provider_secret_reference_integrity.sql", "015_provider_secret_cleanup_jobs.sql"]);
   assert.deepEqual(report.unexpected, ["013_extra.sql"]);
 });
 

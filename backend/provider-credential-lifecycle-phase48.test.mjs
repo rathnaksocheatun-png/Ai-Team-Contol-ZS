@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ProviderCredentialService} from "./provider-credential-service.mjs";
+const key="test-credential-value-123456";
+function setup(){
+ const secrets=new Map(),profiles=new Map(),jobs=[];let n=0,failDelete=false,failSave=false;
+ const vault={async put(x){const ref="vault-"+(++n);secrets.set(ref,{...x});return ref;},async delete({userId,secretRef}){if(failDelete)throw Error("vault offline");const x=secrets.get(secretRef);if(x&&x.userId!==userId)throw Error("denied");secrets.delete(secretRef);}};
+ const store={async get(u,id){const x=profiles.get(id);return x?.owner===u?structuredClone(x.profile):null;},async save(u,p){if(failSave)throw Error("db offline");profiles.set(p.id,{owner:u,profile:structuredClone(p)});},async delete(u,id){if(profiles.get(id)?.owner===u)profiles.delete(id);},async list(u){return [...profiles.values()].filter(x=>x.owner===u).map(x=>structuredClone(x.profile));}};
+ const cleanupQueue={async enqueue(job){jobs.push({...job});return true;}};
+ return {service:new ProviderCredentialService({vault,store,cleanupQueue,makeId:()=>"profile-"+n}),secrets,profiles,jobs,setDeleteFailure(v){failDelete=v;},setSaveFailure(v){failSave=v;}};
+}
+test("add failure schedules cleanup without returning credential or secret reference",async()=>{const h=setup();h.setSaveFailure(true);h.setDeleteFailure(true);let err;try{await h.service.add({userId:"u1",providerId:"openai",model:"m",credential:key});}catch(e){err=e;}assert.equal(err.cleanupPending,true);assert.equal(h.jobs[0].reason,"profile_save_failed");assert.equal(JSON.stringify(err).includes(key),false);});
+test("replace cleanup failure queues only the old secret reference",async()=>{const h=setup();const p=await h.service.add({userId:"u1",providerId:"openai",model:"m",credential:key});const old=h.profiles.get(p.id).profile.secretRef;h.setDeleteFailure(true);const next=await h.service.replace({userId:"u1",profileId:p.id,credential:"replacement-credential-value-789"});assert.equal(next.oldSecretCleanupPending,true);assert.equal(h.jobs[0].secretRef,old);assert.equal(h.jobs[0].reason,"replaced_secret");assert.equal(JSON.stringify(h.jobs).includes(key),false);});
+test("remove leaves profile disabled and queues cleanup when vault is unavailable",async()=>{const h=setup();const p=await h.service.add({userId:"u1",providerId:"google",model:"m",credential:key});h.setDeleteFailure(true);assert.deepEqual(await h.service.remove({userId:"u1",profileId:p.id}),{removed:false,cleanupPending:true});assert.equal(h.profiles.get(p.id).profile.enabled,false);assert.equal(h.jobs[0].reason,"profile_removed");});
+test("successful removal remains idempotent when profile is already absent",async()=>{const h=setup();const p=await h.service.add({userId:"u1",providerId:"anthropic",model:"m",credential:key});assert.deepEqual(await h.service.remove({userId:"u1",profileId:p.id}),{removed:true,cleanupPending:false});assert.deepEqual(await h.service.remove({userId:"u1",profileId:p.id}),{removed:false,cleanupPending:false});});

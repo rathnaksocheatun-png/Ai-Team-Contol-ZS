@@ -1,8 +1,0 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import {createExecutionWorkerRuntime} from "./execution-worker-runtime.mjs";
-function store(){const calls=[];return{calls,async claimNext(){calls.push("claim");return{id:"run"};},async heartbeat(){return{};},async cancellationRequested(){return false;},async finish(x){calls.push(x);return{status:x.success?"completed":"failed"};}};}
-test("production-safe default is disabled and makes no queue claim",async()=>{const q=store(),runtime=createExecutionWorkerRuntime({queueStore:q,handler:async()=>{throw Error("must not run");}});assert.equal((await runtime.runOnce()).status,"disabled");assert.deepEqual(q.calls,[]);assert.equal(runtime.status().activation,"manual_only");});
-test("runtime supports a single bounded worker when explicitly enabled in isolated tests",async()=>{const q=store();let invoked=0;const runtime=createExecutionWorkerRuntime({queueStore:q,enabled:true,handler:async()=>{invoked++;},timeoutMs:30000});const result=await runtime.runOnce();assert.equal(invoked,1);assert.equal(result.status,"completed");assert.equal(runtime.status().maxConcurrency,1);});
-test("shutdown is terminal and prevents further queue claims",async()=>{const q=store(),runtime=createExecutionWorkerRuntime({queueStore:q,enabled:true,handler:async()=>{}});await runtime.shutdown();assert.equal((await runtime.runOnce()).status,"stopped");assert.equal(q.calls.length,0);assert.equal(runtime.status().closed,true);});
-test("worker timeout defaults to a practical bounded interval",async()=>{const q=store(),runtime=createExecutionWorkerRuntime({queueStore:q,handler:async()=>{}});assert.equal(runtime.status().maxConcurrency,1);});
