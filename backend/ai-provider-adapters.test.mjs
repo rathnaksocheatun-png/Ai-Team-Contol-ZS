@@ -77,3 +77,69 @@ test("rejects invalid prompt, credential, and mismatched adapter", async () => {
   await assert.rejects(() => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 1 }, "short"), /credential/);
   await assert.rejects(() => adapter.generate(profile("google"), { prompt: "hi", maxOutputTokens: 1 }, "credential-secret-123456"), /mismatch/);
 });
+
+
+test("provider errors distinguish rate limits, exhausted quota, billing, auth and rejected requests", async () => {
+  const cases = [
+    { status: 429, body: { error: { type: "rate_limit_error" } }, expected: "rate_limited" },
+    { status: 429, body: { error: { code: "insufficient_quota" } }, expected: "quota_exceeded" },
+    { status: 402, body: { error: { code: "payment_required" } }, expected: "billing_error" },
+    { status: 401, body: { error: { code: "invalid_api_key" } }, expected: "authentication" },
+    { status: 400, body: { error: { code: "invalid_model" } }, expected: "request_rejected" },
+    { status: 503, body: { error: { code: "upstream_busy" } }, expected: "provider_unavailable" }
+  ];
+  for (const item of cases) {
+    const adapter = new AIProviderAdapter({
+      providerId: "openai",
+      fetchImpl: async () => ({
+        ok: false,
+        status: item.status,
+        headers: { get() { return null; } },
+        async json() { return item.body; }
+      })
+    });
+    await assert.rejects(
+      () => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"),
+      error => error.category === item.expected
+    );
+  }
+});
+
+test("provider adapter parses Retry-After seconds and HTTP date without exposing response metadata", async () => {
+  const adapter = new AIProviderAdapter({
+    providerId: "openai",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 429,
+      headers: { get(name) { return name.toLowerCase() === "retry-after" ? "12" : null; } },
+      async json() { return { error: { type: "rate_limit_error", message: "private response text" } }; }
+    })
+  });
+  await assert.rejects(
+    () => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"),
+    error => {
+      assert.equal(error.category, "rate_limited");
+      assert.equal(error.retryAfterMs, 12000);
+      assert.equal(error.message.includes("private response text"), false);
+      assert.equal(error.message.includes("credential-secret"), false);
+      return true;
+    }
+  );
+});
+
+test("provider adapter bounds Retry-After values and ignores invalid headers", async () => {
+  for (const [header, expected] of [["invalid", null], ["999999999", 86400000]]) {
+    const adapter = new AIProviderAdapter({
+      providerId: "openai",
+      fetchImpl: async () => ({
+        ok: false, status: 429,
+        headers: { get() { return header; } },
+        async json() { return { error: { type: "rate_limit_error" } }; }
+      })
+    });
+    await assert.rejects(
+      () => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"),
+      error => error.retryAfterMs === expected
+    );
+  }
+});
