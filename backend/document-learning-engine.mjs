@@ -5,6 +5,7 @@ const MAX_EVIDENCE_RECORDS = 2000;
 const MAX_LESSON_BODY = 3000;
 const MAX_TOTAL_LESSON_CHARS = 20000;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const validId = value => typeof value === "string" && ID.test(value);
 
 export class DocumentLearningError extends Error {
   constructor(code) { super(code); this.name = "DocumentLearningError"; this.code = code; }
@@ -19,7 +20,7 @@ function record(value) { return value !== null && typeof value === "object" && !
  */
 export function createDocumentLearningProposals(input, { actorRole, adminSubject, actorSubject } = {}) {
   if (actorRole !== "admin" || typeof adminSubject !== "string" || !adminSubject || actorSubject !== adminSubject) fail("document_learning_admin_required");
-  if (!record(input) || !ID.test(input.sourceId) || !SOURCE_TYPES.has(input.sourceType) ||
+  if (!record(input) || !validId(input.sourceId) || !SOURCE_TYPES.has(input.sourceType) ||
       input.extractionStatus !== "normalized_untrusted" || input.reviewStatus !== "review_complete" ||
       !Array.isArray(input.evidenceRecords) || input.evidenceRecords.length < 1 ||
       input.evidenceRecords.length > MAX_EVIDENCE_RECORDS ||
@@ -28,7 +29,7 @@ export function createDocumentLearningProposals(input, { actorRole, adminSubject
   }
   const evidence = new Map();
   for (const item of input.evidenceRecords) {
-    if (!record(item) || !ID.test(item.recordId) ||
+    if (!record(item) || !validId(item.recordId) ||
         !Number.isSafeInteger(item.pageOrSlide) || item.pageOrSlide < 1 ||
         typeof item.text !== "string" || !item.text.trim() || item.text.length > 20000 ||
         typeof item.confidence !== "number" || !Number.isFinite(item.confidence) ||
