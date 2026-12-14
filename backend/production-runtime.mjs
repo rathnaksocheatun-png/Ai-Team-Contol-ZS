@@ -12,6 +12,7 @@ import { AesGcmVault } from "./encrypted-vault.mjs";
 import { ProviderCredentialService } from "./provider-credential-service.mjs";
 import { createDefaultProviderAdapters } from "./ai-provider-adapters.mjs";
 import { AIProviderGateway } from "./ai-provider-gateway.mjs";
+import { PostgresAILearningMemoryStore } from "./postgres-ai-learning-memory-store.mjs";
 import { AIProviderModelCatalog } from "./ai-provider-model-catalog.mjs";
 import { createProviderManagementApi } from "./provider-management-api.mjs";
 import { createProviderVerificationApi } from "./provider-verification-api.mjs";
@@ -93,7 +94,11 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const vault = new AesGcmVault({ masterKey: config.vaultMasterKey, storage: secretStorage });
   const credentialService = new ProviderCredentialService({ vault, store: profileStore });
   const adapters = createDefaultProviderAdapters({ fetchImpl });
-  const gateway = new AIProviderGateway({ vault, adapters });
+  const learningMemoryStore = new PostgresAILearningMemoryStore({
+    pool,
+    authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject })
+  });
+  const gateway = new AIProviderGateway({ vault, adapters, learningMemoryStore });
   const modelCatalog = new AIProviderModelCatalog({ fetchImpl });
   const providerManagementApi = createProviderManagementApi({ credentialService, profileStore, gateway });
   const providerVerificationApi = createProviderVerificationApi({ profileStore, vault, modelCatalog });
@@ -159,7 +164,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, allowedMemberCount: 2 })
   });
