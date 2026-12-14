@@ -188,20 +188,23 @@ if(designSlideFile&&designSlideFileInfo&&designSlideStatus){
  designSlideFile.addEventListener("change",async()=>{
   const file=designSlideFile.files?.[0];
   if(!file){designSlideFileInfo.textContent="No presentation selected. Your file stays on this device in this preview.";return;}
-  const isPptx=file.name.toLowerCase().endsWith(".pptx");
+  const fileName=file.name.toLowerCase();
+  const isPptx=fileName.endsWith(".pptx"),isPdf=fileName.endsWith(".pdf");
   const maxBytes=50*1024*1024;
-  if(!isPptx||file.size===0||file.size>maxBytes){
+  if((!isPptx&&!isPdf)||file.size===0||file.size>maxBytes){
    designSlideFile.value="";
-   designSlideFileInfo.textContent="File not accepted. Choose a non-empty .pptx file smaller than 50 MB.";
-   designSlideStatus.textContent="Choose a supported PowerPoint file. No file was uploaded.";
+   designSlideFileInfo.textContent="File not accepted. Choose a non-empty .pptx or .pdf file smaller than 50 MB.";
+   designSlideStatus.textContent="Choose a supported PowerPoint or PDF file. No file was uploaded.";
    return;
   }
   try{
-   const header=new Uint8Array(await file.slice(0,4).arrayBuffer());
-   const isZipContainer=header.length===4&&header[0]===0x50&&header[1]===0x4b&&
+   const header=new Uint8Array(await file.slice(0,5).arrayBuffer());
+   const isPdfSignature=isPdf&&header.length===5&&String.fromCharCode(...header)==="%PDF-";
+   const isZipContainer=isPptx&&header.length>=4&&header[0]===0x50&&header[1]===0x4b&&
     ((header[2]===0x03&&header[3]===0x04)||(header[2]===0x05&&header[3]===0x06)||(header[2]===0x07&&header[3]===0x08));
-   if(!isZipContainer)throw new Error("The file does not appear to be a valid PowerPoint package.");
-   designSlideFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB · Selected locally; not uploaded.";
+   if(!isPdfSignature&&!isZipContainer)throw new Error("The file signature does not match its .pdf or .pptx extension.");
+   const workflow=isPdf?"PDF to new editable slides":"PowerPoint redesign";
+   designSlideFileInfo.textContent=file.name+" · "+(file.size/1024/1024).toFixed(2)+" MB · "+workflow+" · Selected locally; not uploaded.";
    designSlideStatus.textContent="File selected. AI processing is not enabled in this preview.";
   }catch(error){
    designSlideFile.value="";
@@ -218,5 +221,5 @@ if(designSlidePrompt&&designSlideStatus){
 }
 if(designSlideGenerate){
  designSlideGenerate.disabled=true;
- designSlideGenerate.title="Enabled after secure PowerPoint processing and content-preservation tests are complete.";
+ designSlideGenerate.title="Enabled after secure PDF/PPTX processing and content-preservation tests are complete.";
 }
