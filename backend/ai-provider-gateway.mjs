@@ -1,6 +1,7 @@
 import { selectProviderProfile, createGenerationRequest } from "./ai-provider-domain.mjs";
 import { ProviderRequestError } from "./ai-provider-adapters.mjs";
 import { createAIProviderPrompt } from "./ai-provider-prompts.mjs";
+import { validateAIProviderOutput } from "./ai-provider-output-validator.mjs";
 
 export class AIProviderGateway {
   constructor({ vault, adapters }) {
@@ -10,7 +11,7 @@ export class AIProviderGateway {
     this.adapters = adapters;
   }
 
-  async generate({ userId, profiles, profileId, prompt, role = "developer", taskType = "general", context = null, maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
+  async generate({ userId, profiles, profileId, prompt, role = "developer", taskType = "general", context = null, outputFormat = "text", maxOutputTokens = 2048, timeoutMs = 60000, signal }) {
     if (typeof userId !== "string" || !userId.trim()) throw new TypeError("Authenticated user is required.");
     const profile = selectProviderProfile(profiles, profileId);
     const adapter = this.adapters[profile.providerId];
@@ -28,7 +29,13 @@ export class AIProviderGateway {
     const timer = setTimeout(() => controller.abort(new Error("timeout")), request.timeoutMs);
     try {
       if (controller.signal.aborted) throw new ProviderRequestError("cancelled");
-      return await adapter.generate(profile, request, credential, controller.signal);
+      const output = await adapter.generate(profile, request, credential, controller.signal);
+      return validateAIProviderOutput(output, {
+        expectedProviderId: profile.providerId,
+        expectedModel: profile.model,
+        credential,
+        outputFormat
+      });
     } catch (error) {
       if (controller.signal.aborted && controller.signal.reason?.message === "timeout") {
         throw new ProviderRequestError("timeout");
