@@ -7,10 +7,12 @@ cd backend
 npm test
 npm start
 ```
-Server binds to 127.0.0.1:3000. Check /health.
+Server binds to 127.0.0.1:3000. Check /health and /readyz. The default startup intentionally does not mount authenticated provider, task, or execution routes.
 
 ## Current HTTP API
-GET /health only. Other routes return 404. Provider management controller functions exist but are not mounted as HTTP routes because production authentication, database, vault, and request protections are not configured.
+- GET /health: process liveness only; it does not mean provider integrations are available.
+- GET /readyz: returns ready only when an explicitly injected readiness check passes. Default startup returns 503.
+- Provider, login, task, and execution routes remain disabled unless a trusted application composition injects all required dependencies.
 
 ## Phases
 - Phase 5: task lifecycle domain and proposed PostgreSQL schema.
@@ -24,7 +26,10 @@ GET /health only. Other routes return 404. Provider management controller functi
 
 Phase 10/11 tests use mock dependencies; they do not call external AI services. New/replaced credentials remain unverified until a real provider verification workflow is implemented.
 
-Keep credentials backend-only. Never use an in-memory test store for real credentials. Production requires a maintained identity provider, durable vault/KMS key lifecycle, database, TLS, CSRF/origin controls, request-size limits, rate limits, usage limits, audit logging, and security review.
+Keep credentials backend-only. Never use an in-memory test store for real credentials. Production requires a maintained identity provider, durable vault/KMS key lifecycle, database, TLS, CSRF/origin controls, request-size limits, rate limits, usage limits, audit logging, and security review. `inspectProductionRuntimeConfiguration()` checks required environment-variable presence and basic formats without returning their values. A passing report is not proof that services are reachable or secure.
+
+## Phase 39 — production configuration gate
+`production-runtime-configuration.mjs` checks the presence and basic format of APP_ORIGIN, DATABASE_URL, VAULT_MASTER_KEY, SESSION_AUDIENCE, OIDC_ISSUER, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET, and requires NODE_ENV=production. It reports only missing/invalid variable names; it never returns or logs supplied values. It is a static preflight, not a database, OIDC, TLS, or KMS connectivity test, and is not wired to activate runtime services.
 
 ## Not implemented
-Production login/session issuance, OIDC signature verification library integration, GitHub App authorization, cloud database provisioning and migration execution, KMS/master-key lifecycle, API-key UI activation, task workers, merge, or deployment. Phase 15 provides injectable runtime composition only; it does not supply those external services.
+Production login/session issuance, OIDC signature verification library integration, GitHub App authorization, cloud database provisioning and migration execution, managed KMS/master-key lifecycle, production composition and dependency health checks, task workers, merge, or deployment. No production environment values have been configured or stored.
