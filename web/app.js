@@ -1,22 +1,56 @@
-const statusEl = document.querySelector("#status");
-document.querySelector("#start").addEventListener("click", () => {
-  const repo = document.querySelector("#repo").value.trim();
-  const task = document.querySelector("#task").value.trim();
-  const approved = document.querySelector("#approve").checked;
+const byId = (id) => document.getElementById(id);
+const statusEl = byId("status");
+const activityEl = byId("activity");
+let previewStopped = false;
+
+function addActivity(message) {
+  const entry = document.createElement("div");
+  entry.className = "activity-entry";
+  entry.textContent = message;
+  if (activityEl.classList.contains("empty-state")) {
+    activityEl.className = "";
+    activityEl.replaceChildren();
+  }
+  activityEl.prepend(entry);
+}
+
+byId("start").addEventListener("click", () => {
+  const account = byId("account").value.trim();
+  const repo = byId("repo").value.trim();
+  const task = byId("task").value.trim();
+  const approved = byId("approve").checked;
+  if (!account) {
+    statusEl.textContent = "Enter the GitHub account owner for this run.";
+    byId("account").focus();
+    return;
+  }
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    statusEl.textContent = "Enter a valid repository in owner/name format.";
+    statusEl.textContent = "Enter a repository in owner/name format.";
+    byId("repo").focus();
+    return;
+  }
+  if (repo.split("/")[0].toLowerCase() !== account.toLowerCase()) {
+    statusEl.textContent = "The repository owner must match the selected account owner.";
+    byId("repo").focus();
     return;
   }
   if (!task) {
-    statusEl.textContent = "Describe the task first.";
+    statusEl.textContent = "Describe the task before reviewing it.";
+    byId("task").focus();
     return;
   }
   if (!approved) {
-    statusEl.textContent = "Approve the complete task plan before starting.";
+    statusEl.textContent = "Confirm approval of the complete task plan first.";
+    byId("approve").focus();
     return;
   }
-  statusEl.textContent = "Preview only: request validated. No AI API or GitHub operation was started.";
+  previewStopped = false;
+  statusEl.textContent = "Preview validated: account, repository, task and approval are present. No AI or GitHub work was started.";
+  addActivity("Preview check passed for " + repo + ". No remote action was performed.");
 });
-document.querySelector("#stop").addEventListener("click", () => {
-  statusEl.textContent = "Preview only: standby. No background jobs exist in this starter.";
+
+byId("stop").addEventListener("click", () => {
+  previewStopped = true;
+  statusEl.textContent = "Preview stopped. No background jobs existed, and no remote work was running.";
+  addActivity("Preview stopped locally. No live job cancellation was needed.");
 });

@@ -3,54 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#0a1020">
+  <meta name="description" content="A safe workspace for coordinating AI-assisted GitHub tasks.">
   <title>AI Team Control Center</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="shell">
-    <header>
-      <div>
-        <p class="eyebrow">MULTI-AI WORKSPACE</p>
-        <h1>AI Team Control Center</h1>
-        <p class="muted">Plan, coordinate and review GitHub work safely.</p>
-      </div>
-      <span class="pill">LOCAL PREVIEW</span>
-    </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span>TEAM CONTROL<small>CENTER</small></span></a>
+      <p class="nav-label">WORKSPACE</p>
+      <a class="nav-item active" href="#overview">◫ <span>Overview</span></a>
+      <a class="nav-item" href="#new-task">＋ <span>New task</span></a>
+      <a class="nav-item" href="#team">◎ <span>AI team</span></a>
+      <div class="sidebar-note"><span class="live-dot"></span> Local preview mode <small>No provider or GitHub connection is active.</small></div>
+      <div class="sidebar-bottom">Human approval required<br>for merge &amp; deployment.</div>
+    </aside>
 
-    <section class="notice">
-      <strong>Starter preview only.</strong>
-      This page is not connected to GitHub or any AI provider. Credentials must only be handled by a secure backend.
-    </section>
+    <main class="main-content" id="overview">
+      <header class="topbar">
+        <div><p class="eyebrow">CONTROL ROOM / WORKSPACE</p><h1>Dashboard</h1><p class="subheading">Coordinate your AI team and keep every repository change under your control.</p></div>
+        <span class="preview-tag">PREVIEW BUILD</span>
+      </header>
 
-    <section class="panel">
-      <h2>GitHub target</h2>
-      <label>Account <select id="account"><option value="">Select account manually</option></select></label>
-      <label>Repository <input id="repo" placeholder="owner/repository"></label>
-      <p class="hint">For each run, choose the account and repository explicitly. This preview does not store accounts.</p>
-    </section>
+      <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This dashboard is a frontend preview. It does not connect to GitHub or AI services, store credentials, or run background jobs.</p></div></section>
 
-    <section class="panel">
-      <h2>AI team</h2>
-      <div class="team">
-        <article><b>ChatGPT</b><span>Coordinator</span><i>Standby</i></article>
-        <article><b>Gemini</b><span>Research</span><i>Standby</i></article>
-        <article><b>Claude</b><span>Architecture &amp; Security</span><i>Standby</i></article>
-        <article><b>DeepSeek</b><span>Code &amp; Debugging</span><i>Standby</i></article>
-      </div>
-    </section>
+      <section class="stats-grid" aria-label="Workspace summary">
+        <article class="stat-card"><span class="stat-label">AI PROVIDERS</span><strong>4</strong><small>Not connected</small></article>
+        <article class="stat-card"><span class="stat-label">ACTIVE TASKS</span><strong>0</strong><small>No jobs running</small></article>
+        <article class="stat-card"><span class="stat-label">PENDING APPROVALS</span><strong>0</strong><small>Nothing to review</small></article>
+      </section>
 
-    <section class="panel">
-      <h2>Task request</h2>
-      <label>Describe the work<textarea id="task" rows="5" placeholder="Describe one task for the AI team..."></textarea></label>
-      <label class="check"><input id="approve" type="checkbox"> I approve the complete task plan before execution.</label>
-      <button id="start" type="button">Prepare task (preview only)</button>
-      <button id="stop" class="secondary" type="button">Stop / cancel (preview only)</button>
-      <p id="status" class="status" aria-live="polite">Standby — no AI jobs are running.</p>
-    </section>
+      <section class="panel" id="new-task">
+        <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Choose GitHub destination</h2></div><span class="step-number">01</span></div>
+        <div class="form-grid">
+          <label>GitHub account <input id="account" autocomplete="off" placeholder="Enter account owner (e.g. your username)"><span class="field-hint">Choose the account manually for every run. No account is connected in this preview.</span></label>
+          <label>Repository <input id="repo" autocomplete="off" placeholder="owner/repository"><span class="field-hint">Enter the full repository name.</span></label>
+        </div>
+      </section>
 
-    <footer>Human approval is required for merge and deployment. This tool never deploys automatically.</footer>
-  </main>
+      <section class="panel" id="team">
+        <div class="section-heading"><div><p class="eyebrow">02 / COLLABORATION</p><h2>Your AI team</h2></div><span class="step-number">02</span></div>
+        <div class="provider-grid">
+          <article class="provider"><span class="provider-icon chatgpt">✳</span><div><strong>ChatGPT</strong><small>Coordinator &amp; task planning</small></div><span class="provider-state">Not connected</span></article>
+          <article class="provider"><span class="provider-icon gemini">✧</span><div><strong>Gemini</strong><small>Research &amp; second opinion</small></div><span class="provider-state">Not connected</span></article>
+          <article class="provider"><span class="provider-icon claude">◈</span><div><strong>Claude</strong><small>Architecture &amp; security review</small></div><span class="provider-state">Not connected</span></article>
+          <article class="provider"><span class="provider-icon deepseek">⌘</span><div><strong>DeepSeek</strong><small>Code analysis &amp; debugging</small></div><span class="provider-state">Not connected</span></article>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team work on?</h2></div><span class="step-number">03</span></div>
+        <label>Task description <textarea id="task" rows="5" placeholder="Explain the goal, expected behavior, and any constraints..."></textarea></label>
+        <div class="guardrail-list"><span>✓ Create a separate working branch</span><span>✓ Run checks before proposing changes</span><span>✓ Open a Pull Request for your review</span><span>✓ Never merge or deploy automatically</span></div>
+      </section>
+
+      <section class="panel approval-panel">
+        <div class="section-heading"><div><p class="eyebrow">04 / HUMAN CONTROL</p><h2>Review and approve the plan</h2></div><span class="step-number">04</span></div>
+        <p class="muted">In the finished system, you will approve the complete task plan once before work begins. This preview only checks that you have acknowledged the approval step.</p>
+        <label class="approval-check"><input id="approve" type="checkbox"><span><strong>I approve the complete task plan.</strong><small>I understand that merge and deployment still require my separate approval.</small></span></label>
+        <div class="actions"><button id="start" class="primary" type="button">Review task details <span>→</span></button><button id="stop" class="secondary" type="button">Stop preview</button></div>
+        <p id="status" class="status" role="status" aria-live="polite">Ready — no AI jobs are running.</p>
+      </section>
+
+      <section class="panel activity-panel">
+        <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Task activity</h2></div><span class="activity-count">0 events</span></div>
+        <div id="activity" class="empty-state"><span class="empty-icon">◷</span><strong>No activity yet</strong><p>Preview actions will appear here. Real task history needs a secure backend.</p></div>
+      </section>
+      <footer>AI Team Control Center · Phase 2 UI preview <span>Secure by design. Human in control.</span></footer>
+    </main>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>
