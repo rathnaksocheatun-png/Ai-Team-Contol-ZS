@@ -122,7 +122,8 @@ test("gateway fails closed when shared memory retrieval fails", async () => {
   assert.equal(credentialReads, 0);
 });
 
-\ntest("gateway uses a bounded configurable shared-memory budget instead of a hard-coded per-call ceiling", async () => {
+
+test("gateway uses a bounded configurable shared-memory budget instead of a hard-coded per-call ceiling", async () => {
   let budget;
   const gateway = new AIProviderGateway({
     vault: { async get() { return "secret-value-never-returned"; } },
