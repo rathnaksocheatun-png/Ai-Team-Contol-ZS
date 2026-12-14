@@ -23,6 +23,7 @@ function bodyObject(request) {
 function safeError(error) {
   if (error?.statusCode === 401) return { status: 401, body: { error: "unauthorized" } };
   if (error?.statusCode === 404) return { status: 404, body: { error: "not_found" } };
+  if (error?.code === "provider_not_ready") return { status: 409, body: { error: "provider_not_ready" } };
   if (error instanceof TypeError || error instanceof RangeError || error?.statusCode === 400) {
     return { status: 400, body: { error: "invalid_request" } };
   }
@@ -76,8 +77,11 @@ export function createProviderManagementApi({ credentialService, profileStore, g
       if (typeof body.credential !== "string" || body.credential.length > MAX_CREDENTIAL_LENGTH) {
         throw new TypeError("Credential is invalid.");
       }
+      const profileId = request?.params?.profileId;
+      const existing = await profileStore.get(userId, profileId);
+      if (!existing) { const error = new Error("Not found."); error.statusCode = 404; throw error; }
       const profile = await credentialService.replace({
-        userId, profileId: request?.params?.profileId, credential: body.credential
+        userId, profileId, credential: body.credential
       });
       return { status: 200, body: { provider: publicResult(profile), oldSecretCleanupPending: profile.oldSecretCleanupPending } };
     }),
@@ -93,6 +97,10 @@ export function createProviderManagementApi({ credentialService, profileStore, g
       const userId = principal(request);
       const body = bodyObject(request);
       const profiles = await profileStore.list(userId);
+      const selected = profiles.find((profile) => profile.id === body.profileId);
+      if (selected && (!selected.enabled || selected.status !== "ready")) {
+        const error = new Error("Provider is not ready."); error.code = "provider_not_ready"; throw error;
+      }
       const result = await gateway.generate({
         userId,
         profiles,
