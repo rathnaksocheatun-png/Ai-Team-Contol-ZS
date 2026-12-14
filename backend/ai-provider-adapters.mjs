@@ -7,11 +7,60 @@ const PROVIDERS = Object.freeze({
 });
 
 export class ProviderRequestError extends Error {
-  constructor(category, status = null) {
+  constructor(category, status = null, retryAfterMs = null) {
     super("AI provider request failed (" + category + ").");
     this.name = "ProviderRequestError";
     this.category = category;
     this.status = status;
+    this.retryAfterMs = Number.isFinite(retryAfterMs) && retryAfterMs >= 0 ? retryAfterMs : null;
+  }
+}
+
+function retryAfterMilliseconds(value, now = Date.now()) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const milliseconds = Math.ceil(Number(trimmed) * 1000);
+    return Number.isSafeInteger(milliseconds) ? Math.min(milliseconds, 24 * 60 * 60 * 1000) : null;
+  }
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return null;
+  return Math.min(Math.max(0, timestamp - now), 24 * 60 * 60 * 1000);
+}
+
+function safeProviderErrorCode(data) {
+  const candidates = [
+    data?.error?.code, data?.error?.type, data?.error?.status,
+    data?.code, data?.status
+  ];
+  return candidates.find(value => typeof value === "string" && value.length <= 96)?.toLowerCase() ?? "";
+}
+
+function classifyProviderFailure(status, data = null) {
+  const code = safeProviderErrorCode(data);
+  const quotaSignals = /quota|billing_hard_limit|insufficient_quota|resource_exhausted|usage_limit|credit.*(empty|exhaust|deplet)/i;
+  const billingSignals = /billing|payment|credit_card|payment_required|account_suspended/i;
+  const authSignals = /invalid_api_key|authentication|unauthorized|permission_denied|forbidden/i;
+  if (quotaSignals.test(code)) return "quota_exceeded";
+  if (billingSignals.test(code)) return "billing_error";
+  if (authSignals.test(code)) return "authentication";
+  if (status === 401) return "authentication";
+  if (status === 402) return "billing_error";
+  if (status === 403) return "request_rejected";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "provider_unavailable";
+  if (status >= 400) return "request_rejected";
+  return "provider_error";
+}
+
+async function readSafeErrorMetadata(response) {
+  try {
+    if (typeof response.json !== "function") return null;
+    const data = await response.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    return data;
+  } catch {
+    return null;
   }
 }
 
@@ -54,13 +103,6 @@ function extractText(providerId, data) {
   return value;
 }
 
-function categoryForStatus(status) {
-  if (status === 401 || status === 403) return "authentication";
-  if (status === 429) return "rate_limited";
-  if (status >= 500) return "provider_unavailable";
-  if (status >= 400) return "request_rejected";
-  return "provider_error";
-}
 
 export class AIProviderAdapter {
   constructor({ providerId, fetchImpl = globalThis.fetch }) {
@@ -99,7 +141,15 @@ export class AIProviderAdapter {
       throw new ProviderRequestError("network");
     }
     if (!response || typeof response.ok !== "boolean") throw new ProviderRequestError("invalid_response");
-    if (!response.ok) throw new ProviderRequestError(categoryForStatus(response.status), response.status);
+    if (!response.ok) {
+      const metadata = await readSafeErrorMetadata(response);
+      const retryAfter = response.headers?.get?.("retry-after") ?? response.headers?.get?.("Retry-After") ?? null;
+      throw new ProviderRequestError(
+        classifyProviderFailure(response.status, metadata),
+        response.status,
+        retryAfterMilliseconds(retryAfter)
+      );
+    }
     let data;
     try { data = await response.json(); } catch { throw new ProviderRequestError("invalid_response", response.status); }
     const content = extractText(this.providerId, data);
