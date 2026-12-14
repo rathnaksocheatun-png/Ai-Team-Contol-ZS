@@ -82,7 +82,7 @@ const TASK_RULES = Object.freeze({
     "Use the user's supplied brand, colors, logo, and style requirements. If none are supplied, choose a restrained professional visual direction and explain the design rationale; never impose a palette that conflicts with the existing product.",
     "Do not remove existing features or change business logic merely to achieve a visual redesign. Keep UX/UI changes within approved scope and preserve existing behavior.",
     "Do not claim responsive behavior, accessibility, or implemented interactions were verified unless they were actually tested at relevant viewport sizes and interaction states."
-  ].join("\\n"),
+  ].join("\n"),
   design_slide: [
     "TASK TYPE: DESIGN SLIDE — POWERPOINT REDESIGN.",
     "The default task is visual redesign only: layout, typography, spacing, color theme, backgrounds, alignment, hierarchy, and restrained presentation styling.",
