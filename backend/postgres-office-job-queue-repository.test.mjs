@@ -48,13 +48,14 @@ function queueRow(overrides={}) {
 function concurrentQueuePool(initialRows) {
  const rows=new Map(initialRows.map(row=>[row.id,{...row}])),locks=new Set(),events=[];
  function client(){
+  const held=new Set();
   return {async query(sql,values=[]){
    if(sql==="BEGIN")return{rows:[]};
    if(sql==="COMMIT"||sql==="ROLLBACK")return{rows:[]};
    if(sql.startsWith("SELECT * FROM office_processing_jobs WHERE status IN")){
     const candidate=[...rows.values()].filter(row=>["queued","retry_wait"].includes(row.status)&&Date.parse(row.available_at)<=Date.parse(values[0])&&row.attempt_count<row.max_attempts&&!locks.has(row.id)).sort((a,b)=>Date.parse(a.available_at)-Date.parse(b.available_at))[0];
     if(!candidate)return{rows:[]};
-    locks.add(candidate.id);
+    locks.add(candidate.id);held.add(candidate.id);
     return{rows:[{...candidate}]};
    }
    if(sql.startsWith("UPDATE office_processing_jobs SET status='leased'")){
@@ -66,7 +67,7 @@ function concurrentQueuePool(initialRows) {
     events.push({sql,values});return{rows:[]};
    }
    return{rows:[]};
-  },release(){for(const id of locks)locks.delete(id);}};
+  },release(){for(const id of held)locks.delete(id);}};
  }
  return {pool:{async connect(){return client();},async query(){return{rows:[]};}},rows,events};
 }
