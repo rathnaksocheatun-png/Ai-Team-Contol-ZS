@@ -10,7 +10,7 @@
 - \`POST /api/providers/:profileId/verify\` — verify the selected model.
 
 ## Security boundaries
-The HTTP server supports dependency-injected provider route mounting. Routes remain unavailable (503) unless both provider controllers and a trusted authentication function are supplied. Every provider route requires the exact configured Origin and a secure-transport predicate before authentication. The authentication function must validate a real session/token and attach only a verified \`request.auth.userId\`; body, query, and arbitrary headers are never accepted as identity.
+The HTTP server supports dependency-injected provider route mounting. Routes remain unavailable (503) unless both provider controllers and a trusted authentication function are supplied. Mutating routes require the exact configured Origin; safe GET requests may omit Origin but any supplied Origin must match. Every provider route also requires a secure-transport predicate before authentication. The authentication function must validate a real session/token and attach only a verified \`request.auth.userId\`; body, query, and arbitrary headers are never accepted as identity.
 
 Mutating requests require JSON and are limited to 16 KiB. Responses use no-store and security headers. Errors are normalized. Profile operations remain owner-scoped by the existing stores. A profile may be created without a model; it stays unverified until a model is selected from the authenticated provider catalog.
 

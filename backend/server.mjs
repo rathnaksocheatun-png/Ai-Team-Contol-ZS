@@ -96,7 +96,11 @@ async function dispatchProviderRoute(request, response, {
     sendJson(response, 503, { error: "provider_routes_unavailable" });
     return true;
   }
-  if (typeof allowedOrigin !== "string" || !allowedOrigin || request.headers.origin !== allowedOrigin) {
+  const origin = request.headers.origin;
+  const mutating = !["GET", "HEAD", "OPTIONS"].includes(request.method);
+  if (typeof allowedOrigin !== "string" || !allowedOrigin ||
+      (mutating && origin !== allowedOrigin) ||
+      (!mutating && origin && origin !== allowedOrigin)) {
     sendJson(response, 403, { error: "origin_not_allowed" });
     return true;
   }
