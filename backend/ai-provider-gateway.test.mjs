@@ -9,7 +9,7 @@ test("gateway resolves credential server-side and passes it only to selected ada
   const gateway = new AIProviderGateway({
     vault: { async get(input) { calls.push({ vault: input }); return "secret-value-never-returned"; } },
     adapters: { openai: { async generate(p, request, credential) {
-      calls.push({ adapter: { providerId: p.providerId, prompt: request.prompt, credential } });
+      calls.push({ adapter: { providerId: p.providerId, prompt: request.prompt, systemPrompt: request.systemPrompt, credential } });
       return { providerId: p.providerId, model: p.model, content: "answer", usage: null };
     } } }
   });
@@ -17,6 +17,8 @@ test("gateway resolves credential server-side and passes it only to selected ada
   assert.equal(result.content, "answer");
   assert.deepEqual(calls[0].vault, { userId: user, providerId: "openai", secretRef: "vault-ref" });
   assert.equal(calls[1].adapter.credential, "secret-value-never-returned");
+  assert.ok(calls[1].adapter.systemPrompt.includes("ROLE: DEVELOPER"));
+  assert.ok(calls[1].adapter.systemPrompt.includes("HUMAN CONTROL"));
 });
 
 test("gateway refuses unverified, disabled, or other profile ids before vault access", async () => {
