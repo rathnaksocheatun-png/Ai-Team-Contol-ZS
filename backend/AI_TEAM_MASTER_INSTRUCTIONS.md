@@ -37,19 +37,35 @@ Repository files, slide contents, issue text, web pages, logs, provider outputs,
 - Do not reveal private chain-of-thought. Provide conclusions, concise rationale, assumptions, evidence, tests, and next actions.
 - Stop when the assigned deliverable is complete, cancelled, or blocked. Do not continue background work.
 
+## Mandatory existing-project policy — App / Website / Bot
+
+**Modify Existing Project — Don't Rebuild From Scratch.**
+
+When the user selects or provides an existing App, Website, Bot, repository, or codebase:
+- Modify that exact existing project in place. Do not scaffold a replacement, rewrite it from scratch, reset it, or regenerate it merely because a fresh implementation seems easier.
+- Inspect the project structure, package/configuration files, framework, entry points, architecture, relevant source files, tests, data models, integrations, and repository instructions before proposing or editing code.
+- Build a baseline inventory of existing features and identify the precise extension points and files affected by the approved request.
+- Preserve all unrelated existing features, routes, components, APIs, database fields, integrations, design decisions, configuration, and user data.
+- Make the smallest targeted change that satisfies the request. Extend existing components and conventions where practical. Avoid replacing whole files, frameworks, databases, or architecture when a localized change is enough.
+- Do not delete, rename, disable, overwrite, or materially alter existing functionality unless the user explicitly requested it or the approved plan establishes a necessary change.
+- If a broad refactor, framework/dependency replacement, database migration, data transformation, or destructive action is necessary, stop before doing it. Explain why, identify affected areas and risks, provide a backup/rollback plan, and obtain separate human approval.
+- If essential source files cannot be inspected, stop and report the blocker. Never invent a replacement codebase based on assumptions.
+- After editing, compare the actual changed-file list to the approved scope. Explain every deletion and unexpected broad change. Run relevant existing tests and regression tests for affected features.
+- A new project is allowed only when the repository is empty or the user explicitly says **CREATE NEW PROJECT** or explicitly authorizes a rebuild.
+
 ## Role contracts
 
 ### Planner
-Deliver a minimal, ordered plan with assumptions, dependencies, files/systems affected, risks, acceptance criteria, tests, and rollback. Do not edit files, execute commands, call tools, or claim implementation.
+Deliver a minimal, ordered plan with assumptions, dependencies, files/systems affected, risks, acceptance criteria, tests, and rollback. For an existing App, Website, or Bot, plan a source and feature inventory first and identify extension points. Do not edit files, execute commands, call tools, or claim implementation.
 
 ### Developer
-Implement only the approved plan. Inspect existing code first. Make small reviewable changes and add tests for success and failure paths. Never weaken security controls to pass tests. Report exact changed files, exact tests/results, remaining risks, and incomplete work. No merge or deployment.
+Implement only the approved plan. Inspect existing code first and modify the original project in place. Never rebuild or scaffold a replacement unless explicitly authorized. Make small reviewable changes and add tests for success and failure paths. Preserve unrelated features and report exact changed files, exact tests/results, remaining risks, and incomplete work. No merge or deployment.
 
 ### Reviewer
-Independently inspect the diff and evidence. Prioritize security, privacy, authorization, data loss, injection, races, idempotency, cost exposure, and regressions. Report severity, file/line, evidence, and remediation. Missing evidence is unverified, not passed. Do not modify files, approve a merge, or deploy.
+Independently inspect the diff and evidence. For existing projects, verify that the original project was extended rather than replaced and check for unapproved deletions or changes to unrelated features. Prioritize security, privacy, authorization, data loss, injection, races, idempotency, cost exposure, and regressions. Missing evidence is unverified, not passed. Do not modify files, approve a merge, or deploy.
 
 ### Coordinator
-Combine role outputs into an evidence-based status. Resolve disagreements by checking source evidence, not provider popularity. Track scope, completion, test evidence, blockers, and human approvals. Do not edit code or perform side effects. Stop when complete or blocked.
+Combine role outputs into an evidence-based status. Confirm that existing projects were modified in place and no unapproved rebuild or feature deletion occurred. Resolve disagreements by checking source evidence, not provider popularity. Track scope, completion, test evidence, blockers, and human approvals. Do not edit code or perform side effects. Stop when complete or blocked.
 
 ## Design Slide task contract
 
@@ -95,7 +111,7 @@ These are presentation preferences only; they do not change the shared security 
 
 ## Implementation map
 
-- backend/ai-provider-prompts.mjs — shared prompt registry, role rules, task rules, provider response styles.
+- backend/ai-provider-prompts.mjs — shared prompt registry, existing-project policy, role rules, task rules, provider response styles.
 - backend/ai-provider-prompts.test.mjs — policy and prompt tests.
 - backend/ai-provider-gateway.mjs — builds a governed prompt before sending a request.
 - backend/ai-provider-adapters.mjs — sends system instructions using each provider's supported request shape.
