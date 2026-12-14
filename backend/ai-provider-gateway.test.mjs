@@ -45,3 +45,30 @@ test("gateway enforces request timeout and propagates cancellation", async () =>
   controller.abort();
   await assert.rejects(() => pending, error => error.category === "cancelled");
 });
+
+
+test("gateway blocks malformed provider output before returning it", async () => {
+  const gateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    adapters: { openai: { async generate() {
+      return { providerId: "anthropic", model: "model-x", content: "wrong provider", usage: null };
+    } } }
+  });
+  await assert.rejects(
+    () => gateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello" }),
+    error => error.category === "invalid_output" && error.code === "provider_mismatch"
+  );
+});
+
+test("gateway applies explicitly requested JSON validation", async () => {
+  const gateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    adapters: { openai: { async generate() {
+      return { providerId: "openai", model: "model-x", content: "not-json", usage: null };
+    } } }
+  });
+  await assert.rejects(
+    () => gateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello", outputFormat: "json" }),
+    error => error.category === "invalid_output" && error.code === "invalid_json"
+  );
+});
