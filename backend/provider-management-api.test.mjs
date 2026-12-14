@@ -92,6 +92,6 @@ test("generation rejects unverified profiles without exposing internal error tex
   const { api } = setup();
   const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "anthropic", model: "test-model", credential: key } });
   const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: added.body.provider.id, prompt: "hello" } });
-  assert.equal(result.status, 500);
-  assert.deepEqual(result.body, { error: "request_failed" });
+  assert.equal(result.status, 409);
+  assert.deepEqual(result.body, { error: "provider_not_ready" });
 });
