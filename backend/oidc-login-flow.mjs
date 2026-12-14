@@ -18,7 +18,8 @@ export function createOidcLoginFlow({
   exchangeCode, verifyIdToken, sessionService, writeSessionCookie,
   clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie,
   writeLoginStateCookie, clearLoginStateCookie, verifySession,
-  now = () => Date.now(), transactionTtlMs = 5 * 60 * 1000
+  now = () => Date.now(), transactionTtlMs = 5 * 60 * 1000,
+  maxIdTokenAgeSeconds = 600
 }) {
   const issuerUrl = safeUrl(issuer, "OIDC issuer");
   const authorizationUrl = safeUrl(authorizationEndpoint, "OIDC authorization endpoint");
@@ -29,6 +30,7 @@ export function createOidcLoginFlow({
   for (const [name, fn] of Object.entries(requiredFns)) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
   if (!sessionService || typeof sessionService.issue !== "function") throw new TypeError("sessionService.issue adapter is required.");
   if (!Number.isInteger(transactionTtlMs) || transactionTtlMs < 60000 || transactionTtlMs > 600000) throw new RangeError("Login transaction lifetime is invalid.");
+  if (!Number.isInteger(maxIdTokenAgeSeconds) || maxIdTokenAgeSeconds < 60 || maxIdTokenAgeSeconds > 1800) throw new RangeError("ID-token age limit is invalid.");
 
   async function beginLogin({ response } = {}) {
     const state = b64url(randomBytes(32)), nonce = b64url(randomBytes(32)), verifier = b64url(randomBytes(32));
@@ -56,10 +58,12 @@ export function createOidcLoginFlow({
     if (!tokenResponse || typeof tokenResponse.idToken !== "string" || tokenResponse.idToken.length > 16384) throw invalid();
     const claims = await verifyIdToken(tokenResponse.idToken, { issuer: issuerUrl.href, audience: clientId, nonce: transaction.nonce });
     const audienceMatches = Array.isArray(claims?.aud) ? claims.aud.includes(clientId) : claims?.aud === clientId;
-    if (!claims || claims.iss !== issuerUrl.href || !audienceMatches || claims.nonce !== transaction.nonce ||
+    const authorizedPartyMatches = !Array.isArray(claims?.aud) || claims.aud.length <= 1 || claims.azp === clientId;
+    const tokenNow = Math.floor(current / 1000);
+    if (!claims || claims.iss !== issuerUrl.href || !audienceMatches || !authorizedPartyMatches || claims.nonce !== transaction.nonce ||
         typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 ||
         !Number.isInteger(claims.exp) || !Number.isInteger(claims.iat) ||
-        claims.exp <= Math.floor(current / 1000) || claims.iat > Math.floor(current / 1000) + 60 || claims.exp <= claims.iat) throw invalid();
+        claims.exp <= tokenNow || claims.iat > tokenNow + 60 || claims.iat < tokenNow - maxIdTokenAgeSeconds || claims.exp <= claims.iat) throw invalid();
     const sessionToken = await sessionService.issue({ issuer: issuerUrl.href, subject: claims.sub });
     if (typeof sessionToken !== "string" || sessionToken.length < 20 || sessionToken.length > 16384) throw new Error("Session issuance failed.");
     await writeSessionCookie(response, sessionToken);
@@ -73,8 +77,12 @@ export function createOidcLoginFlow({
   }
   async function logout({ request, response }) {
     const token = await readSessionToken(request);
-    if (typeof token === "string" && token.length >= 20 && token.length <= 16384) await revokeSession(token);
-    await clearSessionCookie(response);
+    try {
+      if (typeof token === "string" && token.length >= 20 && token.length <= 16384) await revokeSession(token);
+    } finally {
+      // Clear the browser cookie even if the database revocation fails.
+      await clearSessionCookie(response);
+    }
     return Object.freeze({ authenticated: false });
   }
   return Object.freeze({ beginLogin, completeLogin, getSessionStatus, logout, clearLoginStateCookie });

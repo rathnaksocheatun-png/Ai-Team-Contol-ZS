@@ -17,3 +17,9 @@ The host must provide a durable, atomic transaction store with put and single-us
 This phase does not mount login routes, select a real identity provider, provision a database/session store, configure client credentials, issue cookies itself, implement OAuth discovery/JWKS cryptography, or create the browser login UI. No live identity provider, account, credential, API key, paid service, or provider call was used. Tests use fakes. Review the identity provider official requirements and complete independent security review before real users.
 
 No merge or deployment is performed.
+
+## Phase 40 hardening
+- Independently enforce a bounded ID-token issue age after the injected maintained verifier has validated the signature and standard token claims.
+- Require the OIDC authorized-party claim to match the client when an ID token has multiple audiences.
+- Always attempt to clear the browser session cookie on logout, including when persistent server-side revocation fails. A failed revocation is still surfaced to the caller and must be investigated; cookie clearing alone does not revoke the database session.
+- These checks are covered by deterministic tests. Production identity-provider adapters, credentials, database migrations, and live login remain disabled pending security review and explicit deployment approval.
