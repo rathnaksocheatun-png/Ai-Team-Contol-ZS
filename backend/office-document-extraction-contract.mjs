@@ -128,7 +128,7 @@ export function buildOfficeAdminReviewInput(extraction) {
       pageOrSlide: item.unitNumber,
       sourceLocation: item.sourceLocation,
       text: item.text,
-      confidence: 1
+      confidence: null
     }))),
     unsupportedObjects: extraction.unsupportedObjects,
     readyForAdminReview: extraction.readyForAdminReview
