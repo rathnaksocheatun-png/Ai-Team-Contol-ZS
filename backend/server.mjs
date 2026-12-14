@@ -11,7 +11,7 @@ function browserOriginAllowed(request,allowedOrigin){if(typeof allowedOrigin!=="
 function browserReadOriginAllowed(request,allowedOrigin){if(typeof allowedOrigin!=="string"||!allowedOrigin)return false;const origin=request.headers.origin,site=request.headers["sec-fetch-site"];if(origin!==undefined&&origin!==allowedOrigin)return false;if(site!==undefined&&site!=="same-origin")return false;return origin===allowedOrigin||site==="same-origin";}
 async function csrfAllowed(request,verifyCsrfToken){if(typeof verifyCsrfToken!=="function")return false;try{return await verifyCsrfToken({request,auth:request.auth??null})===true;}catch{return false;}}
 async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,isSecureRequest,authRateLimiter,verifyCsrfToken,issueCsrfToken:optionsIssueCsrfToken}){
- const url=new URL(request.url,"http://localhost");if(!["/auth/login","/auth/callback","/auth/logout","/auth/status"].includes(url.pathname))return false;
+ const url=new URL(request.url,"http://localhost");if(!["/auth/login","/auth/callback","/auth/logout","/auth/status","/auth/csrf"].includes(url.pathname))return false;
  if(!oidcLoginFlow){sendJson(response,503,{error:"login_unavailable"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
  if(url.pathname==="/auth/csrf"&&request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
