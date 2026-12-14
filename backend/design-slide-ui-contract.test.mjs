@@ -43,6 +43,7 @@ test("Design Slide styling and product contract include preservation gates", asy
   assert.match(spec, /block the final export/);
   assert.match(spec, /editable PowerPoint/);
   assert.match(spec, /PDF-to-Slides/);
-  assert.match(spec, /PDF page images and OCR/);
+  assert.match(spec, /Render page images/);
+  assert.match(spec, /OCR for scanned pages/);
   assert.match(spec, /Future feature ideas mentioned by the user are intentionally not added to scope/);
 });
