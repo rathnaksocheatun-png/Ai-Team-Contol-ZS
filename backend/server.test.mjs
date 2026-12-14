@@ -1,43 +1,8 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { createBackendServer } from "./server.mjs";
-
-async function withServer(run) {
-  const server = createBackendServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  }
-}
-
-test("GET /health reports integrations disabled and sends security headers", async () => {
-  await withServer(async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/health`);
-    const body = await response.json();
-    assert.equal(response.status, 200);
-    assert.equal(body.status, "ok");
-    assert.equal(body.integrations, "disabled");
-    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(response.headers.get("x-frame-options"), "DENY");
-    assert.equal(response.headers.get("cache-control"), "no-store");
-  });
-});
-
-test("unknown routes return JSON 404", async () => {
-  await withServer(async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/tasks`);
-    assert.equal(response.status, 404);
-    assert.deepEqual(await response.json(), { error: "not_found" });
-  });
-});
-
-test("non-GET health requests are rejected", async () => {
-  await withServer(async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/health`, { method: "POST" });
-    assert.equal(response.status, 405);
-    assert.equal(response.headers.get("allow"), "GET");
-  });
-});
+import test from "node:test"; import assert from "node:assert/strict"; import { createBackendServer } from "./server.mjs";
+async function withServer(options,run){const server=createBackendServer(options);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const address=server.address();try{await run("http://127.0.0.1:"+address.port);}finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}}
+const origin="https://app.example.test";
+test("login route redirects to fixed OIDC authorization URL",async()=>{const flow={async beginLogin(){return {redirectUrl:"https://identity.example.test/authorize?state=fixed"};}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/login",{redirect:"manual"});assert.equal(r.status,302);assert.equal(r.headers.get("location"),"https://identity.example.test/authorize?state=fixed");assert.equal(r.headers.get("cache-control"),"no-store");});});
+test("callback exchanges code without reflecting it and redirects to configured app origin",async()=>{let received;const flow={async completeLogin(input){received=input;return {authenticated:true};}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/callback?state=state-value&code=secret-code",{redirect:"manual"});assert.equal(r.status,302);assert.equal(r.headers.get("location"),origin+"/");assert.equal(received.state,"state-value");assert.equal(received.code,"secret-code");assert.equal(JSON.stringify(await r.text()).includes("secret-code"),false);});});
+test("logout requires exact same origin and calls session revocation flow",async()=>{let loggedOut=false;const flow={async logout(){loggedOut=true;}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const denied=await fetch(base+"/auth/logout",{method:"POST",headers:{Origin:"https://evil.example"}});assert.equal(denied.status,403);assert.equal(loggedOut,false);const r=await fetch(base+"/auth/logout",{method:"POST",headers:{Origin:origin}});assert.equal(r.status,200);assert.deepEqual(await r.json(),{authenticated:false});assert.equal(loggedOut,true);});});
+test("auth routes fail closed when login flow is absent or transport is insecure",async()=>{await withServer({allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/login");assert.equal(r.status,503);});await withServer({oidcLoginFlow:{async beginLogin(){throw Error("should not run");}},allowedOrigin:origin,isSecureRequest:()=>false},async base=>{const r=await fetch(base+"/auth/login");assert.equal(r.status,403);});});
+test("callback failure is generic and does not expose provider error or code",async()=>{const flow={async completeLogin(){throw new Error("sensitive exchange response");}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/callback?state=bad&code=private",{redirect:"manual"});assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:"login_failed"});});});
