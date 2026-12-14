@@ -64,3 +64,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
  .panel{padding:16px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+
+.limit-monitor{margin:18px 0;padding:16px;border:1px solid #1b3c1b;border-radius:13px;background:#050805}
+.limit-intro{font-size:12px;line-height:1.6;margin:-5px 0 14px}
+.limit-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.limit-card{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px 10px;border:1px solid #1b3c1b;border-radius:10px;background:#030503}
+.limit-card strong{font-size:12px;color:#efffee}
+.limit-card small{font-size:10px;line-height:1.4;color:#81947f}
+.limit-state{align-self:flex-start;padding:3px 7px;border:1px solid #315a2b;border-radius:99px;color:#aaff9e;font-size:9px;font-weight:850;letter-spacing:.08em}
+.failover-policy{margin-top:12px;padding:12px;border:1px solid #285328;border-radius:9px;background:#080e08}
+.failover-policy strong{font-size:11px;color:#baffae}
+.failover-policy p{margin:4px 0 0;color:#9cb998;font-size:11px;line-height:1.55}
+@media(max-width:900px){.limit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.limit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.limit-card{padding:10px}}
