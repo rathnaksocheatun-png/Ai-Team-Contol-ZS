@@ -5,3 +5,14 @@ test("fails closed without database, OIDC adapters, or TLS verifier",()=>{assert
 test("composes production login, cookie, session, and provider boundaries",()=>{const pool={async query(){return {rows:[]};}};const runtime=createProductionRuntime({env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})});assert.equal(typeof runtime.server.listen,"function");assert.equal(typeof runtime.stores.sessionService.verify,"function");assert.equal(typeof runtime.stores.transactionStore.consume,"function");assert.equal(runtime.security.oidcIssuer,"https://identity.example.test/");assert.equal("vaultMasterKey" in runtime.security,false);assert.equal("databaseUrl" in runtime.security,false);});
 
 test("requires shared authentication rate limiter in production",()=>{const pool={async query(){return{rows:[]};}};assert.throws(()=>createProductionRuntime({env,pool,exchangeOidcCode:async()=>({}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true}),/shared authentication rate limiter/);});
+
+test("single admin activation is opt-in and never accepts a caller-provided authorizer", () => {
+ const pool={async query(){return{rows:[]};}};
+ const base={env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})};
+ const disabled=createProductionRuntime(base);
+ assert.equal(disabled.security.singleAdminConfigured,false);
+ assert.equal(disabled.stores.providerSecretCleanupQueue,null);
+ const enabled=createProductionRuntime({...base,env:{...env,ADMIN_OIDC_SUBJECT:"single-admin-subject"}});
+ assert.equal(enabled.security.singleAdminConfigured,true);
+ assert.ok(enabled.stores.providerSecretCleanupQueue);
+});

@@ -75,3 +75,13 @@ test("report is immutable and does not expose raw environment configuration", ()
   assert.equal("values" in report, false);
   assert.equal("secrets" in report, false);
 });
+
+test("single admin subject is optional but bounded and never exposed", () => {
+  const env = validEnv();
+  env.ADMIN_OIDC_SUBJECT = "stable-oidc-subject-123";
+  const report = inspectProductionRuntimeConfiguration(env);
+  assert.equal(report.configured, true);
+  assert.equal(JSON.stringify(report).includes(env.ADMIN_OIDC_SUBJECT), false);
+  env.ADMIN_OIDC_SUBJECT = "x".repeat(256);
+  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
+});
