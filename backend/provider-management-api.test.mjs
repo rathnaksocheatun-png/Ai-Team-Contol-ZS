@@ -118,3 +118,15 @@ test("generation returns manual same-mode alternatives after a provider limit wi
   assert.equal(result.body.automaticFallback, false);
   assert.equal(result.body.alternatives[0].profileId, second.body.provider.id);
 });
+
+test("billing mode can be changed for an existing profile without exposing its secret", async () => {
+  const { api } = setup();
+  const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "unknown" } });
+  const id = added.body.provider.id;
+  const changed = await api.setBillingMode({ auth: { userId: "owner" }, params: { profileId: id }, body: { billingMode: "free_tier" } });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.provider.billingMode, "free_tier");
+  assert.equal(JSON.stringify(changed.body).includes(key), false);
+  const invalid = await api.setBillingMode({ auth: { userId: "owner" }, params: { profileId: id }, body: { billingMode: "free" } });
+  assert.equal(invalid.status, 400);
+});

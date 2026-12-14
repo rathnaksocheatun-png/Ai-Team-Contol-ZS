@@ -72,29 +72,43 @@
         </div>
       </section>
       <section class="panel" id="providers">
-        <div class="section-heading"><div><p class="eyebrow">PROVIDER SETTINGS</p><h2>Connect your AI provider</h2></div><span class="step-number">PHASE 13</span></div>
-        <p class="muted provider-intro">Choose a provider, add your own API key, verify it, then choose an available model. You will be able to replace or remove a provider at any time.</p>
-        <div class="provider-setup">
+        <div class="section-heading"><div><p class="eyebrow">PROVIDER SETTINGS / PHASE 38</p><h2>AI Provider Control Center</h2></div><span class="step-number">FREE / PAID</span></div>
+        <p class="muted provider-intro">Connect your own provider accounts. Credentials are sent only to the authenticated same-origin backend and are never shown again or saved in browser storage.</p>
+        <div class="cost-safety"><strong>Important cost notice</strong><p>“Free” means you believe this account uses a provider free tier; it does not guarantee unlimited use or zero charges. Provider quotas and billing rules are controlled by each provider. Ask a parent or guardian to review any paid API account before using it.</p><span>NO AUTOMATIC PAID FALLBACK · USER CHOOSES EVERY SWITCH</span></div>
+        <div class="provider-control-grid">
+          <label>Usage mode
+            <select id="provider-billing-mode"><option value="free">Free tier</option><option value="paid">Paid API</option></select>
+            <span class="field-hint">Only profiles classified in this mode will be offered for generation.</span>
+          </label>
           <label>AI provider
-            <select id="provider-choice" disabled>
-              <option value="openai">OpenAI — ChatGPT</option>
-              <option value="anthropic">Anthropic — Claude</option>
-              <option value="google">Google — Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-            </select>
+            <select id="provider-choice"><option value="openai">OpenAI — ChatGPT</option><option value="anthropic">Anthropic — Claude</option><option value="google">Google — Gemini</option><option value="deepseek">DeepSeek</option><option value="xai">xAI — Grok</option></select>
           </label>
-          <label>API key
-            <input id="provider-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API key field preview" disabled>
-            <span class="field-hint">In the finished app, this field will send the key directly to the authenticated backend over HTTPS. It will never be saved in browser storage or shown again.</span>
+          <label class="wide-field">API key
+            <input id="provider-key" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your provider API key here">
+            <span class="field-hint">Do not paste API keys into ChatGPT chat. The key is cleared from this field immediately after submission.</span>
           </label>
-          <div class="provider-actions">
-            <button class="primary" type="button" disabled>Verify &amp; save</button>
-            <button class="secondary" type="button" disabled>Replace key</button>
-            <button class="danger" type="button" disabled>Remove provider</button>
+          <div class="provider-actions"><button id="provider-add-button" class="primary" type="button">Add API profile</button><button id="provider-replace-button" class="secondary" type="button" disabled>Replace selected key</button></div>
+        </div>
+        <div class="provider-profile-tools">
+          <label>Saved provider profiles<select id="provider-manage-select"><option value="">Loading provider profiles…</option></select></label>
+          <label>Set selected profile's usage mode<select id="provider-profile-mode"><option value="unknown">Unknown / not classified</option><option value="free_tier">Free tier</option><option value="paid">Paid API</option></select></label>
+          <div class="provider-actions"><button id="provider-mode-save" class="secondary" type="button" disabled>Save usage mode</button><button id="provider-models-button" class="secondary" type="button" disabled>Load available models</button><button id="provider-verify-button" class="secondary" type="button" disabled>Verify selected model</button><button id="provider-remove-button" class="danger" type="button" disabled>Remove profile</button></div>
+          <label class="wide-field">Model from provider catalog<select id="provider-model-select" disabled><option value="">Load models after adding an API key</option></select><span class="field-hint">Models are retrieved from the provider using your saved credential. Selecting a model marks the profile ready.</span></label>
+        </div>
+        <p id="provider-settings-status" class="status" role="status" aria-live="polite">Checking secure provider service…</p>
+        <div class="provider-generation">
+          <div class="section-heading"><div><p class="eyebrow">MANUAL PROVIDER SELECTION</p><h3>Test a selected AI provider</h3></div></div>
+          <label>Provider for this request<select id="provider-generate-select" disabled><option value="">No ready profile in selected mode</option></select></label>
+          <label>Test prompt<textarea id="provider-test-prompt" rows="3" maxlength="2000" placeholder="Enter a short test prompt…" disabled></textarea></label>
+          <button id="provider-generate-button" class="primary" type="button" disabled>Send test request</button>
+          <div id="provider-generation-result" class="provider-result" role="status" aria-live="polite">No provider request has been sent.</div>
+          <div id="provider-manual-switch" class="manual-switch" hidden>
+            <strong>Provider limit reached</strong><p>Choose another ready profile in the same usage mode. Nothing will switch until you select it and send a new request.</p>
+            <label>Alternative provider<select id="provider-alternative-select"></select></label>
+            <button id="provider-use-alternative" class="secondary" type="button">Select this alternative</button>
           </div>
         </div>
-        <div class="backend-lock" role="status"><span class="lock-icon">⌑</span><div><strong>Secure connection is not enabled yet</strong><p>These controls are intentionally disabled. The backend still needs live authentication, mounted HTTPS API routes, a durable encrypted vault, and production database configuration. No API key should be entered in this preview.</p></div></div>
-        <div class="model-preview"><span class="model-label">MODEL SELECTION</span><strong>Available after secure verification</strong><small>Model choices will be loaded from the selected provider — not guessed or hard-coded.</small></div>
+        <div class="backend-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Secure backend required</strong><p>If these controls report unavailable, the server has not been configured with verified sign-in, encrypted credential storage, database access, and HTTPS. This repository preview does not activate live provider calls or billing.</p></div></div>
       </section>
       <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team work on?</h2></div><span class="step-number">03</span></div>

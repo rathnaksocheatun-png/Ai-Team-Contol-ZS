@@ -1,18 +1,60 @@
 import { createGitHubApiClient } from "./github-selector-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
+import { createProviderApiClient } from "./provider-client.mjs";
 const byId=id=>document.getElementById(id);
 const statusEl=byId("status"),activityEl=byId("activity"),githubStatus=byId("github-connection-status");
 const accountSelect=byId("github-account-select"),repositorySelect=byId("github-repository-select");
 const accountInput=byId("account"),repositoryInput=byId("repo"),selectedSummary=byId("github-selected-summary");
-const githubApi=createGitHubApiClient(),taskApi=createTaskApiClient();
+const githubApi=createGitHubApiClient(),taskApi=createTaskApiClient(),providerApi=createProviderApiClient();
 let connectedAccounts=[],availableRepositories=[],selectedAccountId="",selectedRepositoryId="",selectedRepository="";
-let currentTask=null,providerProfiles=[];
+let currentTask=null,providerProfiles=[],allProviderProfiles=[],providerModels=[];
 function addActivity(message){const entry=document.createElement("div");entry.className="activity-entry";entry.textContent=message;if(activityEl.classList.contains("empty-state")){activityEl.className="";activityEl.replaceChildren();}activityEl.prepend(entry);}
 function setOptions(select,placeholder,items,valueOf,labelOf){select.replaceChildren();const first=document.createElement("option");first.value="";first.textContent=placeholder;select.append(first);for(const item of items){const option=document.createElement("option");option.value=valueOf(item);option.textContent=labelOf(item);select.append(option);}}
 function updateSelectionSummary(){const account=connectedAccounts.find(item=>item.id===selectedAccountId);accountInput.value=account?.login??"";repositoryInput.value=selectedRepository;selectedSummary.textContent=account&&selectedRepository?"Task destination: "+account.login+" / "+selectedRepository.split("/").at(-1):account?"Account selected: "+account.login+". Choose a repository.":"No GitHub account or repository selected.";byId("github-disconnect-button").disabled=!account;}
 async function loadRepositories(accountId,preferredRepositoryId=""){selectedRepositoryId="";selectedRepository="";availableRepositories=[];setOptions(repositorySelect,"Loading repositories…",[],x=>x.id,x=>x.fullName);repositorySelect.disabled=true;updateSelectionSummary();if(!accountId){setOptions(repositorySelect,"Select an account first",[],x=>x.id,x=>x.fullName);return;}try{const result=await githubApi.listRepositories(accountId);availableRepositories=result.repositories??[];setOptions(repositorySelect,availableRepositories.length?"Choose a repository":"No repositories available",availableRepositories,x=>x.id,x=>x.fullName+(x.private?" · Private":" · Public"));repositorySelect.disabled=availableRepositories.length===0;if(preferredRepositoryId&&availableRepositories.some(x=>x.id===preferredRepositoryId)){repositorySelect.value=preferredRepositoryId;const repo=availableRepositories.find(x=>x.id===preferredRepositoryId);selectedRepositoryId=repo.id;selectedRepository=repo.fullName;}updateSelectionSummary();}catch(error){setOptions(repositorySelect,"Could not load repositories",[],x=>x.id,x=>x.fullName);githubStatus.textContent=error.message;}}
 async function loadAccounts(){githubStatus.textContent="Loading connected GitHub accounts…";byId("github-refresh-button").disabled=true;try{const result=await githubApi.listAccounts();connectedAccounts=result.accounts??[];const previous=selectedAccountId;setOptions(accountSelect,connectedAccounts.length?"Choose a connected account":"No connected account",connectedAccounts,x=>x.id,x=>x.login+" · "+x.accountType);accountSelect.disabled=connectedAccounts.length===0;selectedAccountId=connectedAccounts.some(x=>x.id===previous)?previous:"";accountSelect.value=selectedAccountId;githubStatus.textContent=connectedAccounts.length+" connected account(s) available.";if(selectedAccountId)await loadRepositories(selectedAccountId,selectedRepositoryId);else{selectedRepositoryId="";selectedRepository="";setOptions(repositorySelect,"Select an account first",[],x=>x.id,x=>x.fullName);repositorySelect.disabled=true;updateSelectionSummary();}}catch(error){connectedAccounts=[];selectedAccountId="";selectedRepositoryId="";selectedRepository="";accountSelect.disabled=true;repositorySelect.disabled=true;setOptions(accountSelect,"GitHub connection unavailable",[],x=>x.id,x=>x.login);setOptions(repositorySelect,"Connect an account first",[],x=>x.id,x=>x.fullName);githubStatus.textContent=error.message+" — server GitHub App configuration may be missing.";updateSelectionSummary();}finally{byId("github-refresh-button").disabled=false;}}
-async function loadProviders(){const select=byId("provider-profile-select");try{const result=await taskApi.listProviders();providerProfiles=(result.providers??[]).filter(p=>p.enabled&&p.status==="ready");setOptions(select,providerProfiles.length?"Choose a verified AI provider":"No verified AI provider available",providerProfiles,p=>p.id,p=>p.providerId+" · "+p.model);select.disabled=providerProfiles.length===0;byId("plan-task-button").disabled=providerProfiles.length===0;}catch{providerProfiles=[];select.disabled=true;setOptions(select,"Sign in and connect a verified provider",[],p=>p.id,p=>p.providerId);byId("plan-task-button").disabled=true;}}
+async function loadProviders(){
+ const status=byId("provider-settings-status"),manage=byId("provider-manage-select");
+ try{
+  const result=await providerApi.list();allProviderProfiles=result.providers??[];
+  setOptions(manage,allProviderProfiles.length?"Choose a saved profile":"No saved profiles",allProviderProfiles,p=>p.id,p=>p.providerId+" · "+p.model+" · "+(p.billingMode??"unknown")+" · "+p.status);
+  manage.disabled=allProviderProfiles.length===0;
+  const ready=allProviderProfiles.filter(p=>p.enabled&&p.status==="ready");
+  providerProfiles=ready;
+  const planReady=ready;
+  setOptions(byId("provider-profile-select"),planReady.length?"Choose a verified AI provider":"No verified AI provider available",planReady,p=>p.id,p=>p.providerId+" · "+p.model+" · "+p.billingMode);
+  byId("provider-profile-select").disabled=planReady.length===0;byId("plan-task-button").disabled=planReady.length===0;
+  refreshGenerationChoices();
+  const auth=authStatus?.textContent??"";
+  const enabled=auth==="Signed in";
+  for(const id of ["provider-add-button","provider-key","provider-billing-mode"])byId(id).disabled=!enabled;
+  status.textContent="Loaded "+allProviderProfiles.length+" provider profile(s). Credentials remain server-side.";
+ }catch(error){
+  allProviderProfiles=[];providerProfiles=[];setOptions(manage,"Provider service unavailable",[],p=>p.id,p=>p.providerId);manage.disabled=true;
+  setOptions(byId("provider-profile-select"),"Sign in and connect a verified provider",[],p=>p.id,p=>p.providerId);
+  byId("provider-profile-select").disabled=true;byId("plan-task-button").disabled=true;refreshGenerationChoices();
+  status.textContent=error.message+" The provider backend may still be disabled.";
+ }
+}
+function selectedManagedProfile(){return allProviderProfiles.find(p=>p.id===byId("provider-manage-select").value)??null;}
+function updateManagedActions(){
+ const p=selectedManagedProfile(),has=Boolean(p),ready=Boolean(p&&p.status==="ready"&&p.enabled);
+ for(const id of ["provider-replace-button","provider-mode-save","provider-models-button","provider-remove-button"])byId(id).disabled=!has;
+ byId("provider-verify-button").disabled=!has||providerModels.length===0;
+ byId("provider-profile-mode").value=p?.billingMode??"unknown";
+ byId("provider-model-select").disabled=providerModels.length===0;
+ refreshGenerationChoices();
+}
+function refreshGenerationChoices(){
+ const mode=byId("provider-billing-mode").value,wire=mode==="free"?"free_tier":"paid";
+ const eligible=allProviderProfiles.filter(p=>p.enabled&&p.status==="ready"&&p.billingMode===wire);
+ const select=byId("provider-generate-select"),previous=select.value;
+ setOptions(select,eligible.length?"Choose a ready "+mode+" profile":"No ready profile in selected mode",eligible,p=>p.id,p=>p.providerId+" · "+p.model);
+ if(eligible.some(p=>p.id===previous))select.value=previous;
+ const enabled=eligible.length>0&&authStatus?.textContent==="Signed in";
+ select.disabled=!enabled;byId("provider-test-prompt").disabled=!enabled;byId("provider-generate-button").disabled=!enabled||!select.value;
+}
+
 byId("github-connect-button").addEventListener("click",async()=>{const button=byId("github-connect-button");button.disabled=true;githubStatus.textContent="Preparing secure GitHub connection…";try{const result=await githubApi.beginConnect();window.location.assign(result.redirectUrl);}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
 byId("github-refresh-button").addEventListener("click",loadAccounts);
 accountSelect.addEventListener("change",async()=>{selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
@@ -23,7 +65,69 @@ byId("approve-plan-button").addEventListener("click",async()=>{if(!currentTask)r
 byId("start").addEventListener("click",()=>{byId("task").focus();statusEl.textContent="Write the task, select a verified AI provider, then create a draft plan for review.";});
 byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jobs are started in Phase 27. Draft plans remain saved until cancelled in a later phase.";addActivity("No background job was running.");});
 const authStatus=byId("auth-status"),loginButton=byId("login-button"),logoutButton=byId("logout-button");
-async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
+async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
 logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers:{Origin:window.location.origin}});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
-refreshAuthStatus();loadAccounts();loadProviders();
+
+byId("provider-billing-mode").addEventListener("change",refreshGenerationChoices);
+byId("provider-manage-select").addEventListener("change",()=>{providerModels=[];setOptions(byId("provider-model-select"),"Load models from selected profile",[],x=>x,x=>x);updateManagedActions();});
+byId("provider-add-button").addEventListener("click",async()=>{
+ const key=byId("provider-key").value,button=byId("provider-add-button");
+ if(!key.trim()){byId("provider-settings-status").textContent="Enter an API key in the field first.";return;}
+ button.disabled=true;byId("provider-settings-status").textContent="Saving encrypted provider profile…";
+ try{const billingMode=byId("provider-billing-mode").value==="free"?"free_tier":"paid";
+ const result=await providerApi.add({providerId:byId("provider-choice").value,credential:key,model:"pending-selection",billingMode});
+ byId("provider-manage-select").value=result.provider.id;providerModels=[];await loadProviders();byId("provider-manage-select").value=result.provider.id;updateManagedActions();
+ byId("provider-settings-status").textContent="API profile saved but not verified. Load the provider's available models next.";
+ addActivity("Added "+result.provider.providerId+" provider profile ("+result.provider.billingMode+"). Credential is not displayed.");
+ }catch(error){byId("provider-settings-status").textContent=error.message;}finally{byId("provider-key").value="";button.disabled=authStatus?.textContent!=="Signed in";}
+});
+byId("provider-replace-button").addEventListener("click",async()=>{
+ const p=selectedManagedProfile(),key=byId("provider-key").value;if(!p||!key.trim()){byId("provider-settings-status").textContent="Choose a profile and enter the replacement key.";return;}
+ const button=byId("provider-replace-button");button.disabled=true;
+ try{await providerApi.replace(p.id,key);providerModels=[];byId("provider-settings-status").textContent="Credential replaced. Profile verification was reset; load models and verify again.";await loadProviders();byId("provider-manage-select").value=p.id;updateManagedActions();}
+ catch(error){byId("provider-settings-status").textContent=error.message;}finally{byId("provider-key").value="";button.disabled=!selectedManagedProfile();}
+});
+byId("provider-mode-save").addEventListener("click",async()=>{
+ const p=selectedManagedProfile();if(!p)return;
+ try{await providerApi.setBillingMode(p.id,byId("provider-profile-mode").value);byId("provider-settings-status").textContent="Usage mode updated. Existing verification remains unchanged.";await loadProviders();byId("provider-manage-select").value=p.id;updateManagedActions();}
+ catch(error){byId("provider-settings-status").textContent=error.message;}
+});
+byId("provider-models-button").addEventListener("click",async()=>{
+ const p=selectedManagedProfile();if(!p)return;const button=byId("provider-models-button");button.disabled=true;
+ try{const result=await providerApi.models(p.id);providerModels=result.models??[];setOptions(byId("provider-model-select"),providerModels.length?"Choose a model from provider catalog":"No models returned",providerModels,x=>x,x=>x);byId("provider-model-select").disabled=providerModels.length===0;byId("provider-verify-button").disabled=providerModels.length===0;byId("provider-settings-status").textContent="Loaded "+providerModels.length+" model(s). Select one, then verify it.";}
+ catch(error){byId("provider-settings-status").textContent=error.message;}finally{button.disabled=!selectedManagedProfile();}
+});
+byId("provider-verify-button").addEventListener("click",async()=>{
+ const p=selectedManagedProfile(),model=byId("provider-model-select").value;if(!p||!model)return;
+ try{await providerApi.selectModel(p.id,model);byId("provider-settings-status").textContent="Model selected and provider profile marked ready.";await loadProviders();byId("provider-manage-select").value=p.id;updateManagedActions();addActivity("Verified provider profile "+p.providerId+" using selected catalog model.");}
+ catch(error){byId("provider-settings-status").textContent=error.message;}
+});
+byId("provider-remove-button").addEventListener("click",async()=>{
+ const p=selectedManagedProfile();if(!p||!window.confirm("Remove "+p.providerId+" profile? Its saved credential will be deleted."))return;
+ try{await providerApi.remove(p.id);providerModels=[];byId("provider-settings-status").textContent="Provider profile removed.";await loadProviders();updateManagedActions();}
+ catch(error){byId("provider-settings-status").textContent=error.message;}
+});
+byId("provider-generate-select").addEventListener("change",refreshGenerationChoices);
+byId("provider-generate-button").addEventListener("click",async()=>{
+ const profileId=byId("provider-generate-select").value,mode=byId("provider-billing-mode").value,prompt=byId("provider-test-prompt").value.trim();
+ if(!profileId||!prompt){byId("provider-generation-result").textContent="Choose a provider and enter a test prompt.";return;}
+ const button=byId("provider-generate-button");button.disabled=true;byId("provider-manual-switch").hidden=true;
+ try{const result=await providerApi.generate({mode,profileId,prompt});byId("provider-generation-result").textContent="Response from "+result.providerId+" ("+result.model+"): "+result.content;addActivity("Sent a user-approved test request to "+result.providerId+" in "+mode+" mode.");}
+ catch(error){
+  const data=error.data??{};byId("provider-generation-result").textContent=error.message;
+  if(error.status===429&&data.manualSelectionRequired===true&&data.automaticFallback===false){
+   const alts=data.alternatives??[];setOptions(byId("provider-alternative-select"),alts.length?"Choose a same-mode alternative":"No same-mode alternative available",alts,x=>x.profileId,x=>x.providerId+" · "+x.model);
+   byId("provider-manual-switch").hidden=false;
+  }
+ }finally{refreshGenerationChoices();}
+});
+byId("provider-use-alternative").addEventListener("click",()=>{
+ const id=byId("provider-alternative-select").value;
+ if(!id){byId("provider-generation-result").textContent="Select an alternative first.";return;}
+ byId("provider-generate-select").value=id;refreshGenerationChoices();
+ byId("provider-generation-result").textContent="Alternative selected manually. Press “Send test request” to make a separate request.";
+ byId("provider-manual-switch").hidden=true;
+});
+
+refreshAuthStatus().then(()=>loadProviders());loadAccounts();

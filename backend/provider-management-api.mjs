@@ -56,6 +56,15 @@ export function createProviderManagementApi({ credentialService, profileStore, g
       const profile = await credentialService.replace({ userId, profileId, credential: body.credential });
       return { status: 200, body: { provider: publicResult(profile), oldSecretCleanupPending: profile.oldSecretCleanupPending } };
     }),
+    setBillingMode: request => execute(async () => {
+      const userId = principal(request), body = bodyObject(request), profileId = request?.params?.profileId;
+      if (!["unknown", "free_tier", "paid"].includes(body.billingMode)) throw new TypeError("Billing mode is invalid.");
+      const existing = await profileStore.get(userId, profileId);
+      if (!existing) { const error = new Error("Not found."); error.statusCode = 404; throw error; }
+      const updated = { ...existing, billingMode: body.billingMode, updatedAt: new Date().toISOString() };
+      await profileStore.save(userId, updated);
+      return { status: 200, body: { provider: publicResult(updated) } };
+    }),
     remove: request => execute(async () => {
       const userId = principal(request);
       const result = await credentialService.remove({ userId, profileId: request?.params?.profileId });
