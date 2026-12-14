@@ -48,7 +48,7 @@ export function extractTextDocument(input, { sourceId, sourceType } = {}) {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   let rawRecords;
   if (sourceType === "csv") {
-    rawRecords = parseCsv(text).map((cells, index) => ({ line: index + 1, text: JSON.stringify(cells) }));
+    rawRecords = parseCsv(text).map((cells, index) => ({ sourceLocation: { rowNumber: index + 1 }, text: JSON.stringify(cells) }));
   } else {
     rawRecords = text.split(/\r\n|\n|\r/).map((line, index) => ({ line: index + 1, text: line })).filter(item => item.text.trim());
   }
@@ -61,7 +61,7 @@ export function extractTextDocument(input, { sourceId, sourceType } = {}) {
     return Object.freeze({
       recordId: `r${index + 1}`,
       pageOrSlide: 1,
-      sourceLocation: Object.freeze({ lineNumber: item.line }),
+      sourceLocation: Object.freeze(item.sourceLocation),
       text: item.text
     });
   });
@@ -87,7 +87,7 @@ export function reviewTextDocumentExtraction(extraction, decisions, { actorRole,
       !Array.isArray(decisions) || decisions.length !== extraction.records.length) fail("text_document_review_incomplete");
   const byId = new Map();
   for (const decision of decisions) {
-    if (!decision || typeof decision !== "object" || !ID.test(decision.recordId ?? "") ||
+    if (!decision || typeof decision !== "object" || typeof decision.recordId !== "string" || !ID.test(decision.recordId) ||
         byId.has(decision.recordId) || !["accepted", "edited", "rejected"].includes(decision.status)) {
       fail("text_document_review_decision_invalid");
     }
