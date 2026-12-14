@@ -23,6 +23,8 @@ import { createGitHubAppRuntimeAdapter } from "./github-app-runtime-adapter.mjs"
 import { createGitHubAppHttpApi } from "./github-app-http-api.mjs";
 import { PostgresTaskStore } from "./postgres-task-store.mjs";
 import { createTaskApi } from "./task-api.mjs";
+import { PostgresExecutionRunStore } from "./postgres-execution-run-store.mjs";
+import { createExecutionPreflightApi } from "./execution-preflight-api.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -104,6 +106,8 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   let githubAccountStore = null;
   let taskStore = null;
   let taskApi = null;
+  let executionRunStore = null;
+  let executionApi = null;
   if (env.GITHUB_APP_SLUG) {
     const githubAdapter = createGitHubAppRuntimeAdapter({ appSlug: env.GITHUB_APP_SLUG, createAppClient: createGitHubAppClient, createInstallationClient: createGitHubInstallationClient });
     githubAccountStore = new PostgresGitHubAccountStore({ pool });
@@ -112,15 +116,17 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest });
     taskStore = new PostgresTaskStore({ pool });
     taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway });
+    executionRunStore = new PostgresExecutionRunStore({ pool });
+    executionApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, checkReadiness });
 
   return Object.freeze({
     server,
     listen() { server.listen(config.port, config.host); return server; },
     close() { return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, githubAccountStore, taskStore, executionRunStore }),
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds })
   });
 }
