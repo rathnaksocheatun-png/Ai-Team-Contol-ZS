@@ -213,3 +213,21 @@ test("preflight rejects non-string HOST values that runtime would pass to the li
     );
   }
 });
+
+
+test("preflight matches runtime trimming for the vault master key", () => {
+  const env = validEnv();
+  const key = env.VAULT_MASTER_KEY;
+  env.VAULT_MASTER_KEY = "  " + key + "  ";
+  assert.equal(inspectProductionRuntimeConfiguration(env).invalid.includes("VAULT_MASTER_KEY"), false);
+  env.VAULT_MASTER_KEY = "  " + key.slice(0, -4) + "bad  ";
+  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("VAULT_MASTER_KEY"));
+});
+
+test("preflight rejects OIDC issuers longer than the runtime identity policy limit", () => {
+  const env = validEnv();
+  env.OIDC_ISSUER = "https://identity.example.test/" + "a".repeat(500);
+  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("OIDC_ISSUER"));
+  env.OIDC_ISSUER = "https://identity.example.test/";
+  assert.equal(inspectProductionRuntimeConfiguration(env).invalid.includes("OIDC_ISSUER"), false);
+});
