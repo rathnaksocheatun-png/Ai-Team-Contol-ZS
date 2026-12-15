@@ -39,3 +39,7 @@ This phase is an engineering hardening step, not a production release or permiss
 ## CI follow-up
 
 The first exact-head CI attempt exposed test-harness issues rather than a release validation pass: the new queue test fixture had a syntax/branch-order defect, migration catalog tests still expected 32 migrations instead of 33, and the Phase 168 characterization test still called the now-disabled legacy queue path. Those issues were corrected by updating the test fixture, adding migration 033 to catalog validation, and separating legacy challenge-store tests from the atomic admission/worker integration test. A fresh exact-head workflow run is required before this phase can be marked validated.
+
+### Latest observed CI result and follow-up
+
+On the earlier Phase 173 head, Backend Unit Tests passed, CodeQL passed, and the PostgreSQL steps covering HTTP confirmation, atomic admission, valid worker claim, revocation fencing, missing/expired/digest-mismatched authorization, and claim-vs-revocation concurrency passed. A later PostgreSQL stage-attempt test failed because its legacy seeded running run had no durable authorization after the new worker finish fence was introduced. The CI fixture was updated to seed a matching owner/plan/assignment-bound authorization for that completion-barrier test. The fix is on the current PR head, but it still requires a fresh exact-head PostgreSQL run. Dependency Review remains blocked by GitHub API 403.
