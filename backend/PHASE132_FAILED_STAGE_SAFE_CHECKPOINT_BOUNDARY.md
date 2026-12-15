@@ -35,3 +35,18 @@ The following must pass on the exact latest PR head:
 - No Railway or persistent database; migration 025 is only rehearsed in disposable CI.
 - No worker/scheduler activation.
 - No PR merge or deployment; PR #38 remains Draft and unmerged.
+
+
+## Exact-head CI result
+
+Verified on PR #38 head `e3d25fb781c260507955b3965061c726bea42eb4`:
+- Backend unit tests: 600 passed, 0 failed.
+- PostgreSQL integration job: passed.
+- Migrations 001–025 applied successfully to a fresh disposable PostgreSQL 16 service.
+- Actual failover outbox duplicate-delivery test: passed.
+- Actual stage-completion/cancellation race: passed.
+- Actual trusted provider failure boundary test: passed. The synthetic adapter-origin 429 caused the claimed attempt to be recorded as failed without a new checkpoint; the outbox reused the prior safe checkpoint and the actual consumer applied exactly one assignment transition/audit event.
+- CodeQL was still running at the time this note was updated; recheck exact head before declaring it passed.
+- Dependency Review failed with GitHub API `Forbidden` on the dependency-review endpoint. Do not disable the workflow; repository owner/admin should check Dependency Graph / Dependency Review availability and policy.
+- PR #38 remains Open/Draft/Unmerged, base `phase-35-worker-runtime-integration`.
+
