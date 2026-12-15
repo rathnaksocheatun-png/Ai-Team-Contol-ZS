@@ -66,19 +66,6 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.length < 16 || env.OIDC_CLIENT_SECRET.length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && env.ADMIN_OIDC_SUBJECT.trim().length > 255) invalid.push("ADMIN_OIDC_SUBJECT");
-  if (nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) {
-    try {
-      const subjects = JSON.parse(env.ALLOWED_OIDC_SUBJECTS);
-      if (!Array.isArray(subjects) || subjects.length !== 3 ||
-          subjects.some(value => typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 255) ||
-          new Set(subjects).size !== 3 || !subjects.includes(env.ADMIN_OIDC_SUBJECT?.trim())) {
-        invalid.push("ALLOWED_OIDC_SUBJECTS");
-      }
-    } catch {
-      invalid.push("ALLOWED_OIDC_SUBJECTS");
-    }
-  }
-  if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && !nonEmpty(env, "ALLOWED_OIDC_SUBJECTS")) invalid.push("ALLOWED_OIDC_SUBJECTS");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
   return Object.freeze({
