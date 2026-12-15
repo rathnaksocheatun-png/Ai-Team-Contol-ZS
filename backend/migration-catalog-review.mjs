@@ -47,7 +47,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" },
     { file: "024_approved_plan_failover_binding.sql", prior: "023_provider_failover_evidence.sql", object: "task_provider_failover_outbox" },
     { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" },
-    { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" }
+    { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" },
+    { file: "027_private_train_ai_isolation.sql", prior: "001_initial_schema.sql", object: "app_users" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -77,7 +78,12 @@ export function reviewMigrationCatalog(migrations) {
     { file: "025_failover_failed_stage_binding.sql", fragment: "FOREIGN KEY (execution_run_id, user_id, failed_stage_id) REFERENCES task_execution_stages (execution_run_id, user_id, stage_id) ON DELETE CASCADE" },
     { file: "026_durable_stage_attempt_ledger.sql", fragment: "CREATE TABLE task_execution_stage_attempts" },
     { file: "026_durable_stage_attempt_ledger.sql", fragment: "ADD COLUMN failed_attempt_id UUID" },
-    { file: "026_durable_stage_attempt_ledger.sql", fragment: "CREATE TRIGGER task_execution_stage_attempt_terminal_guard" }
+    { file: "026_durable_stage_attempt_ledger.sql", fragment: "CREATE TRIGGER task_execution_stage_attempt_terminal_guard" },
+    { file: "027_private_train_ai_isolation.sql", fragment: "ALTER TABLE admin_private_training_submissions FORCE ROW LEVEL SECURITY" },
+    { file: "027_private_train_ai_isolation.sql", fragment: "admin_user_id = NULLIF(current_setting('app.admin_user_id', true), '')::uuid" },
+    { file: "027_private_train_ai_isolation.sql", fragment: "ALTER TABLE personal_ai_training_submissions FORCE ROW LEVEL SECURITY" },
+    { file: "027_private_train_ai_isolation.sql", fragment: "sharing_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (sharing_enabled = FALSE)" },
+    { file: "027_private_train_ai_isolation.sql", fragment: "CREATE TRIGGER personal_ai_training_identity_guard" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
