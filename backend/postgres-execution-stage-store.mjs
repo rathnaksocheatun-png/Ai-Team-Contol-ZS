@@ -126,6 +126,47 @@ export class PostgresExecutionStageStore {
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
+
+ async failStageWithProviderEvidence({executionRunId,userId,stageId,workerId,leaseToken,failoverIntent}) {
+  const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
+  const stage=text(stageId,"stageId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
+  if(!failoverIntent||!isTrustedProviderFailureEvidence(failoverIntent.evidence))throw new Error("Provider failure requires trusted adapter evidence.");
+  const evidence=failoverIntent.evidence;
+  if(!new Set(["rate_limited","quota_exceeded"]).has(evidence.category)||evidence.category!==failoverIntent.reason)throw new Error("Provider failure evidence category does not match the failover reason.");
+  if(evidence.userId!==owner||!new Set(["free_tier","paid"]).has(evidence.billingMode)||!Number.isInteger(evidence.httpStatus)||evidence.httpStatus<400||evidence.httpStatus>599)throw new Error("Provider failure evidence owner, billing mode, or HTTP status is invalid.");
+  if(!Number.isSafeInteger(failoverIntent.expectedAssignmentVersion)||failoverIntent.expectedAssignmentVersion<1)throw new TypeError("Failover intent expectedAssignmentVersion is invalid.");
+  const nextProfileId=uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId");
+  const correlationId=text(failoverIntent.correlationId,"failoverIntent.correlationId",128);
+  const c=await this.pool.connect();
+  try{
+   await c.query("BEGIN");
+   const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
+   if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active; cancellation prevents provider failover.");
+   const approval=await c.query("SELECT r.task_id,r.plan_sha256,r.github_account_id,r.repository_id,t.plan_sha256 AS task_plan_sha256,t.status AS task_status,a.id AS approval_id,a.plan_sha256 AS approved_plan_sha256 FROM task_execution_runs r JOIN tasks t ON t.id=r.task_id AND t.user_id=r.user_id JOIN task_approvals a ON a.task_id=t.id AND a.user_id=t.user_id WHERE r.id=$1 AND r.user_id=$2 AND a.invalidated_at IS NULL AND a.expires_at>now() AND a.github_account_id=r.github_account_id AND a.repository_id=r.repository_id AND a.plan_sha256=r.plan_sha256 AND t.plan_sha256=r.plan_sha256 AND t.status IN ('approved','queued','running') FOR UPDATE OF r,t,a",[run,owner]);
+   const binding=approval.rows?.[0];
+   if(!binding)throw new Error("An active approval matching the exact task, owner, GitHub account, repository, and plan digest is required for failover.");
+   const claimed=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() FOR UPDATE",[run,owner,stage,worker,token]);
+   const failed=claimed.rows?.[0];
+   if(!failed)throw new Error("Provider failure stage lease is stale, expired, cancelled, or owned by another worker.");
+   if(failed.role!==evidence.role||failed.provider_profile_id!==evidence.profileId)throw new Error("Provider failure evidence does not match the claimed stage role and profile.");
+   const sourceProfile=await c.query("SELECT provider_id,billing_mode FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready'",[failed.provider_profile_id,owner]);
+   const source=sourceProfile.rows?.[0];
+   if(!source||source.provider_id!==evidence.providerId||source.billing_mode!==evidence.billingMode)throw new Error("Provider failure evidence does not match the owned source profile and billing mode.");
+   const assignment=await c.query("SELECT version,active_profile_id,billing_mode FROM task_provider_assignments WHERE execution_run_id=$1 AND user_id=$2 AND role=$3 FOR UPDATE",[run,owner,failed.role]);
+   const assigned=assignment.rows?.[0];
+   if(!assigned||assigned.version!==failoverIntent.expectedAssignmentVersion||assigned.active_profile_id!==failed.provider_profile_id||assigned.billing_mode!==evidence.billingMode)throw new Error("Provider failure does not match the current active assignment version and billing mode.");
+   const checkpoint=await c.query("SELECT stage_id,checkpoint_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND role=$3 AND provider_profile_id=$4 AND status='completed' AND checkpoint_id IS NOT NULL AND sequence_no<$5 ORDER BY sequence_no DESC LIMIT 1 FOR SHARE",[run,owner,failed.role,failed.provider_profile_id,failed.sequence_no]);
+   const safe=checkpoint.rows?.[0];
+   if(!safe)throw new Error("No prior completed checkpoint exists for this role and source provider; failover is not safe.");
+   const marked=await c.query("UPDATE task_execution_stages SET status='failed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() RETURNING stage_id",[run,owner,stage,worker,token]);
+   if(!marked.rows?.length)throw new Error("Provider failure stage lease changed before it could be recorded.");
+   const eventId=randomUUID();
+   await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at,approval_id,approved_plan_sha256,failed_stage_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)",[eventId,run,owner,failed.role,safe.stage_id,safe.checkpoint_id,failoverIntent.expectedAssignmentVersion,nextProfileId,failoverIntent.reason,correlationId,evidence.evidenceId,evidence.providerId,evidence.profileId,evidence.billingMode,evidence.category,evidence.httpStatus,evidence.observedAt,binding.approval_id,binding.approved_plan_sha256,stage]);
+   await c.query("COMMIT");
+   return Object.freeze({failedStageId:stage,checkpoint:Object.freeze({stageId:safe.stage_id,id:safe.checkpoint_id}),outboxEvent:Object.freeze({id:eventId,status:"pending",correlationId})});
+  }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
+ }
+
  async verifyCheckpoint({executionRunId,userId,stageId,checkpointId,outputDigest}) {
   const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId),stage=text(stageId,"stageId"),checkpoint=uuid(checkpointId,"checkpointId"),hash=digest(outputDigest);
   const r=await this.pool.query("SELECT 1 FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND checkpoint_id=$4 AND output_digest=$5 AND status='completed' LIMIT 1",[run,owner,stage,checkpoint,hash]);
