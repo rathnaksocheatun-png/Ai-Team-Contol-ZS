@@ -74,7 +74,7 @@ export function validateProductionConfig(env = process.env) {
   }
   const port = Number.parseInt(env.PORT ?? "3000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 to 65535.");
-  const identityPolicy = createPrivateIdentityPolicy({ issuer: oidcIssuer, allowedSubjectsJson: env.ALLOWED_OIDC_SUBJECTS, adminSubject: env.ADMIN_OIDC_SUBJECT });
+  const identityPolicy = createPrivateIdentityPolicy({ issuer: oidcIssuer, adminSubject: env.ADMIN_OIDC_SUBJECT });
   const adminOidcSubject = identityPolicy.adminSubject;
   const sessionLifetimeSeconds = Number.parseInt(env.SESSION_LIFETIME_SECONDS ?? "43200", 10);
   if (!Number.isInteger(sessionLifetimeSeconds) || sessionLifetimeSeconds < 300 || sessionLifetimeSeconds > 86400) throw new Error("SESSION_LIFETIME_SECONDS must be from 300 to 86400.");
@@ -150,7 +150,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
-  const privateMemberDashboard = new PrivateMemberDashboard({ pool, slots: config.identityPolicy.getDashboardSlots(), authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
+  const privateMemberDashboard = new PrivateMemberDashboard({ pool, issuer: config.oidcIssuer, adminSubject: config.adminOidcSubject, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   let providerSecretCleanupQueue = null;
   let providerSecretCleanupOperations = null;
   if (config.adminOidcSubject) {
@@ -166,6 +166,6 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
     stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue }),
     executionWorker,
-    security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, allowedMemberCount: 2 })
+    security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
 }
