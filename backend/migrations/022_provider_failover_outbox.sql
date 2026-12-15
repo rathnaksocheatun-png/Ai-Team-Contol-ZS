@@ -1,5 +1,9 @@
 -- Phase 124: transactional outbox for stage-bound provider failover intents.
 -- Proposal only; rehearse on disposable PostgreSQL before any approved deployment.
+ALTER TABLE task_execution_stages
+  ADD CONSTRAINT task_execution_stages_checkpoint_scope_unique
+  UNIQUE (checkpoint_id, execution_run_id, user_id, stage_id, role);
+
 CREATE TABLE task_provider_failover_outbox (
   id UUID PRIMARY KEY,
   execution_run_id UUID NOT NULL,
@@ -18,8 +22,8 @@ CREATE TABLE task_provider_failover_outbox (
   UNIQUE (execution_run_id, role, correlation_id),
   FOREIGN KEY (execution_run_id, user_id)
     REFERENCES task_execution_runs(id, user_id) ON DELETE CASCADE,
-  FOREIGN KEY (checkpoint_id)
-    REFERENCES task_execution_stages(checkpoint_id) ON DELETE CASCADE,
+  FOREIGN KEY (checkpoint_id, execution_run_id, user_id, stage_id, role)
+    REFERENCES task_execution_stages(checkpoint_id, execution_run_id, user_id, stage_id, role) ON DELETE CASCADE,
   FOREIGN KEY (next_profile_id, user_id)
     REFERENCES provider_profiles(id, user_id) ON DELETE RESTRICT,
   CHECK ((status = 'processed' AND processed_at IS NOT NULL AND cancelled_at IS NULL) OR (status = 'cancelled' AND processed_at IS NULL AND cancelled_at IS NOT NULL) OR (status = 'pending' AND processed_at IS NULL AND cancelled_at IS NULL))
