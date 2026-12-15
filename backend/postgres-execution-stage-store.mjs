@@ -91,8 +91,14 @@ export class PostgresExecutionStageStore {
   const attemptId=randomUUID(),leaseToken=randomUUID(),c=await this.pool.connect();
   try{
    await c.query("BEGIN");
-   const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
-   if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active for a stage attempt.");
+   const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 AND status='running' AND expires_at>now() FOR UPDATE",[run,owner]);
+   if(!runRow.rows?.length)throw new Error("Run is not active or has expired for a stage attempt.");
+
+   const stageResult=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 FOR UPDATE",[run,owner,stageIdValue]);
+   const stage=stageResult.rows?.[0];
+   if(!stage||!["pending","failed","running"].includes(stage.status))throw new Error("Logical stage is not eligible for an attempt.");
+   const earlier=await c.query("SELECT 1 FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND sequence_no<$3 AND status<>'completed' LIMIT 1",[run,owner,stage.sequence_no]);
+   if(earlier.rows?.length)throw new Error("Earlier stages must be completed first.");
    const replay=await c.query("SELECT id,execution_run_id,stage_id,attempt_number,role,provider_profile_id,billing_mode,attempt_kind,retry_of_attempt_id,status,worker_id,lease_token,lease_expires_at,(status='running' AND lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE",[owner,key]);
    if(replay.rows?.length){
     const prior=replay.rows[0];
@@ -100,9 +106,6 @@ export class PostgresExecutionStageStore {
     await c.query("COMMIT");
     return Object.freeze({id:prior.id,executionRunId:run,userId:owner,stageId:stageIdValue,attemptNumber:prior.attempt_number,role:prior.role,providerProfileId:prior.provider_profile_id,billingMode:prior.billing_mode,attemptKind:prior.attempt_kind,retryOfAttemptId:prior.retry_of_attempt_id??null,status:"running",workerId:worker,leaseToken:prior.lease_token,leaseExpiresAt:new Date(prior.lease_expires_at).toISOString()});
    }
-   const stageResult=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 FOR UPDATE",[run,owner,stageIdValue]);
-   const stage=stageResult.rows?.[0];
-   if(!stage||!["pending","failed","running"].includes(stage.status))throw new Error("Logical stage is not eligible for an attempt.");
    const latestResult=await c.query("SELECT *, (lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE",[run,owner,stageIdValue]);
    let previous=latestResult.rows?.[0]??null,attemptKind="initial";
    if(previous){
