@@ -58,7 +58,8 @@ test("claim rejects revoked, missing, expired, or digest-mismatched authorizatio
   {authorizationStatus:"revoked"},
   {hasAuthorization:false},
   {authorizationPlan:"f".repeat(64)},
-  {authorizationAssignment:"a".repeat(64)},\n  {authorizationUnexpired:false}
+  {authorizationAssignment:"a".repeat(64)},
+  {authorizationUnexpired:false}
  ]){
   const f=fixture(options);const store=new PostgresExecutionQueueStore({pool:f.pool});
   assert.equal(await store.claimNext({workerId:"worker-1"}),null);
