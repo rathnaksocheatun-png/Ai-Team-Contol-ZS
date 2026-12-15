@@ -134,5 +134,5 @@ test("pending outbox recovery lists only owner-scoped events in creation order w
  assert.equal(events[0].eventId,"99999999-9999-4999-8999-999999999999");
  assert.ok(calls[0].sql.includes("status='pending'"));
  assert.ok(calls[0].sql.includes("ORDER BY created_at,id"));
- assert.deepEqual(calls[0].params,[user,run,32]);
+ assert.deepEqual(calls[0].params,[user,run,128]);
 });
