@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 26);
+  assert.equal(report.count, 27);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027"
   ]);
 });
 
@@ -56,7 +56,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 26);
+  assert.equal(report.checksums.length, 27);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -89,4 +89,17 @@ test("running stage attempts allow lease renewal but keep worker and result iden
   assert.ok(migration.includes("A running attempt may only renew its lease expiry"));
   assert.ok(migration.includes("NEW.worker_id,NEW.lease_token,NEW.result_ref,NEW.output_digest"));
   assert.ok(migration.includes("NEW.checkpoint_id,NEW.failure_category,NEW.failure_evidence_id,NEW.finished_at"));
+});
+
+test("migration 027 isolates Admin training and each user's personal training with forced RLS", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "027_private_train_ai_isolation.sql").sql;
+  assert.ok(migration.includes("admin_private_training_owner_only"));
+  assert.ok(migration.includes("app.admin_user_id"));
+  assert.ok(migration.includes("personal_ai_training_owner_only"));
+  assert.ok(migration.includes("FORCE ROW LEVEL SECURITY"));
+  assert.ok(migration.includes("sharing_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (sharing_enabled = FALSE)"));
+  assert.ok(migration.includes("Admin-only AI materials have no member-facing media manifest or gallery endpoint."));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
 });
