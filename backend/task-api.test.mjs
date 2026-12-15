@@ -8,7 +8,7 @@ function fixture(featureAccess=async()=>true,billingMode="free_tier",authorizePa
  const accountStore={async getForUser(userId,id){return id==="acct-1"?account:null;}};
  const accountApi={async listRepositories(){return{status:200,body:{repositories:[repository]}};}};
  const profileStore={async list(){return profiles;}};
- const gateway={async generate(args){assert.equal(args.profileId,"profile-1");return{providerId:"openai",model:"test-model",content:"# Plan\n1. Inspect\n2. Implement\n3. Test"};}};
+ let generationCalls=0;const gateway={async generate(args){generationCalls++;assert.equal(args.profileId,"profile-1");return{providerId:"openai",model:"test-model",content:"# Plan\n1. Inspect\n2. Implement\n3. Test"};}};
  return{api:createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess,authorizePaidPlanning}),tasks,get generationCalls(){return generationCalls;}};
 }
 const auth={userId:"user-1"};
