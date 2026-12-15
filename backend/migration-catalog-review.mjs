@@ -41,7 +41,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" },
-    { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" }
+    { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" },
+    { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -58,7 +59,10 @@ export function reviewMigrationCatalog(migrations) {
     { file: "021_execution_stage_ledger.sql", fragment: "UNIQUE (execution_run_id, stage_id)" },
     { file: "021_execution_stage_ledger.sql", fragment: "UNIQUE (user_id, idempotency_key)" },
     { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (execution_run_id, user_id) REFERENCES task_execution_runs (id, user_id) ON DELETE CASCADE" },
-    { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (provider_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" }
+    { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (provider_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
+    { file: "022_provider_failover_outbox.sql", fragment: "UNIQUE (execution_run_id, role, correlation_id)" },
+    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (checkpoint_id) REFERENCES task_execution_stages (checkpoint_id) ON DELETE CASCADE" },
+    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (next_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
