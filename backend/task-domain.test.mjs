@@ -7,6 +7,7 @@ const input = {
   githubAccountId: "github-account-7",
   repositoryId: "repo-42",
   repositoryFullName: "owner/project",
+  projectType: "website",
   plan: "Implement a small, reviewed feature.",
 };
 
@@ -21,10 +22,11 @@ function approvalFor(task, overrides = {}) {
   };
 }
 
-test("creates a draft task bound to one account, repository, and plan digest", () => {
+test("creates a draft task bound to one account, repository, Build project type, and plan digest", () => {
   const task = createTask(input);
   assert.equal(task.status, "draft");
   assert.equal(task.repositoryFullName, input.repositoryFullName);
+  assert.equal(task.projectType, "website");
   assert.match(task.planDigest, /^[a-f0-9]{64}$/);
   assert.equal(task.approvedAt, null);
 });
@@ -68,3 +70,5 @@ test("cancellation is represented as a request before terminal cancellation", ()
   const cancelled = transitionTask(requested, "cancelled");
   assert.equal(cancelled.status, "cancelled");
 });
+
+test("rejects project types outside Website, App, Mini App, and Bot", () => {\n  for (const projectType of ["game_account_store", "design_slide", "unknown"]) assert.throws(() => createTask({ ...input, projectType }), /projectType/);\n});
