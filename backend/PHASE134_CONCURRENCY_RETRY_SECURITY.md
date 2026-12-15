@@ -1,6 +1,6 @@
 # Phase 134 — Concurrency and Retry Security
 
-Status: implementation in progress; exact-head CI is the acceptance gate.
+Status: implementation and CI validation passed on commit `8032e65cf68c7d772de309ef3a1360b31eb3e435`.
 
 ## Changes
 
@@ -34,8 +34,13 @@ Status: implementation in progress; exact-head CI is the acceptance gate.
 - PR #38 remains Draft and unmerged.
 - The repository is currently Public; owner/trusted adult review is required before adding secrets or sensitive project information.
 
-## Acceptance criteria still pending
-- Exact-head Backend Tests and PostgreSQL integration pass.
-- CodeQL pass.
-- Dependency Review remains a repository configuration/permissions issue and must be investigated by repository owner/admin; do not disable it to mask the failure.
-- Additional review of repeated provider failover budgets and trusted orchestrator evidence binding remains for later phases.
+## Exact-head CI result
+
+On PR head `8032e65cf68c7d772de309ef3a1360b31eb3e435`:
+- Backend unit tests: 608 passed, 0 failed.
+- PostgreSQL 16: all migrations 001–026 applied successfully to the disposable CI database.
+- Actual store integration: duplicate outbox delivery, durable attempt cancellation race, idempotency/concurrent claims, natural lease expiry/reclaim, stale-worker fencing, successful reclaimed completion, and trusted failure → failover → retry → completion all passed.
+- CodeQL Security Analysis: passed.
+- Dependency Review: failed with GitHub API `Forbidden` (HTTP 403) at the dependency-review endpoint. Repository owner/admin must review Dependency Graph / Dependency Review permissions and repository configuration. Do not disable the workflow to mask this result.
+
+Phase 134 implementation and its listed acceptance tests are complete. Remaining architecture work includes the trusted orchestrator evidence boundary, broader repeated-provider-failover and recovery budgets, and full runtime integration. No worker activation, live provider calls, persistent database migrations, PR merge, or deployment is authorized.
