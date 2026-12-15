@@ -23,3 +23,24 @@ test("CSRF token endpoint rejects cross-site Fetch Metadata",async()=>{await wit
 test("subscription status endpoint is unavailable when not configured",async()=>{await withServer({allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/api/subscriptions/me",{headers:{Origin:origin}});assert.equal(r.status,503);});});
 test("subscription status endpoint returns only authenticated user's entitlement data",async()=>{let called=0;const subscriptionApi={async listMine({auth}){called++;assert.equal(auth.userId,"user-123");return{entitlements:[],features:{build:false,designSlide:false,trainAi:true}};}};await withServer({subscriptionApi,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-123"};}},async base=>{const r=await fetch(base+"/api/subscriptions/me",{headers:{Origin:origin}});assert.equal(r.status,200);assert.deepEqual(await r.json(),{entitlements:[],features:{build:false,designSlide:false,trainAi:true}});assert.equal(called,1);});});
 test("subscription status endpoint rejects cross-origin reads before authentication",async()=>{let called=0;await withServer({subscriptionApi:{async listMine(){called++;return{entitlements:[],features:{}};}},allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-123"};}},async base=>{const r=await fetch(base+"/api/subscriptions/me",{headers:{Origin:"https://evil.example"}});assert.equal(r.status,403);assert.equal(called,0);});});
+
+test("GitHub source-context preview requires same-origin POST, authentication, and CSRF",async()=>{
+ let received=null;
+ const githubSourceContextApi={async preview(input){received=input;return{status:200,body:{context:{contextDigest:"d".repeat(64),files:[]},policy:{providerCallsEnabled:false,githubWritesEnabled:false,persisted:false}}};}};
+ await withServer({githubSourceContextApi,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};},verifyCsrfToken:async()=>true},async base=>{
+  const headers={Origin:origin,"content-type":"application/json","x-csrf-token":"valid"};
+  const body=JSON.stringify({repositoryFullName:"owner/project",ref:"a".repeat(40),selectedPaths:["src/app.mjs"],acknowledgedSourceSharing:true});
+  const denied=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{...headers,"sec-fetch-site":"cross-site"},body});
+  assert.equal(denied.status,403);assert.equal(received,null);
+  const accepted=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers,body});
+  assert.equal(accepted.status,200);assert.equal(received.auth.userId,"user-1");assert.equal(received.params.accountId,"acct-1");assert.equal(received.params.repositoryId,"123");
+  const noCsrf=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body});
+  assert.equal(noCsrf.status,403);
+ });
+});
+test("GitHub source-context preview fails closed when API is not configured",async()=>{
+ await withServer({allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};}},async base=>{
+  const r=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body:"{}"});
+  assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"source_context_unavailable"});
+ });
+});
