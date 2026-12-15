@@ -225,8 +225,8 @@ if(designSlideGenerate){
 }
 
 
-// Phase 75/76: Trend AI controls remain locked until server-side Admin
-// authorization, private material processing, and media-only member APIs exist.
+// Train AI stays in preview until private storage, owner-scoped APIs,
+// server-verified Admin authorization, and media quarantine are implemented.
 const trendAdminPanel=byId("trend-ai-admin");
 const trendTrainingFiles=byId("trend-ai-training-files");
 const trendTrainingPrompt=byId("trend-ai-admin-instructions");
@@ -236,5 +236,22 @@ if(trendTrainingFiles) trendTrainingFiles.disabled=true;
 if(trendTrainingPrompt) trendTrainingPrompt.disabled=true;
 if(trendTrainingSubmit){
  trendTrainingSubmit.disabled=true;
- trendTrainingSubmit.title="Available after server-verified Admin authorization and secure training pipeline are implemented.";
+ trendTrainingSubmit.title="Available after server-verified Admin authorization and private secure storage are implemented.";
+}
+const personalTrainingControls=[
+ byId("personal-training-category"),
+ byId("personal-training-mode"),
+ byId("personal-training-files"),
+ byId("personal-training-instructions"),
+ byId("personal-training-save")
+];
+for(const control of personalTrainingControls){
+ if(control){
+  control.disabled=true;
+  control.title="Available after authenticated owner-only storage and private file processing are implemented.";
+ }
+}
+const personalTrainingStatus=byId("personal-training-status");
+if(personalTrainingStatus){
+ personalTrainingStatus.textContent="Preview only — no training files are uploaded or stored.";
 }
