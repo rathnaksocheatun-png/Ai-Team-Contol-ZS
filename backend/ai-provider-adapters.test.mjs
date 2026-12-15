@@ -171,3 +171,28 @@ test("provider adapter accepts Retry-After HTTP-date hints", async () => {
     }
   );
 });
+
+
+test("quota classification uses explicit known codes and does not guess from broad text matches", async () => {
+  const cases = [
+    { status: 429, body: { error: { code: "usage_limit_reached" } }, expected: "quota_exceeded" },
+    { status: 429, body: { error: { code: "quota_warning" } }, expected: "rate_limited" },
+    { status: 429, body: { error: { code: "credit_empty_hint" } }, expected: "rate_limited" },
+    { status: 403, body: { error: { code: "forbidden" } }, expected: "authentication" },
+    { status: 403, body: { error: { code: "policy_blocked" } }, expected: "request_rejected" }
+  ];
+  for (const item of cases) {
+    const adapter = new AIProviderAdapter({
+      providerId: "openai",
+      fetchImpl: async () => ({
+        ok: false, status: item.status,
+        headers: { get() { return null; } },
+        async json() { return item.body; }
+      })
+    });
+    await assert.rejects(
+      () => adapter.generate(profile("openai"), { prompt: "hi", maxOutputTokens: 10 }, "credential-secret-123456"),
+      error => error.category === item.expected && error.providerId === "openai"
+    );
+  }
+});
