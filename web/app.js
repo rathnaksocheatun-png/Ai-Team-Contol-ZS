@@ -108,6 +108,10 @@ accountSelect.addEventListener("change",async()=>{clearSourcePreview("GitHub acc
 repositorySelect.addEventListener("change",()=>{clearSourcePreview("GitHub repository changed. Select source files again.");const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
 const sourceRef=byId("source-context-ref"),sourcePaths=byId("source-context-paths"),sourceAck=byId("source-context-preview-ack"),sourceShareAck=byId("source-context-share-ack"),sourcePreviewButton=byId("source-context-preview-button"),sourceClearButton=byId("source-context-clear-button"),sourceStatus=byId("source-context-status"),sourceResult=byId("source-context-result"),sourceFiles=byId("source-context-files");
 let approvedSourcePreview=null;
+function resetSourceShareConsent(){if(approvedSourcePreview){sourceShareAck.checked=false;sourceStatus.textContent="Task details or planner changed. Confirm source sharing again if you want to include this preview.";}}
+byId("task").addEventListener("input",resetSourceShareConsent);
+byId("build-project-type").addEventListener("change",resetSourceShareConsent);
+byId("provider-profile-select").addEventListener("change",resetSourceShareConsent);
 function clearSourcePreview(message="Source preview cleared."){
  approvedSourcePreview=null;sourceFiles.replaceChildren();sourceResult.hidden=true;sourceStatus.textContent=message;sourceAck.checked=false;sourceShareAck.checked=false;sourceShareAck.disabled=true;updateSourcePreviewButton();
 }
