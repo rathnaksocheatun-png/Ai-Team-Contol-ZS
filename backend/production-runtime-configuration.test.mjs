@@ -15,7 +15,6 @@ function validEnv() {
     OIDC_ISSUER: "https://identity.example.test/",
     OIDC_CLIENT_ID: "example-client-id",
     OIDC_CLIENT_SECRET: "example-client-secret-long-enough",
-    ALLOWED_OIDC_SUBJECTS: JSON.stringify(["admin-subject", "member-one", "member-two"]),
     ADMIN_OIDC_SUBJECT: "admin-subject"
   };
 }
@@ -90,19 +89,7 @@ test("single admin subject is required, bounded, and never exposed", () => {
   assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
 });
 
-test("private access requires exactly three unique subjects and the admin among them", () => {
-  const env = validEnv();
-  env.ALLOWED_OIDC_SUBJECTS = JSON.stringify(["admin-subject", "member-one"]);
-  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ALLOWED_OIDC_SUBJECTS"));
-  env.ALLOWED_OIDC_SUBJECTS = JSON.stringify(["admin-subject", "member-one", "member-one"]);
-  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ALLOWED_OIDC_SUBJECTS"));
-  env.ALLOWED_OIDC_SUBJECTS = JSON.stringify(["member-one", "member-two", "member-three"]);
-  assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ALLOWED_OIDC_SUBJECTS"));
-  env.ALLOWED_OIDC_SUBJECTS = JSON.stringify(["admin-subject", "member-one", "member-two"]);
-  assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);
-  assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("member-one"), false);
-});
-
+test("unlimited registration requires only one protected Admin identity", () => {\n  const env = validEnv();\n  assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);\n  assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("admin-subject"), false);\n});\n
 test("preflight uses the same OIDC endpoint and audience names as production runtime", () => {
   const env = validEnv();
   delete env.OIDC_AUTHORIZATION_ENDPOINT;
