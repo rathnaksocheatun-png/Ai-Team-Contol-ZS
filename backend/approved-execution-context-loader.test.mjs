@@ -70,7 +70,7 @@ test("approved context loader rejects cancellation before and after database wor
 
 test("approved context loader rejects Paid assignments even if a billing-risk flag is present",async()=>{
  const paidAssignments=assignments.map(item=>({...item,billingMode:"paid",billingRiskAcknowledged:true}));
- const f=fixture({rows:[{...row,assignments:paidAssignments}],profileRows:profiles.map(p=>({...p,billingMode:"paid"))});
+ const f=fixture({rows:[{...row,assignments:paidAssignments}],profileRows:profiles.map(p=>({...p,billingMode:"paid"}))});
  const paidRun={...run,assignments:paidAssignments};
  await assert.rejects(()=>f.load({run:paidRun,signal:new AbortController().signal}),/Paid execution is not authorized/);
 });
