@@ -23,13 +23,13 @@ export class PostgresSubscriptionEntitlementStore{
   const client=await this.pool.connect();let began=false;
   try{
    await client.query("BEGIN");began=true;
-   const intentResult=await client.query("SELECT id,user_id,plan_id,amount_minor,currency,status,expires_at,provider_checkout_id FROM subscription_checkout_intents WHERE provider=$1 AND provider_checkout_id=$2 FOR UPDATE",[provider,checkoutId]);
+   const intentResult=await client.query("SELECT id,user_id,plan_id,amount_minor,currency,status,expires_at,provider_checkout_id,(expires_at>now()) AS is_unexpired FROM subscription_checkout_intents WHERE provider=$1 AND provider_checkout_id=$2 FOR UPDATE",[provider,checkoutId]);
    const intent=intentResult.rows?.[0];if(!intent)throw new Error("Verified payment does not match a server-created checkout intent.");
    if(Number(intent.amount_minor)!==event.amountMinor||String(intent.currency).trim()!==event.currency)throw new Error("Verified payment amount or currency does not match checkout intent.");
    const inserted=await client.query("INSERT INTO subscription_payment_events(provider,provider_event_id,event_type,checkout_intent_id) VALUES($1,$2,$3,$4) ON CONFLICT(provider,provider_event_id) DO NOTHING RETURNING provider_event_id",[provider,eventId,eventType,intent.id]);
    if(!inserted.rows?.length){await client.query("COMMIT");began=false;return Object.freeze({duplicate:true,granted:false});}
    if(eventType==="payment.succeeded"){
-    if(intent.status==="pending"&&new Date(intent.expires_at).getTime()>Date.now()){
+    if(intent.status==="pending"&&(intent.is_unexpired===true||intent.is_unexpired==="t")){
      const plan=SUBSCRIPTION_PLANS[intent.plan_id];if(!plan)throw new Error("Stored subscription plan is invalid.");
      await client.query("UPDATE subscription_checkout_intents SET status='paid',paid_at=now() WHERE id=$1",[intent.id]);
      for(const feature of PAID_FEATURES)await client.query(`INSERT INTO user_feature_entitlements(user_id,feature_key,status,starts_at,expires_at,source_checkout_intent_id) VALUES($1,$2,'active',now(),now()+$3::interval,$4) ON CONFLICT(user_id,feature_key) DO UPDATE SET starts_at=CASE WHEN user_feature_entitlements.status='active' AND user_feature_entitlements.expires_at>now() THEN user_feature_entitlements.starts_at ELSE now() END,expires_at=GREATEST(user_feature_entitlements.expires_at,now())+$3::interval,status='active',source_checkout_intent_id=EXCLUDED.source_checkout_intent_id,updated_at=now()`,[intent.user_id,feature,plan.durationInterval,intent.id]);
@@ -49,7 +49,7 @@ export class PostgresSubscriptionEntitlementStore{
  }
  async listOwnEntitlements({userId}={}){
   if(!uuid(userId))throw invalid();
-  const result=await this.pool.query("SELECT feature_key,status,starts_at,expires_at FROM user_feature_entitlements WHERE user_id=$1 ORDER BY feature_key",[userId]);
-  return Object.freeze((result.rows??[]).map(row=>Object.freeze({featureKey:row.feature_key,status:row.status,startsAt:row.starts_at,expiresAt:row.expires_at,active:row.status==="active"&&new Date(row.starts_at).getTime()<=Date.now()&&new Date(row.expires_at).getTime()>Date.now()})));
+  const result=await this.pool.query("SELECT feature_key,status,starts_at,expires_at,(status='active' AND starts_at<=now() AND expires_at>now()) AS is_active FROM user_feature_entitlements WHERE user_id=$1 ORDER BY feature_key",[userId]);
+  return Object.freeze((result.rows??[]).map(row=>Object.freeze({featureKey:row.feature_key,status:row.status,startsAt:row.starts_at,expiresAt:row.expires_at,active:row.is_active===true||row.is_active==="t"})));
  }
 }
