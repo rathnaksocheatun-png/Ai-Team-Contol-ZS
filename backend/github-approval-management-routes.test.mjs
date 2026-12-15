@@ -8,7 +8,7 @@ function setup({authenticated=true,rateLimit=true}={}){
  const calls=[];
  const store={async createApproval(v){calls.push(["create",v]);return {...record,...v,id:record.id,status:"approved",createdAt:"2030-01-01T00:00:00.000Z"};},async getForUser(v){calls.push(["get",v]);return v.userId==="owner-1"?{...record}:null;},async revoke(v){calls.push(["revoke",v]);return v.userId==="owner-1";}};
  const api=createGithubApprovalManagementApi({store,authenticate:async req=>req.auth,now:()=>new Date("2030-01-01T00:01:00.000Z")});
- const server=createBackendServer({githubApprovalManagementApi:api,authenticate:async req=>{if(!authenticated)throw Object.assign(Error("unauthorized"),{code:"unauthorized"});req.auth={userId:"owner-1"};},allowedOrigin:origin,isSecureRequest:()=>true,verifyCsrfToken:async()=>true,authRateLimiter:rateLimit?async()=>true:undefined});
+ const server=createBackendServer({githubApprovalManagementApi:api,authenticate:async req=>{if(!authenticated)throw Object.assign(Error("unauthorized"),{code:"unauthorized"});req.auth={userId:"owner-1"};},allowedOrigin:origin,isSecureRequest:()=>true,verifyCsrfToken:async({request})=>request.headers["x-csrf-token"]==="test",authRateLimiter:rateLimit?async()=>true:undefined});
  return{server,calls};
 }
 async function withServer(options,fn){const{server,...rest}=setup(options);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const address=server.address();try{await fn("http://127.0.0.1:"+address.port,rest);}finally{await new Promise(resolve=>server.close(resolve));}}
