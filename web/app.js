@@ -109,39 +109,55 @@ accountSelect.addEventListener("change",async()=>{clearSourcePreview("GitHub acc
 repositorySelect.addEventListener("change",()=>{clearSourcePreview("GitHub repository changed. Select source files again.");const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";resetSourceBrowser();updateSelectionSummary();});
 const sourceRef=byId("source-context-ref"),sourcePaths=byId("source-context-paths"),sourceAck=byId("source-context-preview-ack"),sourceShareAck=byId("source-context-share-ack"),sourcePreviewButton=byId("source-context-preview-button"),sourceClearButton=byId("source-context-clear-button"),sourceStatus=byId("source-context-status"),sourceResult=byId("source-context-result"),sourceFiles=byId("source-context-files");
 let approvedSourcePreview=null,sourcePreviewRequest=0;
-const sourceBrowserList=byId("source-browser-list"),sourceBrowserRefresh=byId("source-browser-refresh"),sourceBrowserUp=byId("source-browser-up"),sourceBrowserPath=byId("source-browser-path"),sourceBrowserRepository=byId("source-browser-repository"),sourceBrowserCommit=byId("source-browser-commit"),sourceBrowserSelectionCount=byId("source-browser-selection-count"),sourceBrowserSelectionSize=byId("source-browser-selection-size");
+const sourceBrowserList=byId("source-browser-list"),sourceBrowserRefresh=byId("source-browser-refresh"),sourceBrowserUp=byId("source-browser-up"),sourceBrowserBreadcrumbs=byId("source-browser-breadcrumbs"),sourceBrowserSelectedList=byId("source-browser-selected-list"),sourceBrowserRepository=byId("source-browser-repository"),sourceBrowserCommit=byId("source-browser-commit"),sourceBrowserSelectionCount=byId("source-browser-selection-count"),sourceBrowserSelectionSize=byId("source-browser-selection-size");
 let sourceBrowserFolder="",sourceBrowserRequest=0,selectedSourceFiles=new Map();
 function selectedSourcePaths(){return [...selectedSourceFiles.keys()];}
 function updateSourceSelectionSummary(){
  const paths=selectedSourcePaths(),total=[...selectedSourceFiles.values()].reduce((sum,item)=>sum+item.size,0);
  sourcePaths.value=paths.join("\n");sourceBrowserSelectionCount.textContent=paths.length+" / 12 files selected";
  sourceBrowserSelectionSize.textContent=total.toLocaleString()+" bytes selected · 128 KiB maximum";
- sourceBrowserSelectionSize.dataset.overLimit=String(total>128*1024);updateSourcePreviewButton();
+ sourceBrowserSelectionSize.dataset.overLimit=String(total>128*1024);
+ sourceBrowserSelectedList.replaceChildren();
+ if(!paths.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No files selected.";sourceBrowserSelectedList.append(empty);}
+ for(const path of paths){
+  const item=selectedSourceFiles.get(path),row=document.createElement("div");row.className="source-browser-selected-item";
+  const details=document.createElement("span");details.className="source-browser-selected-name";details.textContent=path+" · "+item.size.toLocaleString()+" B";
+  const remove=document.createElement("button");remove.type="button";remove.className="source-browser-remove";remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+path+" from selected source files");
+  remove.addEventListener("click",()=>{selectedSourceFiles.delete(path);clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();if(sourceBrowserFolder===path.split("/").slice(0,-1).join("/"))renderSourceBrowser({path:sourceBrowserFolder,repositoryFullName:selectedRepository,branch:sourceBrowserCommit.textContent,ref:sourceRef.value,entries:[]});});
+  row.append(details,remove);sourceBrowserSelectedList.append(row);
+ }
+ updateSourcePreviewButton();
 }
 function resetSourceBrowser(){
  clearSourcePreview("Repository selection reset. Browse and select source files again.");sourceBrowserRequest++;sourceBrowserFolder="";selectedSourceFiles.clear();sourcePaths.value="";sourceRef.value="";
  sourceBrowserList.replaceChildren();const message=document.createElement("p");message.className="muted";message.textContent="Select an account and repository, then browse its folders.";sourceBrowserList.append(message);
- sourceBrowserPath.textContent="/";sourceBrowserCommit.textContent="No immutable commit selected";sourceBrowserRepository.textContent=selectedRepository||"Choose a GitHub repository above";
+ sourceBrowserBreadcrumbs.replaceChildren();const rootCrumb=document.createElement("span");rootCrumb.textContent="/";sourceBrowserBreadcrumbs.append(rootCrumb);sourceBrowserCommit.textContent="No immutable commit selected";sourceBrowserRepository.textContent=selectedRepository||"Choose a GitHub repository above";
  sourceBrowserUp.disabled=true;sourceBrowserRefresh.disabled=!selectedAccountId||!selectedRepositoryId;updateSourceSelectionSummary();
 }
+function renderSourceBreadcrumbs(path,ref){
+ sourceBrowserBreadcrumbs.replaceChildren();const root=document.createElement("button");root.type="button";root.className="source-browser-crumb";root.textContent="/";root.setAttribute("aria-label","Open repository root");root.addEventListener("click",()=>browseSourceFolder("",ref));sourceBrowserBreadcrumbs.append(root);
+ const parts=path?path.split("/"):[];
+ let accumulated="";
+ for(let i=0;i<parts.length;i++){accumulated+=(accumulated?"/":"")+parts[i];const current=accumulated,separator=document.createElement("span");separator.className="source-browser-crumb-separator";separator.textContent="/";sourceBrowserBreadcrumbs.append(separator);if(i===parts.length-1){const currentNode=document.createElement("strong");currentNode.className="source-browser-crumb-current";currentNode.textContent=parts[i];currentNode.setAttribute("aria-current","location");sourceBrowserBreadcrumbs.append(currentNode);}else{const crumb=document.createElement("button");crumb.type="button";crumb.className="source-browser-crumb";crumb.textContent=parts[i];crumb.addEventListener("click",()=>browseSourceFolder(current,ref));sourceBrowserBreadcrumbs.append(crumb);}}
+}
 function renderSourceBrowser(result){
- sourceBrowserFolder=result.path;sourceBrowserPath.textContent="/"+(result.path||"");sourceBrowserRepository.textContent=result.repositoryFullName+" · "+result.branch;
+ sourceBrowserFolder=result.path;renderSourceBreadcrumbs(result.path,result.ref);sourceBrowserRepository.textContent=result.repositoryFullName+" · "+result.branch;
  sourceBrowserCommit.textContent="Pinned commit "+result.ref;sourceRef.value=result.ref;sourceBrowserUp.disabled=!result.path;sourceBrowserList.replaceChildren();
  if(!result.entries.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No supported folders or source files in this folder.";sourceBrowserList.append(empty);}
  for(const entry of result.entries){
   if(entry.type==="directory"){const button=document.createElement("button");button.type="button";button.className="source-browser-entry";button.textContent="📁 "+entry.name;button.addEventListener("click",()=>browseSourceFolder(entry.path,result.ref));sourceBrowserList.append(button);continue;}
   const label=document.createElement("label");label.className="source-browser-entry";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=selectedSourceFiles.has(entry.path);
-  checkbox.addEventListener("change",()=>{if(checkbox.checked){const nextCount=selectedSourceFiles.size+1,nextBytes=[...selectedSourceFiles.values()].reduce((sum,item)=>sum+item.size,0)+entry.size;if(nextCount>12||nextBytes>128*1024){checkbox.checked=false;sourceStatus.textContent=nextCount>12?"Select no more than 12 files.":"Selected files exceed the 128 KiB total limit.";return;}selectedSourceFiles.set(entry.path,{size:entry.size});}else selectedSourceFiles.delete(entry.path);clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();});
+  checkbox.addEventListener("change",()=>{if(checkbox.checked){const nextCount=selectedSourceFiles.size+1,nextBytes=[...selectedSourceFiles.values()].reduce((sum,item)=>sum+item.size,0)+entry.size;if(nextCount>12||nextBytes>128*1024){checkbox.checked=false;sourceStatus.textContent=nextCount>12?"Select no more than 12 files.":"Selected files exceed the 128 KiB total limit.";return;}selectedSourceFiles.set(entry.path,{size:entry.size,name:entry.name});}else selectedSourceFiles.delete(entry.path);clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();});
   const name=document.createElement("span");name.className="entry-name";name.textContent="📄 "+entry.name;const size=document.createElement("span");size.className="entry-size";size.textContent=entry.size.toLocaleString()+" B";label.append(checkbox,name,size);sourceBrowserList.append(label);
  }
  updateSourceSelectionSummary();
 }
 async function browseSourceFolder(path="",ref=""){
  if(!selectedAccountId||!selectedRepositoryId){sourceStatus.textContent="Choose a GitHub account and repository first.";return;}
- const requestId=++sourceBrowserRequest;sourceBrowserRefresh.disabled=true;sourceStatus.textContent="Loading folder names from the selected GitHub repository…";
+ const requestId=++sourceBrowserRequest;sourceBrowserRefresh.disabled=true;sourceBrowserUp.disabled=true;sourceBrowserList.setAttribute("aria-busy","true");sourceBrowserList.replaceChildren();const loading=document.createElement("p");loading.className="muted";loading.textContent="Loading folder…";sourceBrowserList.append(loading);sourceStatus.textContent="Loading folder names from the selected GitHub repository…";
  try{const result=await githubSourceBrowserApi.browse({accountId:selectedAccountId,repositoryId:selectedRepositoryId,path,ref});if(requestId!==sourceBrowserRequest)return;renderSourceBrowser(result);sourceStatus.textContent="Folder loaded. Only file names and sizes are shown; file contents are not read until you preview selected files.";}
- catch(error){if(requestId===sourceBrowserRequest)sourceStatus.textContent=error.message;}
- finally{if(requestId===sourceBrowserRequest)sourceBrowserRefresh.disabled=!selectedAccountId||!selectedRepositoryId;}
+ catch(error){if(requestId===sourceBrowserRequest){sourceBrowserList.removeAttribute("aria-busy");sourceBrowserList.replaceChildren();const failed=document.createElement("p");failed.className="muted";failed.textContent=error.message;sourceBrowserList.append(failed);sourceStatus.textContent=error.message;}}
+ finally{if(requestId===sourceBrowserRequest){sourceBrowserRefresh.disabled=!selectedAccountId||!selectedRepositoryId;sourceBrowserUp.disabled=!sourceBrowserFolder;sourceBrowserList.removeAttribute("aria-busy");}}
 }
 sourceBrowserRefresh.addEventListener("click",()=>{resetSourceBrowser();browseSourceFolder();});
 sourceBrowserUp.addEventListener("click",()=>{const parent=sourceBrowserFolder.split("/").slice(0,-1).join("/");browseSourceFolder(parent,sourceRef.value);});
