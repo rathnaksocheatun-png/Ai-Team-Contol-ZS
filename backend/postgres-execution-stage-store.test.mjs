@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {PostgresExecutionStageStore} from "./postgres-execution-stage-store.mjs";
+
+const user="11111111-1111-4111-8111-111111111111";
+const run="22222222-2222-4222-8222-222222222222";
+const profile="33333333-3333-4333-8333-333333333333";
+const token="44444444-4444-4444-8444-444444444444";
+const digest="a".repeat(64);
+const base={id:"55555555-5555-4555-8555-555555555555",execution_run_id:run,user_id:user,stage_id:"plan",sequence_no:1,role:"planner",provider_profile_id:profile,idempotency_key:"stage-idempotency-001",status:"running",attempt_count:1,max_attempts:2,worker_id:"worker-a",lease_token:token,lease_expires_at:"2026-12-15T12:00:00Z",result_ref:null,output_digest:null,checkpoint_id:null,created_at:"2026-12-15T11:00:00Z",started_at:"2026-12-15T11:01:00Z",completed_at:null,updated_at:"2026-12-15T11:01:00Z"};
+
+function poolFor(handler){
+ const calls=[];
+ const client={async query(sql,params=[]){calls.push({sql,params});return handler(sql,params,calls);},release(){}};
+ return {calls,pool:{async connect(){return client;},async query(sql,params=[]){calls.push({sql,params});return handler(sql,params,calls);}}};
+}
+
+test("stage creation requires an owned active run and ready owner-scoped profiles",async()=>{
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT id FROM task_execution_runs"))return{rows:[{id:run}]};
+  if(sql.includes("SELECT id FROM provider_profiles"))return{rows:[{id:profile}]};
+  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[base]};
+  return{rows:[]};
+ });
+ const store=new PostgresExecutionStageStore({pool});
+ const saved=await store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"planner",providerProfileId:profile,idempotencyKey:"stage-idempotency-001"}]});
+ assert.equal(saved.length,1);
+ assert.ok(calls.some(c=>c.sql.includes("user_id=$2")&&c.sql.includes("FOR UPDATE")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("stage claim uses a fresh lease token and blocks out-of-order work",async()=>{
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[{...base,status:"pending",attempt_count:0,lease_expires_at:null}]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
+  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...base}]};
+  return{rows:[]};
+ });
+ const saved=await new PostgresExecutionStageStore({pool}).claimStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a"});
+ assert.equal(saved.status,"running");
+ assert.match(saved.leaseToken, /^[0-9a-f-]{36}$/i);
+ assert.ok(calls.some(c=>c.sql.includes("sequence_no<$3")));
+});
+
+test("checkpoint is minted only by a successful current-lease completion",async()=>{
+ const completed={...base,status:"completed",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/1",output_digest:digest,checkpoint_id:"66666666-6666-4666-8666-666666666666",completed_at:"2026-12-15T11:05:00Z"};
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
+  return{rows:[]};
+ });
+ const result=await new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest});
+ assert.equal(result.stage.status,"completed");
+ assert.equal(result.checkpoint.id,completed.checkpoint_id);
+ assert.ok(calls.some(c=>c.sql.includes("lease_expires_at>now()")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("expired or stale lease cannot issue a checkpoint",async()=>{
+ const {pool}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
+  return{rows:[]};
+ });
+ await assert.rejects(()=>new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest}),/stale, expired, cancelled/);
+});
+
+test("cancellation prevents completion and clears incomplete leases",async()=>{
+ let stageUpdate=false;
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
+  if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("FOR UPDATE"))return{rows:[{status:"cancelling"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='cancelled'")){stageUpdate=true;return{rows:[{stage_id:"plan"}]};}
+  return{rows:[]};
+ });
+ const store=new PostgresExecutionStageStore({pool});
+ await assert.rejects(()=>store.completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest}),/Run is not active/);
+ const cancelled=await store.cancelIncompleteStages({executionRunId:run,userId:user});
+ assert.equal(cancelled.cancelledCount,1);
+ assert.equal(stageUpdate,true);
+ assert.ok(calls.some(c=>c.sql.includes("lease_token=NULL")));
+});
+
+test("checkpoint verification is owner-, run-, stage- and digest-scoped",async()=>{
+ let params;
+ const {pool}=poolFor((sql,p)=>{params=p;return{rows:[{ok:1}]};});
+ const ok=await new PostgresExecutionStageStore({pool}).verifyCheckpoint({executionRunId:run,userId:user,stageId:"plan",checkpointId:"66666666-6666-4666-8666-666666666666",outputDigest:digest});
+ assert.equal(ok,true);
+ assert.deepEqual(params,[run,user,"plan","66666666-6666-4666-8666-666666666666",digest]);
+});
+
+test("invalid stage definitions and billing-unrelated malformed inputs fail before database access",async()=>{
+ let connected=false;
+ const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){}}});
+ await assert.rejects(()=>store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"root",providerProfileId:profile,idempotencyKey:"stage-idempotency-001"}]}),/role/);
+ assert.equal(connected,false);
+});
