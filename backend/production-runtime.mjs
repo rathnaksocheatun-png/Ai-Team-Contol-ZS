@@ -31,7 +31,7 @@ import { PostgresExecutionConfirmationStore } from "./postgres-execution-confirm
 import { createExecutionConfirmationService } from "./execution-confirmation-service.mjs";
 import { createExecutionConfirmationApi } from "./execution-confirmation-api.mjs";
 import { PostgresExecutionQueueStore } from "./postgres-execution-queue-store.mjs";
-import { createExecutionWorkerRuntime } from "./execution-worker-runtime.mjs";
+import { createExecutionWorkerRuntime, createWholeRunWorkerHandler } from "./execution-worker-runtime.mjs";
 import { PostgresProviderSecretCleanupQueue } from "./postgres-provider-secret-cleanup-queue.mjs";
 import { ProviderSecretCleanupOperations } from "./provider-secret-cleanup-operations.mjs";
 import { createSingleAdminAuthorizer } from "./single-admin-authorizer.mjs";
@@ -87,7 +87,7 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, wholeRunOrchestrator = null } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
@@ -158,7 +158,10 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     executionConfirmationStore = new PostgresExecutionConfirmationStore({ pool });
     const confirmationService = createExecutionConfirmationService({ store: executionConfirmationStore });
     executionQueueStore = new PostgresExecutionQueueStore({ pool, verifyExecutionConfirmation: async () => false });
-    executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: async () => { throw new Error("execution_handler_not_configured"); } });
+    const executionHandler = wholeRunOrchestrator
+      ? createWholeRunWorkerHandler({ orchestrator: wholeRunOrchestrator })
+      : async () => { throw new Error("execution_handler_not_configured"); };
+    executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: executionHandler });
     const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore, featureAccess });
     const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService, featureAccess });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
