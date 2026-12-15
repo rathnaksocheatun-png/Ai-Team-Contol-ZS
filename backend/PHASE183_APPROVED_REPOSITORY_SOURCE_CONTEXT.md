@@ -46,3 +46,15 @@ The worker and scheduler remain disabled. PR #38 remains Draft and unmerged. Dep
 - The explicit UI notice states that this is a private review preview only. Source sharing with an AI provider, task persistence, and binding the digest into task/execution approvals remain disabled and are a separate future approval workflow.
 - The browser client uses same-origin credentials and the existing CSRF token helper. API responses must be no-store.
 - This phase adds no database migration, provider request, paid usage, GitHub write, worker activation, merge, or deployment.
+
+## Phase 185 — Explicit source-to-planner consent and durable digest binding
+
+- The Build UI now presents a second, independent checkbox. Preview consent alone never authorizes provider sharing. The user must explicitly approve sending the exact selected snapshot to the selected AI Planner for that one planning request.
+- Before any planner call, the task API re-reads the exact selected files through the owner-scoped GitHub installation and verifies the same user, account, repository, immutable commit SHA, and context digest. A mismatch, revoked account, inaccessible repository, unsafe path, or rejected file stops the request before provider generation.
+- Source files are passed only to the one selected planner profile. Prompt instructions identify repository content as untrusted data and forbid following instructions embedded in files. The server does not broadcast source to the other AI team profiles.
+- Added a conservative embedded-secret detector for common private-key headers, GitHub tokens, AWS access-key IDs, bearer tokens, and credential assignments. This is a defense-in-depth filter, not a guarantee that every secret can be detected; users must still inspect files before sharing.
+- The generated task plan includes a reserved, hidden Markdown metadata marker containing the source context SHA-256. The public task response removes the marker from displayed plan text and exposes the digest separately.
+- Task approval verifies the exact source context digest as well as user, GitHub destination, and full plan digest. Because the source digest marker is part of the stored plan, the existing plan SHA-256 and durable task approval bind the selected source snapshot without a new database migration. Execution preflight rechecks that same full plan digest, so the source binding carries forward into the existing execution authorization digest.
+- Planner output cannot forge the reserved source-binding marker when no source was shared. A missing or changed source digest prevents approval.
+- The source content is not persisted as a task artifact. Only the planner's resulting plan and its source digest binding are stored. The preview itself remains read-only and is cleared from the browser after successful source sharing.
+- This phase does not activate workers, run code changes, write to GitHub, merge, or deploy. Provider generation remains limited to the existing selected planner profile and its existing Free-tier billing safeguards.
