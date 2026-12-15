@@ -88,7 +88,7 @@ export function createSecureOfficeObjectStorageAdapter({
     if (!result || result.created !== true) fail("office_storage_object_create_failed");
     return Object.freeze({
       stored: true,
-      objectKey,
+      storageKey: fileId,
       ownerUserId,
       fileId,
       sourceType,
