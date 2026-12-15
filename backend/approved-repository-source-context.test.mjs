@@ -22,7 +22,7 @@ test("requires explicit source-sharing acknowledgement",()=>{
 });
 
 test("rejects traversal, absolute paths, duplicate paths, and secret files",()=>{
- for(const path of ["../package.json","/etc/passwd","src/../../secret.js","C:/app.js","src/.env","secrets.json","keys/private.pem","src/id_rsa"]){
+ for(const path of ["../package.json","/etc/passwd","src/../../secret.js","C:/app.js","src/.env","secrets.json","keys/private.pem","src/id_rsa","secrets/private.json","src/credentials/config.json"]){
   assert.throws(()=>buildApprovedRepositorySourceContext({...base,selectedPaths:[path],files:[{path,type:"file",content:"x"}]}),/invalid|Secret|credential/i);
  }
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,selectedPaths:["src/app.mjs","src/app.mjs"],files:[base.files[0],base.files[0]]}),/Duplicate/);
