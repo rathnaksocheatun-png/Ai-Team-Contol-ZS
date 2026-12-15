@@ -156,6 +156,27 @@
           <label>Selected account <input id="account" autocomplete="off" placeholder="Choose a connected account above" readonly><span class="field-hint">This is filled only from the account you explicitly selected.</span></label>
           <label>Selected repository <input id="repo" autocomplete="off" placeholder="Choose a repository above" readonly><span class="field-hint">The selected repository is used only for this task preview.</span></label>
         </div>
+        <section class="source-preview-panel" aria-labelledby="source-preview-title">
+          <div class="section-heading"><div><p class="eyebrow">PHASE 184 / READ-ONLY SOURCE REVIEW</p><h3 id="source-preview-title">Repository source preview</h3></div><span class="step-number">READ ONLY</span></div>
+          <p class="muted">Choose an immutable commit SHA and the exact source file paths you want to inspect. Only selected files are read; no repository changes are made.</p>
+          <div class="form-grid">
+            <label class="wide-field">Commit SHA (40–64 hexadecimal characters)
+              <input id="source-context-ref" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Paste the commit SHA from GitHub">
+            </label>
+            <label class="wide-field">Selected file paths (one path per line; up to 12)
+              <textarea id="source-context-paths" rows="4" maxlength="3000" placeholder="src/app.js&#10;README.md"></textarea>
+              <span class="field-hint">Secret files, credentials, binary files, unsupported extensions, and unsafe paths are rejected.</span>
+            </label>
+          </div>
+          <label class="approval-check"><input id="source-context-preview-ack" type="checkbox"><span><strong>I approve reading these selected files into a private preview for my review.</strong><small>This does not authorize sharing source code with an AI provider.</small></span></label>
+          <div class="provider-actions"><button id="source-context-preview-button" class="secondary" type="button" disabled>Preview selected source</button><button id="source-context-clear-button" class="secondary" type="button">Clear preview</button></div>
+          <p id="source-context-status" class="status" role="status" aria-live="polite">No source files have been previewed.</p>
+          <div id="source-context-result" class="source-context-result" hidden>
+            <div class="source-context-summary"><strong>Source snapshot verified</strong><small id="source-context-meta"></small><code id="source-context-digest"></code></div>
+            <div id="source-context-files" class="source-context-files"></div>
+            <p class="source-context-boundary">Preview only. Source content is not sent to the AI Planner, stored in a task, or written back to GitHub in this phase.</p>
+          </div>
+        </section>
       </section>
       <section class="panel" id="team">
         <div class="section-heading"><div><p class="eyebrow">02 / COLLABORATION</p><h2>Your AI team</h2></div><span class="step-number">02</span></div>
