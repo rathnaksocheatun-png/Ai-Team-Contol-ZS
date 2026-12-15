@@ -111,6 +111,7 @@ byId("start").addEventListener("click",()=>{byId("task").focus();statusEl.textCo
 byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jobs are started in Phase 27. Draft plans remain saved until cancelled in a later phase.";addActivity("No background job was running.");});
 const authStatus=byId("auth-status"),loginButton=byId("login-button"),logoutButton=byId("logout-button");
 function applyPaidFeatureState(feature,enabled){
+ if(feature==="build"){const projectType=byId("build-project-type");if(projectType)projectType.disabled=!enabled;}
  const nav=byId(feature==="build"?"nav-build":"nav-design-slide");
  if(nav){nav.classList.toggle("nav-locked",!enabled);nav.href=enabled?(feature==="build"?"#build":"#design-slide"):"#paid-access";nav.setAttribute("aria-label",feature==="build"?"Build": "Design Slide");const badge=nav.querySelector(".nav-lock");if(badge)badge.textContent=enabled?"ACTIVE":"LOCKED";}
  for(const panel of document.querySelectorAll('[data-paid-feature="'+feature+'"]')){panel.classList.toggle("subscription-locked",!enabled);const overlay=panel.querySelector(".subscription-overlay");if(overlay)overlay.hidden=enabled;}
