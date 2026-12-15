@@ -34,3 +34,11 @@ test("exposes bounded read-only branch resolution and directory listing at immut
  assert.deepEqual(calls,[["branch",{owner:"owner",repo:"repo",branch:"main"}],["directory",{owner:"owner",repo:"repo",path:"src",ref:"b".repeat(40)}]]);
  await assert.rejects(()=>client.getRepositoryDirectory({owner:"owner",repo:"repo",path:"../private",ref:"b".repeat(40)}),/invalid/);
 });
+
+test("uses an explicit empty path for the repository root contents request", async () => {
+ let called;
+ const adapter=createGitHubAppRuntimeAdapter({appSlug:"sample-app",async createAppClient(){return{async getInstallation(){return{data:{id:1,account:{id:2,login:"owner",type:"User"}}};}};},async createInstallationClient(){return{rest:{repos:{async getContent(args){called=args;return{data:[]};}}},async listRepositories(){return{data:[]};}};}});
+ const client=await adapter.createInstallationClient({installationId:"77"});
+ await client.getRepositoryDirectory({owner:"owner",repo:"repo",path:"",ref:"c".repeat(40)});
+ assert.deepEqual(called,{owner:"owner",repo:"repo",path:"",ref:"c".repeat(40)});
+});
