@@ -60,8 +60,28 @@ jobs:
             echo "::error::Missing RAILWAY_SERVICE_ID in the railway-staging GitHub Environment."
             exit 1
           fi
-      - name: Install Railway CLI
-        run: npm install --global @railway/cli
+      - name: Install and verify pinned Railway CLI
+        env:
+          RAILWAY_CLI_VERSION: "5.81.1"
+        run: |
+          set -euo pipefail
+          npm install --global "@railway/cli@${RAILWAY_CLI_VERSION}" --no-audit --no-fund
+          INSTALLED_VERSION="$(npm list --global @railway/cli --depth=0 --json | node -e '
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const parsed = JSON.parse(input);
+              const version = parsed.dependencies?.["@railway/cli"]?.version;
+              if (!version) process.exit(2);
+              process.stdout.write(version);
+            });
+          ')"
+          if [[ "${INSTALLED_VERSION}" != "${RAILWAY_CLI_VERSION}" ]]; then
+            echo "::error::Railway CLI version mismatch."
+            exit 1
+          fi
+          railway --version
       - name: Deploy backend to Railway staging
         working-directory: backend
         env:
