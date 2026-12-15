@@ -42,7 +42,8 @@ function fixture({ storageFailure = false } = {}) {
 
 test("requires authenticated identity and ignores any client-supplied owner", async () => {
   const { api, rows } = fixture();
-  await assert.rejects(api.upload({ auth: { userId: other }, ownerUserId: owner, sourceType: "pdf", expectedSha256: sha, bytes }), { code: "office_upload_storage_failed" });
+  const result = await api.upload({ auth: { userId: other }, ownerUserId: owner, sourceType: "pdf", expectedSha256: sha, bytes });
+  assert.equal(result.status, "quarantined");
   assert.equal(rows.size, 1);
   assert.equal([...rows.values()][0].ownerUserId, other);
 });
