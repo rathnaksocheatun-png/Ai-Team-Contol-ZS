@@ -53,6 +53,16 @@ function required(env, key) {
   if (typeof value !== "string" || !value.trim()) throw new Error("Missing required production configuration: " + key);
   return value.trim();
 }
+function boundedInteger(env, key, fallback, minimum, maximum) {
+  const raw = env[key] ?? String(fallback);
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!/^\d+$/.test(value)) throw new Error(key + " must be an integer from " + minimum + " to " + maximum + ".");
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
+    throw new Error(key + " must be an integer from " + minimum + " to " + maximum + ".");
+  }
+  return parsed;
+}
 function httpsUrl(value, key, originOnly = false) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error(key + " must be a valid HTTPS URL."); }
@@ -82,12 +92,10 @@ export function validateProductionConfig(env = process.env) {
       Buffer.from(vaultMasterKey, "base64").toString("base64") !== vaultMasterKey) {
     throw new Error("VAULT_MASTER_KEY must be base64 for exactly 32 bytes.");
   }
-  const port = Number.parseInt(env.PORT ?? "3000", 10);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 to 65535.");
+  const port = boundedInteger(env, "PORT", 3000, 1, 65535);
   const identityPolicy = createPrivateIdentityPolicy({ issuer: oidcIssuer, adminSubject: env.ADMIN_OIDC_SUBJECT });
   const adminOidcSubject = identityPolicy.adminSubject;
-  const sessionLifetimeSeconds = Number.parseInt(env.SESSION_LIFETIME_SECONDS ?? "43200", 10);
-  if (!Number.isInteger(sessionLifetimeSeconds) || sessionLifetimeSeconds < 300 || sessionLifetimeSeconds > 86400) throw new Error("SESSION_LIFETIME_SECONDS must be from 300 to 86400.");
+  const sessionLifetimeSeconds = boundedInteger(env, "SESSION_LIFETIME_SECONDS", 43200, 300, 86400);
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
