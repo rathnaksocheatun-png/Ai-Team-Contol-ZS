@@ -23,7 +23,13 @@ export function createExecutionPreflightApi({taskStore,runStore,accountStore,acc
    const repoResult=await accountApi.listRepositories({auth:{userId},params:{accountId}});
    if(repoResult.status!==200||!(repoResult.body?.repositories??[]).some(r=>r.id===repositoryId&&r.fullName===repositoryFullName))throw Object.assign(Error("Repository access could not be verified."),{statusCode:403});
    const profiles=await profileStore.list(userId);
-   const assignments=validateTeamAssignments({task,profiles,assignments:input.assignments});
+   const validatedAssignments=validateTeamAssignments({task,profiles,assignments:input.assignments});
+   const billingMode=validatedAssignments[0]?.billingMode;
+   if(input.billingMode!==billingMode)throw TypeError("Confirm the exact billing mode of all four AI roles.");
+   if(billingMode==="paid")throw Object.assign(Error("Paid AI team execution is disabled until durable trusted adult approval is implemented."),{statusCode:403});
+   if(billingMode!=="free_tier")throw TypeError("AI team execution requires an explicitly classified Free tier profile set.");
+   if(input.acknowledgedFreeTierRisk!==true)throw TypeError("Acknowledge that Free tier quotas may still incur provider charges.");
+   const assignments=Object.freeze(validatedAssignments.map(item=>Object.freeze({...item,billingRiskAcknowledged:true})));
    const created=now(),run=await runStore.createAwaitingRun({id:randomUUID(),taskId,userId,githubAccountId:accountId,repositoryId,repositoryFullName,planDigest:task.planDigest,assignments,createdAt:new Date(created).toISOString(),expiresAt:new Date(created+30*60*1000).toISOString()});
    return{status:201,body:{run:publicRun(run),executionStarted:false,executionPolicy:{providerCallsEnabled:false,githubWritesEnabled:false,reason:"Review-only phase. No provider calls, charges, or GitHub writes can start."},notice:"Preflight saved. No AI provider was called and no GitHub changes were made."}};
   }),
