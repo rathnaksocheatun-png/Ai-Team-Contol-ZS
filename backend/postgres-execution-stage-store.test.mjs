@@ -294,6 +294,8 @@ test("claimStageAttempt idempotently replays the same live claim without inserti
  const c={async query(sql,params=[]){
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[{...base,status:"running"}]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
   if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[prior]};
   return{rows:[]};
  },release(){}};
@@ -312,6 +314,8 @@ test("claimStageAttempt rejects an idempotency key replayed by another worker",a
  const c={async query(sql,params=[]){
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[{...base,status:"running"}]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
   if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[prior]};
   return{rows:[]};
  },release(){}};
@@ -350,6 +354,6 @@ test("claimStageAttempt cannot bypass an earlier incomplete logical stage",async
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",idempotencyKey:"attempt-order-gate-00001"}),/Earlier stages must be completed first/);
- assert.equal(calls.at(-1).sql.includes("sequence_no<$3"),true);
+ assert.ok(calls.some(x=>x.sql.includes("sequence_no<$3")));
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
 });
