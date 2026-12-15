@@ -98,7 +98,7 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
 }
 
 
-const SOURCE_CONTEXT_PATH=/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})\\/repositories\\/([A-Za-z0-9_-]{1,128})\\/source-context\\/preview$/;
+const SOURCE_CONTEXT_PATH=/^\/api\/github\/accounts\/([A-Za-z0-9_-]{1,128})\/repositories\/([A-Za-z0-9_-]{1,128})\/source-context\/preview$/;
 async function dispatchSourceContextRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
  const url=new URL(request.url,"http://localhost"),match=url.pathname.match(SOURCE_CONTEXT_PATH);
  if(!match)return false;
