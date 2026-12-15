@@ -85,7 +85,7 @@ test("task description is required to be non-empty and bounded",()=>{
 
 test("source context digest is bound to the approved plan and cannot be omitted or changed",()=>{
  const digest="a".repeat(64);
- const task=createTask({...input,plan:input.plan+"\\n\\n<!-- SOURCE_CONTEXT_SHA256:"+digest+" -->"});
+ const task=createTask({...input,plan:input.plan+"\n\n<!-- SOURCE_CONTEXT_SHA256:"+digest+" -->"});
  assert.throws(()=>approveTask(task,approvalFor(task)),/Source context digest changed/);
  assert.throws(()=>approveTask(task,approvalFor(task,{sourceContextDigest:"b".repeat(64)})),/Source context digest changed/);
  const approved=approveTask(task,approvalFor(task,{sourceContextDigest:digest}));
