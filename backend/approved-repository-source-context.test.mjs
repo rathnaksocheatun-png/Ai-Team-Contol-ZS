@@ -49,6 +49,11 @@ test("rejects mutable branch refs and mismatched fetched file paths",()=>{
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,files:[{path:"src/other.mjs",type:"file",content:"x"}]}),/missing/);
 });
 
+test("rejects invalid UTF-8 and changes the context digest when selected content changes",()=>{
+ assert.throws(()=>buildApprovedRepositorySourceContext({...base,files:[{path:"src/app.mjs",type:"file",content:new Uint8Array([0xff,0xfe])}]}),/Binary or non-UTF-8/);
+ const changed=buildApprovedRepositorySourceContext({...base,files:[{path:"src/app.mjs",type:"file",content:"export const value = 2;"}]});
+ assert.notEqual(changed.contextDigest,buildApprovedRepositorySourceContext(base).contextDigest);
+});
 test("does not accept malformed identity or repository bindings",()=>{
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,userId:""}),/userId/);
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,repositoryId:""}),/repositoryId/);
