@@ -106,7 +106,7 @@ async function dispatchAdminMembersRoute(request,response,{dashboard,authenticat
  if(!dashboard||typeof authenticate!=="function"){sendJson(response,503,{error:"admin_members_unavailable"});return true;}
  if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}const members=await dashboard.listMembers({actor:request.auth});sendJson(response,200,{members});}
+ try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}const rawLimit=url.searchParams.get("limit"),limit=rawLimit===null?50:Number(rawLimit),cursor=url.searchParams.get("cursor")??undefined;if(!Number.isInteger(limit)||limit<1||limit>100|| (cursor!==undefined&&cursor.length>512)){sendJson(response,400,{error:"invalid_request"});return true;}const page=await dashboard.listMembers({actor:request.auth,limit,cursor});if(!page||!Array.isArray(page.members)||typeof page.hasMore!=="boolean"||!(page.nextCursor===null||typeof page.nextCursor==="string")){sendJson(response,500,{error:"request_failed"});return true;}sendJson(response,200,page);}
  catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}return true;
 }
 async function dispatchAdminCleanupRoute(request,response,{operations,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
