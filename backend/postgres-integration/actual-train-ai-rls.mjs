@@ -20,8 +20,8 @@ async function asUser(pool, userId, fn, adminId = adminUserId) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SET LOCAL app.authenticated_user_id = $1", [userId]);
-    await client.query("SET LOCAL app.admin_user_id = $1", [adminId]);
+    await client.query("SELECT set_config('app.authenticated_user_id',$1,true)", [userId]);
+    await client.query("SELECT set_config('app.admin_user_id',$1,true)", [adminId]);
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
@@ -41,7 +41,6 @@ try {
       END IF;
     END $$;
   `);
-  await adminPool.query("ALTER ROLE " + roleName + " WITH LOGIN PASSWORD $1", [rolePassword]);
   await adminPool.query("GRANT USAGE ON SCHEMA public TO " + roleName);
   await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON admin_private_training_submissions, personal_ai_training_submissions TO " + roleName);
   await adminPool.query(
