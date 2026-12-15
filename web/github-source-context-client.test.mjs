@@ -34,6 +34,6 @@ test("source preview client never submits preview when CSRF token acquisition fa
  const original=globalThis.fetch,calls=[];t.after(()=>{globalThis.fetch=original;});
  globalThis.fetch=async(url)=>{calls.push(url);return response(503,{});};
  const client=createGitHubSourceContextClient();
- await assert.rejects(()=>client.preview({accountId:"a",repositoryId:"r",repositoryFullName:"o/r",ref:"a".repeat(40),selectedPaths:["README.md"]}),/Secure request validation/);
+ await assert.rejects(()=>client.preview({accountId:"a",repositoryId:"r",repositoryFullName:"o/r",ref:"a".repeat(40),selectedPaths:["README.md"]}),/secure session/);
  assert.deepEqual(calls,["/auth/csrf"]);
 });
