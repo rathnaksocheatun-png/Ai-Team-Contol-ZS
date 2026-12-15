@@ -3,6 +3,7 @@ import {PostgresProviderFailoverStore} from "./postgres-provider-failover-store.
 import {PostgresExecutionArtifactMetadataStore} from "./postgres-execution-artifact-metadata-store.mjs";
 import {createEncryptedExecutionArtifactStore} from "./encrypted-execution-artifact-store.mjs";
 import {createProviderStageExecutionAdapter} from "./provider-stage-execution-adapter.mjs";
+import {createPreferredProviderRecoveryAdapter} from "./preferred-provider-recovery-adapter.mjs";
 
 /**
  * Constructs trusted provider-stage dependencies without starting a worker,
@@ -12,7 +13,7 @@ import {createProviderStageExecutionAdapter} from "./provider-stage-execution-ad
  */
 export function createProductionProviderExecutionAdapters({
  pool,profileStore,gateway,artifactDriver,artifactEnvelopeCrypto,artifactCleanupQueue,
- buildPrompt,selectBackupProfile,maxArtifactBytes=400*1024
+ buildPrompt,selectBackupProfile,probePreferred=null,maxArtifactBytes=400*1024
 }={}){
  if(!pool||typeof pool.connect!=="function")throw new TypeError("A transactional PostgreSQL pool is required.");
  if(!profileStore||typeof profileStore.get!=="function"||typeof profileStore.list!=="function")throw new TypeError("An owner-scoped provider profile store is required.");
