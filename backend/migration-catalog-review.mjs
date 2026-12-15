@@ -48,7 +48,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "024_approved_plan_failover_binding.sql", prior: "023_provider_failover_evidence.sql", object: "task_provider_failover_outbox" },
     { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" },
     { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" },
-    { file: "027_private_train_ai_isolation.sql", prior: "001_initial_schema.sql", object: "app_users" }
+    { file: "027_private_train_ai_isolation.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "028_provider_failover_retry_budget.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -83,7 +84,10 @@ export function reviewMigrationCatalog(migrations) {
     { file: "027_private_train_ai_isolation.sql", fragment: "admin_user_id = NULLIF(current_setting('app.admin_user_id', true), '')::uuid" },
     { file: "027_private_train_ai_isolation.sql", fragment: "ALTER TABLE personal_ai_training_submissions FORCE ROW LEVEL SECURITY" },
     { file: "027_private_train_ai_isolation.sql", fragment: "sharing_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK (sharing_enabled = FALSE)" },
-    { file: "027_private_train_ai_isolation.sql", fragment: "CREATE TRIGGER personal_ai_training_identity_guard" }
+    { file: "027_private_train_ai_isolation.sql", fragment: "CREATE TRIGGER personal_ai_training_identity_guard" },
+    { file: "028_provider_failover_retry_budget.sql", fragment: "ADD COLUMN max_provider_failovers INTEGER NOT NULL DEFAULT 1" },
+    { file: "028_provider_failover_retry_budget.sql", fragment: "ADD COLUMN provider_failover_count INTEGER NOT NULL DEFAULT 0" },
+    { file: "028_provider_failover_retry_budget.sql", fragment: "CHECK (provider_failover_count <= max_provider_failovers)" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
