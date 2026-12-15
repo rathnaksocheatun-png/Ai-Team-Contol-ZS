@@ -75,3 +75,12 @@ button.source-browser-entry{cursor:pointer}button.source-browser-entry:hover{bor
 .source-browser-entry input{accent-color:#55d69a}.source-browser-entry .entry-name{min-width:0;flex:1;overflow-wrap:anywhere}.source-browser-entry .entry-size{color:#8fa9bf;font-size:10px;white-space:nowrap}
 .source-browser-selection{margin-top:10px;padding:10px;border:1px solid #2d4a3c;border-radius:9px;background:#0d1c19}
 #source-browser-refresh:disabled,#source-browser-up:disabled{opacity:.45;cursor:not-allowed}
+
+.source-browser-breadcrumbs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;color:#c6d5e8;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.source-browser-crumb{border:0;background:transparent;color:#a9d8c1;padding:3px 2px;cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:3px}
+.source-browser-crumb-current{color:#e8f2ee;font-weight:700}.source-browser-crumb-separator{color:#71869a}
+.source-browser-selected-list{display:grid;gap:6px;margin-top:8px;max-height:180px;overflow:auto}
+.source-browser-selected-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid #2c425e;border-radius:7px;background:#0b1422}
+.source-browser-selected-name{min-width:0;overflow-wrap:anywhere;color:#cbd9e8;font-size:11px}
+.source-browser-remove{flex:0 0 auto;border:1px solid #70434a;border-radius:6px;background:#24171c;color:#ffc2c7;padding:5px 8px;font-size:10px;cursor:pointer}
+.source-browser-list[aria-busy="true"]{opacity:.65;pointer-events:none}
