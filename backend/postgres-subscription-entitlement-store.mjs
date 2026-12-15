@@ -39,7 +39,7 @@ export class PostgresSubscriptionEntitlementStore{
     await client.query("COMMIT");began=false;return Object.freeze({duplicate:false,granted:false,reason:"intent_not_payable"});
    }
    await client.query("UPDATE subscription_checkout_intents SET status=$2,closed_at=now() WHERE id=$1",[intent.id,eventType==="payment.refunded"?"refunded":"chargeback"]);
-   if(intent.status==="paid")await client.query("UPDATE user_feature_entitlements SET status='revoked',updated_at=now() WHERE user_id=$1",[intent.user_id]);
+   if(intent.status==="paid")await client.query("UPDATE user_feature_entitlements SET status='revoked',updated_at=now() WHERE user_id=$1 AND source_checkout_intent_id=$2",[intent.user_id,intent.id]);
    await client.query("COMMIT");began=false;return Object.freeze({duplicate:false,granted:false,reason:"payment_reversed"});
   }catch(error){if(began)try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}
  }
