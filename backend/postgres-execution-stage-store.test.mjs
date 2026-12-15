@@ -194,7 +194,7 @@ test("claimStageAttempt creates a bounded initial provider attempt from the expl
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
-  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE execution_run_id"))return{rows:[]};
   if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("INSERT INTO task_execution_stage_attempts"))return{rows:[{id:attemptId,lease_expires_at:leaseUntil}]};
@@ -224,7 +224,7 @@ test("claimStageAttempt only retries a failed attempt after its failover outbox 
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
-  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[previous]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE execution_run_id"))return{rows:[previous]};
   if(sql.includes("SELECT id FROM task_provider_failover_outbox"))return{rows:[{id:"ffffffff-ffff-4fff-8fff-ffffffffffff"}]};
   if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backupProfile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:backupProfile,billing_mode:"free_tier"}]};
@@ -251,7 +251,7 @@ test("claimStageAttempt refuses failed-stage retry until outbox processing is du
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
-  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[previous]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE execution_run_id"))return{rows:[previous]};
   if(sql.includes("SELECT id FROM task_provider_failover_outbox"))return{rows:[]};
   return{rows:[]};
  },release(){}};
@@ -273,7 +273,7 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[runningStage]};
-  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[runningAttempt]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE execution_run_id"))return{rows:[runningAttempt]};
   if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backupProfile,billing_mode:"free_tier"}]};
   if(sql.includes("UPDATE task_execution_stage_attempts SET status='succeeded'"))return{rows:[{...runningAttempt,status:"succeeded"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completedStage]};
