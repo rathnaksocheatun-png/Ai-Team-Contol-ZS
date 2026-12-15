@@ -128,7 +128,36 @@ try {
   );
   assert.equal(budget.rows[0].provider_failover_count, 0, "lease reclaim must not consume provider failover budget");
   assert.equal(budget.rows[0].max_provider_failovers, 1);
-  process.stdout.write("Actual PostgreSQL attempt concurrency: idempotent duplicate claim, active-lease exclusion, lease reclaim, stale-worker fencing, and successful completion passed.\\n");
+
+  // A normal non-failover provider error is terminally recorded against the
+  // exact active attempt; it must not create a failover outbox event.
+  await pool.query(
+    "INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,max_attempts) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    ["80000000-0000-4000-8000-000000000009",runId,userId,"terminal-failure",2,"planner","60000000-0000-4000-8000-000000000001","ci-terminal-failure-stage-0009",2]
+  );
+  const failing = await store.claimStageAttempt({
+    executionRunId: runId, userId, stageId: "terminal-failure",
+    workerId: "ci-terminal-failure-worker",
+    idempotencyKey: "ci-terminal-failure-attempt-0009",
+    leaseMs: 30000
+  });
+  const failed = await store.failStageAttempt({
+    executionRunId: runId, userId, stageId: "terminal-failure",
+    attemptId: failing.id, workerId: "ci-terminal-failure-worker",
+    leaseToken: failing.leaseToken, failureCategory: "provider_error"
+  });
+  assert.equal(failed.status, "failed");
+  const failureState = await pool.query(
+    "SELECT s.status AS stage_status,a.status AS attempt_status,a.failure_category FROM task_execution_stages s JOIN task_execution_stage_attempts a ON a.execution_run_id=s.execution_run_id AND a.user_id=s.user_id AND a.stage_id=s.stage_id WHERE s.execution_run_id=$1 AND s.user_id=$2 AND s.stage_id='terminal-failure'",
+    [runId,userId]
+  );
+  assert.deepEqual([failureState.rows[0].stage_status,failureState.rows[0].attempt_status,failureState.rows[0].failure_category],["failed","failed","provider_error"]);
+  const failureOutbox = await pool.query(
+    "SELECT count(*)::int AS count FROM task_provider_failover_outbox WHERE execution_run_id=$1 AND user_id=$2 AND failed_stage_id='terminal-failure'",
+    [runId,userId]
+  );
+  assert.equal(failureOutbox.rows[0].count,0);
+  process.stdout.write("Actual PostgreSQL attempt concurrency: idempotent claims, heartbeat, reclaim, stale-worker fencing, completion, and terminal non-failover failure recording passed.\\n");
 } finally {
   await pool.end();
 }
