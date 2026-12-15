@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {createAITeamOrchestrator,validateTeamAssignments} from "./ai-team-orchestrator.mjs";
 import {MASTER_AI_COLLABORATION_PROMPT} from "./ai-team-master-prompt.mjs";
 const task={id:"task-1",status:"approved",prompt:"Improve accessibility",plan:"Add labels and keyboard tests",planDigest:createHash("sha256").update("Add labels and keyboard tests").digest("hex")};
-const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"p"+i,providerId,model:"test-model",status:"ready",enabled:true}));
+const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"p"+i,providerId,model:"test-model",status:"ready",enabled:true,billingMode:"free_tier"}));
 const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"p"+i}));
 const signal=()=>new AbortController().signal;
 test("requires exactly four unique verified profiles and all named roles",()=>{assert.equal(validateTeamAssignments({task,profiles,assignments}).length,4);assert.throws(()=>validateTeamAssignments({task,profiles,assignments:assignments.slice(0,3)}));assert.throws(()=>validateTeamAssignments({task,profiles,assignments:assignments.map(x=>({...x,profileId:"p0"}))}));assert.throws(()=>validateTeamAssignments({task,profiles:profiles.map((p,i)=>i===2?{...p,status:"error"}:p),assignments}));});
