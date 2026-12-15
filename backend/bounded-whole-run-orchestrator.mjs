@@ -59,7 +59,7 @@ export function createBoundedWholeRunOrchestrator({
 
     // Recover durable failover events before any retry claim. This closes the
     // crash window between recording a failed attempt and consuming its outbox.
-    const pendingEvents = await failoverStore.listPendingOutboxForRun(userId, executionRunId, MAX_STAGES);
+    const pendingEvents = await failoverStore.listPendingOutboxForRun(userId, executionRunId, MAX_STAGES * 4);
     for (const event of pendingEvents) {
       await checkCancellation();
       const processed = await failoverStore.processOutboxEvent({ eventId: event.eventId });
