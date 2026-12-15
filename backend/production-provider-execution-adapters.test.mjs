@@ -9,6 +9,7 @@ function deps(overrides={}){
   gateway:{async generate(){throw new Error("must not call during construction");}},
   artifactDriver:{privateBucket:true,async putPrivate(){return{created:true};},async getPrivate(){return null;},async deletePrivate(){return{deleted:true};}},
   artifactEnvelopeCrypto:{activeKeyVersion:"key-v1",async encrypt(){return{ciphertext:new Uint8Array([1]),keyVersion:"key-v1",algorithm:"AES-256-GCM"};},async decrypt(){return new Uint8Array();}},
+  artifactCleanupQueue:{async enqueue(){}},
   buildPrompt:async()=>({prompt:"approved prompt"}),
   selectBackupProfile:async()=>null,
   ...overrides
