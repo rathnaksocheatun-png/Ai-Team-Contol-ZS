@@ -88,6 +88,7 @@ test("cancellation prevents completion and clears incomplete leases",async()=>{
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
   if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("FOR UPDATE"))return{rows:[{status:"cancelling"}]};
+  if(sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'"))return{rows:[{id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='cancelled'")){stageUpdate=true;return{rows:[{stage_id:"plan"}]};}
   return{rows:[]};
  });
@@ -97,6 +98,8 @@ test("cancellation prevents completion and clears incomplete leases",async()=>{
  assert.equal(cancelled.cancelledCount,1);
  assert.equal(stageUpdate,true);
  assert.ok(calls.some(c=>c.sql.includes("lease_token=NULL")));
+ assert.ok(calls.some(c=>c.sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'")));
+ assert.ok(calls.findIndex(c=>c.sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'"))<calls.findIndex(c=>c.sql.includes("UPDATE task_execution_stages SET status='cancelled'")));
 });
 
 test("checkpoint verification is owner-, run-, stage- and digest-scoped",async()=>{
@@ -282,4 +285,55 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
  assert.equal(result.stage.status,"completed");
  assert.match(result.checkpoint.id,/^[0-9a-f-]{36}$/i);
  assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+
+test("claimStageAttempt idempotently replays the same live claim without inserting another attempt",async()=>{
+ const prior={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",execution_run_id:run,stage_id:"plan",attempt_number:1,role:"planner",provider_profile_id:profile,billing_mode:"free_tier",attempt_kind:"initial",retry_of_attempt_id:null,status:"running",worker_id:"worker-a",lease_token:token,lease_expires_at:"2099-01-01T00:00:00Z",lease_active:true};
+ const calls=[];
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[prior]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const replay=await store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",idempotencyKey:"attempt-initial-idempotency-01"});
+ assert.equal(replay.id,prior.id);
+ assert.equal(replay.leaseToken,token);
+ assert.equal(replay.attemptNumber,1);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
+});
+
+test("claimStageAttempt rejects an idempotency key replayed by another worker",async()=>{
+ const prior={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",execution_run_id:run,stage_id:"plan",attempt_number:1,role:"planner",provider_profile_id:profile,billing_mode:"free_tier",attempt_kind:"initial",retry_of_attempt_id:null,status:"running",worker_id:"worker-a",lease_token:token,lease_expires_at:"2099-01-01T00:00:00Z",lease_active:true};
+ const calls=[];
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[prior]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-initial-idempotency-01"}),/already used by a different or terminal provider attempt/);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
+});
+
+test("claimStageAttempt uses database lease state and refuses a live concurrent attempt",async()=>{
+ const calls=[];
+ const previous={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,status:"running",lease_active:true,provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[{...base,status:"running"}]};
+  if(sql.includes("ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE"))return{rows:[previous]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-new-idempotency-04"}),/unexpired lease/);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
 });
