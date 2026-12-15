@@ -113,7 +113,43 @@ try {
   );
   assert.equal(audit.rows[0].count, 1);
 
-  process.stdout.write("Actual PostgreSQL provider failure boundary: failed attempt retained, prior checkpoint reused, and one failover applied.\\n");
+  const retry = await stages.claimStageAttempt({
+    executionRunId,
+    userId,
+    stageId: failedStageId,
+    workerId: "ci-provider-retry-worker",
+    idempotencyKey: "ci-provider-retry-attempt-0008"
+  });
+  assert.equal(retry.attemptNumber, 2);
+  assert.equal(retry.attemptKind, "provider_failover");
+  assert.equal(retry.retryOfAttemptId, outbox.rows[0].failed_attempt_id);
+  assert.equal(retry.providerProfileId, backupProfileId);
+  assert.equal(retry.billingMode, "free_tier");
+
+  const completedRetry = await stages.completeStageAttempt({
+    executionRunId,
+    userId,
+    stageId: failedStageId,
+    attemptId: retry.id,
+    workerId: "ci-provider-retry-worker",
+    leaseToken: retry.leaseToken,
+    resultRef: "ci://retry-result/provider-failure-attempt",
+    outputDigest: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  });
+  assert.equal(completedRetry.attempt.status, "succeeded");
+  assert.equal(completedRetry.stage.status, "completed");
+  assert.equal(completedRetry.checkpoint.stageId, failedStageId);
+
+  const attempts = await pool.query(
+    "SELECT attempt_number,status,attempt_kind,provider_profile_id FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 ORDER BY attempt_number",
+    [executionRunId, userId, failedStageId]
+  );
+  assert.deepEqual(attempts.rows.map(x => [x.attempt_number,x.status,x.attempt_kind,x.provider_profile_id]), [
+    [1,"failed","initial",sourceProfileId],
+    [2,"succeeded","provider_failover",backupProfileId]
+  ]);
+
+  process.stdout.write("Actual PostgreSQL provider failure and retry lifecycle: failed attempt retained, safe checkpoint reused, substitute provider retried once, and logical stage completed.\\n");
 } finally {
   await pool.end();
 }
