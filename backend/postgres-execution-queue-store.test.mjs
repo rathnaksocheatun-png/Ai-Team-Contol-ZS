@@ -30,8 +30,8 @@ function fixture({authorizationStatus="admitted",authorizationPlan=planDigest,au
    return{rows:[{...run,status:params[2]?.[0]??"running",worker_id:params[1],lease_expires_at:new Date(Date.now()+30000)}]};
   }
   if(sql.includes("RETURNING id,lease_expires_at"))return{rows:[{id:"run-1",lease_expires_at:new Date(Date.now()+30000)}],rowCount:1};
-  if(sql.includes("RETURNING id,status,attempt_count,failure_code,next_attempt_at"))return{rows:[{id:"run-1",status:"completed",attempt_count:1}],rowCount:1};
   if(sql.includes("SET status='cancelled'"))return{rows:[{id:"run-1",status:"cancelled",attempt_count:1}],rowCount:1};
+  if(sql.includes("RETURNING id,status,attempt_count,failure_code,next_attempt_at"))return{rows:[{id:"run-1",status:"completed",attempt_count:1}],rowCount:1};
   return{rows:[],rowCount:0};
  },release(){calls.push({sql:"RELEASE"});}};
  return{calls,pool:{async query(sql,params){calls.push({sql,params});return{rows:[]};},async connect(){return client;}}};
