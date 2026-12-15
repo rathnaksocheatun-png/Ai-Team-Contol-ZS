@@ -53,7 +53,7 @@ function validOptionalBoundedInteger(env, name, minimum, maximum) {
   const raw = env[name];
   if (typeof raw !== "string") return false;
   const value = raw.trim();
-  if (!/^\\d+$/.test(value)) return false;
+  if (!/^[0-9]+$/.test(value)) return false;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= minimum && parsed <= maximum;
 }
