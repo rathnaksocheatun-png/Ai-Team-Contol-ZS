@@ -4,6 +4,7 @@ import {PostgresExecutionArtifactMetadataStore} from "./postgres-execution-artif
 import {createEncryptedExecutionArtifactStore} from "./encrypted-execution-artifact-store.mjs";
 import {createProviderStageExecutionAdapter} from "./provider-stage-execution-adapter.mjs";
 import {createPreferredProviderRecoveryAdapter} from "./preferred-provider-recovery-adapter.mjs";
+import {createApprovedExecutionContextLoader} from "./approved-execution-context-loader.mjs";
 
 /**
  * Constructs trusted provider-stage dependencies without starting a worker,
@@ -21,6 +22,7 @@ export function createProductionProviderExecutionAdapters({
  if(Boolean(artifactDriver)!==Boolean(artifactEnvelopeCrypto))throw new TypeError("Private artifact driver and envelope crypto must be supplied together.");
  if(!artifactDriver||!artifactEnvelopeCrypto)throw new Error("Private encrypted execution artifact storage is not configured.");
  if(!artifactCleanupQueue||typeof artifactCleanupQueue.enqueue!=="function")throw new Error("Durable execution artifact cleanup queue is not configured.");
+ const loadContext=createApprovedExecutionContextLoader({pool,profileStore});
  const stageStore=new PostgresExecutionStageStore({pool});
  const failoverStore=new PostgresProviderFailoverStore({pool});
  const metadataStore=new PostgresExecutionArtifactMetadataStore({pool});
@@ -33,5 +35,5 @@ export function createProductionProviderExecutionAdapters({
  const reconcileProviderAssignments=probePreferred===null?null:createPreferredProviderRecoveryAdapter({
   profileStore,failoverStore,stageStore,probePreferred
  });
- return Object.freeze({stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,reconcileProviderAssignments,workerActivation:"disabled"});
+ return Object.freeze({loadContext,stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,reconcileProviderAssignments,workerActivation:"disabled"});
 }
