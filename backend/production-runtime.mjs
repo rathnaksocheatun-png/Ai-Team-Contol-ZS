@@ -96,11 +96,11 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
 
   const userStore = new PostgresUserStore({ pool });
   const subscriptionStore = new PostgresSubscriptionEntitlementStore({ pool });
+  const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
   if (Boolean(officeStorageDriver) !== Boolean(officeEnvelopeCrypto)) throw new TypeError("Both private office storage driver and envelope crypto adapters are required together.");
   const officeFileQuarantineRepository = officeStorageDriver ? new PostgresOfficeFileQuarantineRepository({ pool }) : null;
   const officeStorage = officeStorageDriver ? createSecureOfficeObjectStorageAdapter({ driver: officeStorageDriver, envelopeCrypto: officeEnvelopeCrypto }) : null;
   const officeFileUploadApi = officeStorage ? createOfficeFileUploadApi({ quarantineRepository: officeFileQuarantineRepository, storage: officeStorage, featureAccess }) : null;
-  const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
   const subscriptionApi = createSubscriptionEntitlementApi({ store: subscriptionStore });
   const profileStore = new PostgresProviderProfileStore({ pool });
   const secretStorage = new PostgresEncryptedSecretStorage({ pool });
