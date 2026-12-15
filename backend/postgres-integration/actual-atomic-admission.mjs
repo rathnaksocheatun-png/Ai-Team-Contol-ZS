@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import pg from "pg";
+import { PostgresExecutionAdmissionStore } from "../postgres-execution-admission-store.mjs";
+import { PostgresExecutionConfirmationStore } from "../postgres-execution-confirmation-store.mjs";
+
+const { Pool } = pg;
+const pool = new Pool({
+  host: process.env.PGHOST,
+  port: Number(process.env.PGPORT || 5432),
+  user: process.env.PGUSER,
+  password: process.env.PGPASSWORD,
+  database: process.env.PGDATABASE,
+  max: 8,
+  connectionTimeoutMillis: 5000,
+  idleTimeoutMillis: 5000
+});
+const ownerId = "10000000-0000-4000-8000-000000000001";
+const taskId = "30000000-0000-4000-8000-000000000001";
+const githubAccountId = "20000000-0000-4000-8000-000000000001";
+const planDigest = "e".repeat(64);
+const assignments = { planner: "ci-profile", reviewer: "ci-reviewer" };
+const assignmentDigest = createHash("sha256").update(JSON.stringify(assignments)).digest("hex");
+const confirmationStore = new PostgresExecutionConfirmationStore({ pool });
+const admissionStore = new PostgresExecutionAdmissionStore({ pool });
+
+const digest = value => createHash("sha256").update(value).digest("hex");
+
+async function seedBuildEntitlement() {
+  const checkoutId = randomUUID();
+  await pool.query(
+    `INSERT INTO subscription_checkout_intents
+      (id,user_id,provider,plan_id,amount_minor,currency,status,created_at,expires_at,paid_at)
+     VALUES ($1,$2,'ci_fixture','monthly_1m',99,'USD','paid',now()-interval '1 minute',now()+interval '1 day',now())`,
+    [checkoutId,ownerId]
+  );
+  await pool.query(
+    `INSERT INTO user_feature_entitlements
+      (user_id,feature_key,status,starts_at,expires_at,source_checkout_intent_id)
+     VALUES ($1,'build','active',now()-interval '1 minute',now()+interval '1 day',$2)
+     ON CONFLICT (user_id,feature_key) DO UPDATE SET status='active',
+       starts_at=EXCLUDED.starts_at,expires_at=EXCLUDED.expires_at,
+       source_checkout_intent_id=EXCLUDED.source_checkout_intent_id,updated_at=now()`,
+    [ownerId,checkoutId]
+  );
+}
+
+async function createPendingRun() {
+  const runId = randomUUID();
+  await pool.query(
+    `INSERT INTO task_execution_runs
+      (id,task_id,user_id,github_account_id,repository_id,repository_full_name,
+       plan_sha256,assignments,status,expires_at)
+     VALUES ($1,$2,$3,$4,'repo-ci-atomic','ci-owner-a/atomic-admission',
+       $5,$6::jsonb,'awaiting_execution_confirmation',now()+interval '10 minutes')`,
+    [runId,taskId,ownerId,githubAccountId,planDigest,JSON.stringify(assignments)]
+  );
+  return runId;
+}
+
+async function issueChallenge(runId, token) {
+  const createdAt = new Date();
+  await confirmationStore.create({
+    tokenHash: digest(token), userId: ownerId, runId, planDigest,
+    assignmentDigest, createdAt: createdAt.toISOString(),
+    expiresAt: new Date(createdAt.getTime()+5*60_000).toISOString()
+  });
+  return {
+    userId: ownerId, runId, challengeHash: digest(token), planDigest,
+    assignmentDigest, policyVersion: "phase169.v1",
+    acknowledgedNoProviderCalls: true,
+    acknowledgedNoGithubWrites: true
+  };
+}
+
+try {
+  await seedBuildEntitlement();
+
+  // Two real concurrent PostgreSQL sessions race for one run/challenge.
+  // Row locking means one complete transaction wins; the other observes queued.
+  const runId = await createPendingRun();
+  const input = await issueChallenge(runId,"ci-atomic-admission-concurrent-token");
+  const attempts = await Promise.allSettled([
+    admissionStore.admit(input),
+    admissionStore.admit(input)
+  ]);
+  assert.equal(attempts.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal(attempts.filter(x=>x.status==="rejected").length,1);
+
+  const state = await pool.query(
+    `SELECT r.status,
+       (SELECT count(*)::int FROM task_execution_authorizations a WHERE a.execution_run_id=r.id) AS auth_count,
+       (SELECT count(*)::int FROM task_execution_admission_outbox o WHERE o.execution_run_id=r.id) AS outbox_count,
+       (SELECT count(*)::int FROM execution_confirmation_challenges c WHERE c.run_id=r.id) AS challenge_count
+     FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2`,
+    [runId,ownerId]
+  );
+  assert.deepEqual(
+    [state.rows[0].status,state.rows[0].auth_count,state.rows[0].outbox_count,state.rows[0].challenge_count],
+    ["queued",1,1,0]
+  );
+
+  // Cancellation that commits first must reject admission without consuming
+  // the challenge or creating partial authorization/outbox rows.
+  const cancelledRunId = await createPendingRun();
+  const cancelledInput = await issueChallenge(cancelledRunId,"ci-atomic-admission-cancel-token");
+  await pool.query(
+    `UPDATE task_execution_runs
+     SET status='cancelled',cancelled_at=now(),updated_at=now()
+     WHERE id=$1 AND user_id=$2 AND status='awaiting_execution_confirmation'`,
+    [cancelledRunId,ownerId]
+  );
+  await assert.rejects(admissionStore.admit(cancelledInput),/Run is unavailable/);
+  const cancelledState = await pool.query(
+    `SELECT r.status,
+       (SELECT count(*)::int FROM task_execution_authorizations a WHERE a.execution_run_id=r.id) AS auth_count,
+       (SELECT count(*)::int FROM task_execution_admission_outbox o WHERE o.execution_run_id=r.id) AS outbox_count,
+       (SELECT count(*)::int FROM execution_confirmation_challenges c WHERE c.run_id=r.id) AS challenge_count
+     FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2`,
+    [cancelledRunId,ownerId]
+  );
+  assert.deepEqual(
+    [cancelledState.rows[0].status,cancelledState.rows[0].auth_count,cancelledState.rows[0].outbox_count,cancelledState.rows[0].challenge_count],
+    ["cancelled",0,0,1]
+  );
+
+  process.stdout.write("Atomic PostgreSQL admission: concurrent duplicate approval produced one authorization, one queue transition, one outbox event; pre-existing cancellation rejected admission without consuming the challenge.\\n");
+} finally {
+  await pool.end();
+}
