@@ -26,7 +26,7 @@ test("creates a draft task bound to one account, repository, Build project type,
   const task = createTask(input);
   assert.equal(task.status, "draft");
   assert.equal(task.repositoryFullName, input.repositoryFullName);
-  assert.equal(task.projectType, "website");
+  assert.equal(task.projectType, "website");\n  assert.equal(task.taskDescription,input.taskDescription);
   assert.match(task.planDigest, /^[a-f0-9]{64}$/);
   assert.equal(task.approvedAt, null);
 });
@@ -73,4 +73,10 @@ test("cancellation is represented as a request before terminal cancellation", ()
 
 test("rejects project types outside Website, App, Mini App, and Bot", () => {
   for (const projectType of ["game_account_store", "design_slide", "unknown"]) assert.throws(() => createTask({ ...input, projectType }), /projectType/);
+});
+
+
+test("task description is required to be non-empty and bounded",()=>{
+ assert.throws(()=>createTask({...input,taskDescription:""}),/taskDescription/);
+ assert.throws(()=>createTask({...input,taskDescription:"x".repeat(6001)}),/taskDescription/);
 });
