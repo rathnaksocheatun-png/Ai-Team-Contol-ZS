@@ -82,10 +82,17 @@ export class PostgresExecutionStageStore {
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
- async completeStage({executionRunId,userId,stageId,workerId,leaseToken,resultRef,outputDigest}) {
+ async completeStage({executionRunId,userId,stageId,workerId,leaseToken,resultRef,outputDigest,failoverIntent=null}) {
   const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
   const stage=text(stageId,"stageId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
-  const ref=text(resultRef,"resultRef",512),hash=digest(outputDigest),checkpointId=randomUUID(),c=await this.pool.connect();
+  const ref=text(resultRef,"resultRef",512),hash=digest(outputDigest),checkpointId=randomUUID();
+  let intent=null;
+  if(failoverIntent!==null){
+   if(!failoverIntent||!new Set(["rate_limited","quota_exceeded"]).has(failoverIntent.reason))throw new TypeError("Failover intent reason is invalid.");
+   if(!Number.isSafeInteger(failoverIntent.expectedAssignmentVersion)||failoverIntent.expectedAssignmentVersion<1)throw new TypeError("Failover intent expectedAssignmentVersion is invalid.");
+   intent={id:randomUUID(),nextProfileId:uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId"),reason:failoverIntent.reason,correlationId:text(failoverIntent.correlationId,"failoverIntent.correlationId",128),expectedVersion:failoverIntent.expectedAssignmentVersion};
+  }
+  const c=await this.pool.connect();
   try{
    await c.query("BEGIN");
    const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
@@ -93,8 +100,14 @@ export class PostgresExecutionStageStore {
    const updated=await c.query("UPDATE task_execution_stages SET status='completed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,result_ref=$6,output_digest=$7,checkpoint_id=$8,completed_at=now(),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS(SELECT 1 FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2 AND r.status='running') RETURNING *",
     [run,owner,stage,worker,token,ref,hash,checkpointId]);
    if(!updated.rows?.length)throw new Error("Stage lease is stale, expired, cancelled, or owned by another worker.");
+   let outboxEvent=null;
+   if(intent){
+    const completed=updated.rows[0];
+    await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[intent.id,run,owner,completed.role,stage,intent.expectedVersion,intent.nextProfileId,intent.reason,intent.correlationId]);
+    outboxEvent=Object.freeze({id:intent.id,status:"pending",correlationId:intent.correlationId});
+   }
    await c.query("COMMIT");
-   return Object.freeze({stage:map(updated.rows[0]),checkpoint:Object.freeze({id:checkpointId,executionRunId:run,userId:owner,stageId:stage,outputDigest:hash})});
+   return Object.freeze({stage:map(updated.rows[0]),checkpoint:Object.freeze({id:checkpointId,executionRunId:run,userId:owner,stageId:stage,outputDigest:hash}),outboxEvent});
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
