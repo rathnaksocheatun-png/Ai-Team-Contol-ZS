@@ -22,7 +22,7 @@ function statusFor(error) {
 function normalizeEntry(item, parent) {
   if (!item || typeof item.path !== "string" || !["dir", "file"].includes(item.type)) return null;
   const path = item.path;
-  if (!safePath(path) || (parent && !(path.startsWith(parent + "/") && !path.slice(parent.length + 1).includes("/")))) return null;
+  if (!safePath(path) || (parent ? !(path.startsWith(parent + "/") && !path.slice(parent.length + 1).includes("/")) : path.includes("/"))) return null;
   if (item.type === "dir") return Object.freeze({ name: path.split("/").at(-1), path, type: "directory" });
   try { validateRepositorySourceSelection([path]); } catch { return null; }
   if (!Number.isSafeInteger(item.size) || item.size < 1 || item.size > SOURCE_CONTEXT_LIMITS.maxFileBytes) return null;
