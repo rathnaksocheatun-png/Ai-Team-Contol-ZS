@@ -37,6 +37,7 @@ import { ProviderSecretCleanupOperations } from "./provider-secret-cleanup-opera
 import { createSingleAdminAuthorizer } from "./single-admin-authorizer.mjs";
 import { createPrivateIdentityPolicy } from "./private-identity-access.mjs";
 import { PrivateMemberDashboard } from "./private-member-dashboard.mjs";
+import { PostgresSubscriptionEntitlementStore } from "./postgres-subscription-entitlement-store.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -89,6 +90,8 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   if (typeof authRateLimiter !== "function") throw new TypeError("A shared authentication rate limiter is required.");
 
   const userStore = new PostgresUserStore({ pool });
+  const subscriptionStore = new PostgresSubscriptionEntitlementStore({ pool });
+  const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
   const profileStore = new PostgresProviderProfileStore({ pool });
   const secretStorage = new PostgresEncryptedSecretStorage({ pool });
   const vault = new AesGcmVault({ masterKey: config.vaultMasterKey, storage: secretStorage });
@@ -140,14 +143,14 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const accountApi = createGitHubAccountRepositoryApi({ accountStore: githubAccountStore, createInstallationClient: async ({ account }) => githubAdapter.createInstallationClient({ installationId: account.installationId }) });
     githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest, verifyCsrfToken: csrf.verifyCsrfToken });
     taskStore = new PostgresTaskStore({ pool });
-    taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway });
+    taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway, featureAccess });
     executionRunStore = new PostgresExecutionRunStore({ pool });
     executionConfirmationStore = new PostgresExecutionConfirmationStore({ pool });
     const confirmationService = createExecutionConfirmationService({ store: executionConfirmationStore });
     executionQueueStore = new PostgresExecutionQueueStore({ pool, verifyExecutionConfirmation: async () => false });
     executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: async () => { throw new Error("execution_handler_not_configured"); } });
-    const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore });
-    const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService });
+    const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore, featureAccess });
+    const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService, featureAccess });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
   const privateMemberDashboard = new PrivateMemberDashboard({ pool, issuer: config.oidcIssuer, adminSubject: config.adminOidcSubject, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
@@ -164,7 +167,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
