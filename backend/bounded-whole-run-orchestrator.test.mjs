@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBoundedWholeRunOrchestrator } from "./bounded-whole-run-orchestrator.mjs";
 
-function fixture({ pending = [], cancelAfterFirst = false } = {}) {
+function fixture({ pending = [], cancelAfterFirst = false, reconcileProviderAssignments = null } = {}) {
   const calls = [];
   const stages = [
     { stageId: "plan", sequenceNo: 1, role: "planner", status: "pending", maxAttempts: 3 },
@@ -58,7 +58,7 @@ function fixture({ pending = [], cancelAfterFirst = false } = {}) {
   const orchestrator = createBoundedWholeRunOrchestrator({
     stageStore, failoverStore, queueStore,
     loadContext: async () => ({ userId: "owner-1", executionRunId: "run-1" }),
-    executeAttempt: async () => ({ status: "success", resultRef: "results/output", outputDigest: "a".repeat(64) }),
+    executeAttempt: async () => ({ status: "success", resultRef: "results/output", outputDigest: "a".repeat(64) }),\n    reconcileProviderAssignments,
     heartbeatIntervalMs: 1000,
     leaseMs: 2000
   });
@@ -149,4 +149,12 @@ test("invalid stage output is terminally recorded and cannot complete the run", 
   );
   assert.ok(base.calls.includes("fail:plan"));
   assert.equal(base.stages[0].status, "failed");
+});
+
+
+test("preferred provider recovery callback runs only after a durable stage checkpoint",async()=>{
+ const calls=[];
+ const {orchestrator}=fixture({reconcileProviderAssignments:async({stage})=>{calls.push("reconcile:"+stage.stageId);}});
+ await orchestrator.execute({run,signal:new AbortController().signal});
+ assert.deepEqual(calls,["reconcile:plan","reconcile:build"]);
 });
