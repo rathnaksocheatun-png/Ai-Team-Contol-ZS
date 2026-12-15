@@ -89,3 +89,20 @@ test("replaying a cancelled outbox event remains cancelled",async()=>{
  assert.equal(calls.length,3);
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
 });
+
+test("checkpoint verification is restricted to the assignment role",async()=>{
+ const calls=[];
+ const c={async query(sql,params){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};
+  if(sql.includes("SELECT stage_id FROM task_execution_stages"))return{rows:[]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"wrong-role-checkpoint",expectedVersion:1,checkpointId:"66666666-6666-4666-8666-666666666666"}),/not backed by a completed/);
+ const verification=calls.find(x=>x.sql.includes("SELECT stage_id FROM task_execution_stages"));
+ assert.match(verification.sql,/role=\\$4/);
+ assert.equal(verification.params[3],"planner");
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+});
