@@ -115,6 +115,7 @@ function applyPaidFeatureState(feature,enabled){
  if(nav){nav.classList.toggle("nav-locked",!enabled);nav.href=enabled?(feature==="build"?"#build":"#design-slide"):"#paid-access";nav.setAttribute("aria-label",feature==="build"?"Build": "Design Slide");const badge=nav.querySelector(".nav-lock");if(badge)badge.textContent=enabled?"ACTIVE":"LOCKED";}
  for(const panel of document.querySelectorAll('[data-paid-feature="'+feature+'"]')){panel.classList.toggle("subscription-locked",!enabled);const overlay=panel.querySelector(".subscription-overlay");if(overlay)overlay.hidden=enabled;}
 }
+for(const nav of [byId("nav-build"),byId("nav-design-slide")]){nav?.addEventListener("click",event=>{if(nav.classList.contains("nav-locked")){event.preventDefault();byId("paid-access")?.scrollIntoView({behavior:"smooth",block:"start"});}});}
 async function loadSubscriptionStatus(){
  try{
   const response=await fetch("/api/subscription/status",{credentials:"same-origin",headers:{Accept:"application/json"}});
