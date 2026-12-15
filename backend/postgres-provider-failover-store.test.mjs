@@ -66,3 +66,15 @@ test("outbox event with stale assignment version rolls back without marking proc
  assert.equal(calls.at(-1).sql,"ROLLBACK");
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_failover_outbox SET status='processed'")),false);
 });
+
+test("pending outbox event is cancelled instead of switching provider after run cancellation",async()=>{
+ const calls=[];
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",status:"pending"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};if(sql.includes("UPDATE task_provider_failover_outbox SET status='cancelled'"))return{rows:[{id:event.id}]};return{rows:[]};},release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.processOutboxEvent({eventId:event.id});
+ assert.equal(result.status,"cancelled");
+ assert.ok(calls.some(x=>x.sql.includes("status='cancelled'")));
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
