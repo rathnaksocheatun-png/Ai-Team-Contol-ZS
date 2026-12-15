@@ -29,16 +29,23 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, featu
       typeof quarantineRepository.markStored !== "function" ||
       typeof quarantineRepository.markStorageFailed !== "function" ||
       typeof quarantineRepository.markReconciliationRequired !== "function" ||
-      !storage || typeof storage.put !== "function") {
+      !storage || typeof storage.put !== "function" || typeof featureAccess !== "function") {
     fail("office_upload_dependencies_unavailable", 503);
   }
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1024 || maxBytes > MAX_BYTES) {
     fail("office_upload_limit_invalid", 500);
   }
 
+  async function requireDesignSlide(userId) {
+    let allowed = false;
+    try { allowed = await featureAccess({ userId, featureKey: "design_slide" }) === true; } catch {}
+    if (!allowed) fail("subscription_required", 403);
+  }
+
   async function upload({ auth, sourceType, expectedSha256, bytes }) {
     const ownerUserId = auth?.userId;
     if (!UUID.test(ownerUserId || "")) fail("unauthorized", 401);
+    await requireDesignSlide(ownerUserId);
     if (!TYPES.has(sourceType) || !SHA256.test(expectedSha256 || "") ||
         !(bytes instanceof Uint8Array) || bytes.byteLength < 16 ||
         bytes.byteLength > maxBytes) {
@@ -105,6 +112,7 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, featu
   async function getMetadata({ auth, fileId }) {
     const ownerUserId = auth?.userId;
     if (!UUID.test(ownerUserId || "") || !OPAQUE_ID.test(fileId || "")) fail("invalid_request", 400);
+    await requireDesignSlide(ownerUserId);
     const file = await quarantineRepository.getOwnedFile({ ownerUserId, fileId });
     if (!file) fail("not_found", 404);
     return Object.freeze({
@@ -120,6 +128,8 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, featu
 
 export const OFFICE_FILE_UPLOAD_API_CONTRACT = Object.freeze({
   enabled: false,
+  paidFeatureKey: "design_slide",
+  entitlementRequiredForUploadAndRead: true,
   authenticationRequired: true,
   csrfRequired: true,
   ownerFromVerifiedSessionOnly: true,
