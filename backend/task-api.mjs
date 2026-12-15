@@ -3,7 +3,7 @@ function principal(request){const userId=request?.auth?.userId;if(typeof userId!
 function body(request){if(!request?.body||typeof request.body!=="object"||Array.isArray(request.body)){const e=new Error("JSON body required.");e.statusCode=400;throw e;}return request.body;}
 function fail(error){if(error?.statusCode===401)return{status:401,body:{error:"unauthorized"}};if(error?.statusCode===404)return{status:404,body:{error:"not_found"}};if(error?.statusCode===403)return{status:403,body:{error:"forbidden"}};if(error instanceof TypeError||error?.statusCode===400)return{status:400,body:{error:"invalid_request"}};if(error?.code==="provider_not_ready")return{status:409,body:{error:"provider_not_ready"}};if(error?.code==="github_account_not_found")return{status:404,body:{error:"github_account_not_found"}};return{status:409,body:{error:"task_request_rejected"}};}
 async function run(fn){try{return await fn();}catch(error){return fail(error);}}
-function publicTask(task){return{id:task.id,githubAccountId:task.githubAccountId,repositoryId:task.repositoryId,repositoryFullName:task.repositoryFullName,plan:task.plan,planDigest:task.planDigest,status:task.status,createdAt:task.createdAt,approvedAt:task.approvedAt};}
+function publicTask(task){return{id:task.id,githubAccountId:task.githubAccountId,repositoryId:task.repositoryId,repositoryFullName:task.repositoryFullName,projectType:task.projectType,plan:task.plan,planDigest:task.planDigest,status:task.status,createdAt:task.createdAt,approvedAt:task.approvedAt};}
 export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess}){
  if(!taskStore||!accountStore||!accountApi||!profileStore||!gateway)throw new TypeError("Task, GitHub, provider stores and gateway are required.");
  const requireBuild=async userId=>{if(typeof featureAccess!=="function")return;let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(new Error("Build subscription is required."),{statusCode:403});};
@@ -13,6 +13,7 @@ export function createTaskApi({taskStore,accountStore,accountApi,profileStore,ga
   plan:request=>run(async()=>{
    const userId=principal(request);await requireBuild(userId);const input=body(request);
    if(typeof input.prompt!=="string"||!input.prompt.trim()||input.prompt.length>6000)throw new TypeError("Task description must be 1–6000 characters.");
+   const projectType=String(input.projectType??"");if(!["website","app","mini_app","bot"].includes(projectType))throw new TypeError("Choose Website, App, Mini App, or Bot as the Build project type.");
    if(typeof input.providerProfileId!=="string"||!input.providerProfileId.trim()||input.providerProfileId.length>128)throw new TypeError("Choose a verified AI provider.");
    const githubAccountId=String(input.githubAccountId??"").trim(),repositoryId=String(input.repositoryId??"").trim(),repositoryFullName=String(input.repositoryFullName??"").trim();
    if(!githubAccountId||!repositoryId||!repositoryFullName)throw new TypeError("Choose a GitHub account and repository first.");
@@ -31,11 +32,12 @@ export function createTaskApi({taskStore,accountStore,accountApi,profileStore,ga
     "Return a concise Markdown plan with: Goal, Scope, Steps, Files/areas likely affected, Tests/verification, Risks and explicit human review points.",
     "Do not invent repository files or claim you inspected the repository. State assumptions clearly.",
     "User task:",input.prompt.trim(),
+    "Build project type:",projectType,
     "Selected target:",repositoryFullName
    ].join("\n\n");
    const generated=await gateway.generate({userId,profiles,profileId:profile.id,prompt,maxOutputTokens:1800,timeoutMs:45000});
    if(typeof generated?.content!=="string"||!generated.content.trim())throw new Error("Planner returned no plan.");
-   const task=createTask({userId,githubAccountId,repositoryId,repositoryFullName,plan:generated.content.trim()});
+   const task=createTask({userId,githubAccountId,repositoryId,repositoryFullName,projectType,plan:generated.content.trim()});
    await taskStore.createDraft(task);
    return{status:201,body:{task:publicTask(task),provider:{providerId:generated.providerId,model:generated.model}}};
   }),
