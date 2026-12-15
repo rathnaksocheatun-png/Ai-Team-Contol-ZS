@@ -4,6 +4,7 @@ const MAX_BODY_BYTES=16*1024;
 const PROFILE_PATH=/^\/api\/providers\/([A-Za-z0-9_-]{1,128})(?:\/(credential|verify|models|model|billing-mode))?$/i;
 function sendJson(response,statusCode,payload,extraHeaders={}){response.writeHead(statusCode,{...SECURITY_HEADERS,"Content-Type":"application/json; charset=utf-8",...extraHeaders});response.end(JSON.stringify(payload));}
 function readJsonBody(request){return new Promise((resolve,reject)=>{const contentType=request.headers["content-type"]??"";if(!/^application\/json(?:\s*;|$)/i.test(contentType)){const e=new Error("JSON content type required.");e.statusCode=415;reject(e);return;}let size=0,settled=false;const chunks=[];request.on("data",chunk=>{if(settled)return;size+=chunk.length;if(size>MAX_BODY_BYTES){settled=true;const e=new Error("Request body too large.");e.statusCode=413;reject(e);request.resume();return;}chunks.push(chunk);});request.on("end",()=>{if(settled)return;settled=true;if(!chunks.length){resolve({});return;}try{const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();resolve(body);}catch{const e=new Error("Invalid JSON body.");e.statusCode=400;reject(e);}});request.on("error",reject);});}
+async function readRawBody(request,maxBytes){const declared=Number(request.headers["content-length"]);if(!Number.isSafeInteger(declared)||declared<16||declared>maxBytes){const e=new Error("Raw file body size is invalid.");e.statusCode=declared>maxBytes?413:400;throw e;}const chunks=[];let size=0;for await(const chunk of request){size+=chunk.length;if(size>maxBytes){const e=new Error("Raw file body is too large.");e.statusCode=413;throw e;}chunks.push(chunk);}if(size!==declared){const e=new Error("Raw file body length mismatch.");e.statusCode=400;throw e;}return new Uint8Array(Buffer.concat(chunks,size));}
 function routeError(error){const status=error?.code==="unauthorized"?401:error?.code==="forbidden"?403:([400,401,403,404,413,415].includes(error?.statusCode)?error.statusCode:500);const code=status===401?"unauthorized":status===403?"forbidden":status===404?"not_found":status===413?"payload_too_large":status===415?"unsupported_media_type":status===400?"invalid_request":"request_failed";return{status,body:{error:code}};}
 function matchProviderRoute(pathname,method){if(pathname==="/api/providers"&&method==="GET")return{action:"list"};if(pathname==="/api/providers/generate"&&method==="POST")return{action:"generate"};if(pathname==="/api/providers"&&method==="POST")return{action:"add"};const m=pathname.match(PROFILE_PATH);if(!m)return null;const[,profileId,suffix]=m;if(!suffix&&method==="DELETE")return{action:"remove",profileId};if(suffix==="credential"&&method==="PUT")return{action:"replace",profileId};if(suffix==="billing-mode"&&method==="PUT")return{action:"setBillingMode",profileId};if(suffix==="verify"&&method==="POST")return{action:"verify",profileId};if(suffix==="models"&&method==="GET")return{action:"listModels",profileId};if(suffix==="model"&&method==="PUT")return{action:"selectModel",profileId};return{action:"methodNotAllowed"};}
 async function allowedByLimiter(limiter,request,action){if(typeof limiter!=="function")return true;return await limiter({request,action})===true;}
@@ -164,6 +165,28 @@ async function dispatchPaymentWebhookRoute(request,response,{paymentWebhook,isSe
  return true;
 }
 
+const OFFICE_FILE_PATH=/^\/api\/design-slide\/files(?:\/([A-Za-z0-9_-]{1,128}))?$/;
+async function dispatchOfficeFileRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(OFFICE_FILE_PATH);if(!match)return false;
+ const fileId=match[1]??null,isUpload=request.method==="POST"&&!fileId,isRead=request.method==="GET"&&Boolean(fileId);
+ if(!isUpload&&!isRead){sendJson(response,405,{error:"method_not_allowed"},{Allow:fileId?"GET":"POST"});return true;}
+ if(!api||typeof authenticate!=="function"){sendJson(response,503,{error:"office_file_upload_unavailable"});return true;}
+ const origin=request.headers.origin;
+ if((isUpload&&!browserOriginAllowed(request,allowedOrigin))||(!isUpload&&!browserReadOriginAllowed(request,allowedOrigin))){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(isUpload){
+   if(!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+   if((request.headers["content-type"]??"").split(";")[0].trim().toLowerCase()!=="application/octet-stream"){sendJson(response,415,{error:"unsupported_media_type"});return true;}
+   const sourceType=String(request.headers["x-file-type"]??""),expectedSha256=String(request.headers["x-content-sha256"]??"");
+   const bytes=await readRawBody(request,api.maxBytes??(50*1024*1024));
+   const result=await api.upload({auth:request.auth,sourceType,expectedSha256,bytes});
+   sendJson(response,201,result);return true;
+  }
+  const result=await api.getMetadata({auth:request.auth,fileId});sendJson(response,200,result);return true;
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);return true;}
+}
 async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authenticate,allowedOrigin,isSecureRequest}){
  const url=new URL(request.url,"http://localhost");
  if(!["/api/subscription/status","/api/subscriptions/me"].includes(url.pathname))return false;
@@ -199,7 +222,7 @@ export function createBackendServer(options={}){
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   return sendJson(response,404,{error:"not_found"});
  }catch{if(!response.headersSent)sendJson(response,500,{error:"request_failed"});else response.destroy();}}, {maxHeaderSize:8*1024});
- server.headersTimeout=5000;server.requestTimeout=15000;server.keepAliveTimeout=5000;return server;
+ server.headersTimeout=5000;server.requestTimeout=options.officeFileUploadApi?120000:15000;server.keepAliveTimeout=5000;return server;
 }
 export function startBackend(){const port=Number.parseInt(process.env.PORT??"3000",10),host=process.env.HOST??"0.0.0.0";if(!Number.isInteger(port)||port<1||port>65535)throw Error("PORT must be an integer from 1 to 65535.");const server=createBackendServer();server.listen(port,host,()=>{console.log("Backend listening on "+host+":"+port);console.log("Provider and login routes remain disabled until production dependencies are injected.");});const shutdown=()=>server.close(()=>process.exit(0));process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);return server;}
 if(process.argv[1]&&process.argv[1]===new URL(import.meta.url).pathname)startBackend();
