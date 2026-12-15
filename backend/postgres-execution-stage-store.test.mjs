@@ -44,67 +44,12 @@ test("stage creation requires an owned active run and ready owner-scoped profile
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
 
-test("stage claim uses a fresh lease token and blocks out-of-order work",async()=>{
- const {pool,calls}=poolFor(sql=>{
-  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
-  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[{...base,status:"pending",attempt_count:0,lease_expires_at:null}]};
-  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
-  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...base}]};
-  return{rows:[]};
- });
- const saved=await new PostgresExecutionStageStore({pool}).claimStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a"});
- assert.equal(saved.status,"running");
- assert.match(saved.leaseToken, /^[0-9a-f-]{36}$/i);
- assert.ok(calls.some(c=>c.sql.includes("sequence_no<$3")));
-});
-
-test("checkpoint is minted only by a successful current-lease completion",async()=>{
- const completed={...base,status:"completed",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/1",output_digest:digest,checkpoint_id:"66666666-6666-4666-8666-666666666666",completed_at:"2026-12-15T11:05:00Z"};
- const {pool,calls}=poolFor(sql=>{
-  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
-  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
-  return{rows:[]};
- });
- const result=await new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest});
- assert.equal(result.stage.status,"completed");
- assert.match(result.checkpoint.id, /^[0-9a-f-]{36}$/i);
- assert.notEqual(result.checkpoint.id, null);
- assert.equal(result.checkpoint.executionRunId,run);
- assert.equal(result.checkpoint.userId,user);
- assert.equal(result.checkpoint.stageId,"plan");
- assert.equal(result.checkpoint.outputDigest,digest);
- assert.ok(calls.some(c=>c.sql.includes("lease_expires_at>now()")));
- assert.equal(calls.at(-1).sql,"COMMIT");
-});
-
-test("expired or stale lease cannot issue a checkpoint",async()=>{
- const {pool}=poolFor(sql=>{
-  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
-  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
-  return{rows:[]};
- });
- await assert.rejects(()=>new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest}),/stale, expired, cancelled/);
-});
-
-test("cancellation prevents completion and clears incomplete leases",async()=>{
- let stageUpdate=false;
- const {pool,calls}=poolFor(sql=>{
-  if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("status='running'"))return{rows:[]};
-  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};
-  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
-  if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("FOR UPDATE"))return{rows:[{status:"cancelling"}]};
-  if(sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'"))return{rows:[{id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]};
-  if(sql.includes("UPDATE task_execution_stages SET status='cancelled'")){stageUpdate=true;return{rows:[{stage_id:"plan"}]};}
-  return{rows:[]};
- });
- const store=new PostgresExecutionStageStore({pool});
- await assert.rejects(()=>store.completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest}),/Run is not active/);
- const cancelled=await store.cancelIncompleteStages({executionRunId:run,userId:user});
- assert.equal(cancelled.cancelledCount,1);
- assert.equal(stageUpdate,true);
- assert.ok(calls.some(c=>c.sql.includes("lease_token=NULL")));
- assert.ok(calls.some(c=>c.sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'")));
- assert.ok(calls.findIndex(c=>c.sql.includes("UPDATE task_execution_stage_attempts a SET status='cancelled'"))<calls.findIndex(c=>c.sql.includes("UPDATE task_execution_stages SET status='cancelled'")));
+test("legacy stage claim and completion paths are permanently disabled",async()=>{
+ let connected=false;
+ const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a"}),/Legacy stage claiming is disabled/);
+ await assert.rejects(()=>store.completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/legacy",outputDigest:digest}),/Legacy stage completion is disabled/);
+ assert.equal(connected,false);
 });
 
 test("checkpoint verification is owner-, run-, stage- and digest-scoped",async()=>{
@@ -122,14 +67,13 @@ test("invalid stage definitions and billing-unrelated malformed inputs fail befo
  assert.equal(connected,false);
 });
 
-test("completeStage refuses to misrepresent a provider failure as successful stage completion",async()=>{
+test("legacy completeStage cannot be used to bypass the durable attempt ledger",async()=>{
  let connected=false;
  const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){}}});
  await assert.rejects(()=>store.completeStage({
   executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,
-  resultRef:"results/opaque/failed",outputDigest:digest,
-  failoverIntent:{reason:"rate_limited"}
- }),/Provider failures must use failStageWithProviderEvidence/);
+  resultRef:"results/opaque/failed",outputDigest:digest
+ }),/Legacy stage completion is disabled/);
  assert.equal(connected,false);
 });
 
