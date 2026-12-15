@@ -109,6 +109,13 @@ try {
     [1, "abandoned", "initial", null],
     [2, "succeeded", "lease_reclaim", first.id]
   ]);
+
+  const budget = await pool.query(
+    "SELECT provider_failover_count,max_provider_failovers FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3",
+    [runId, userId, stageId]
+  );
+  assert.equal(budget.rows[0].provider_failover_count, 0, "lease reclaim must not consume provider failover budget");
+  assert.equal(budget.rows[0].max_provider_failovers, 1);
   process.stdout.write("Actual PostgreSQL attempt concurrency: idempotent duplicate claim, active-lease exclusion, lease reclaim, stale-worker fencing, and successful completion passed.\\n");
 } finally {
   await pool.end();
