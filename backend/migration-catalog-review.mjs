@@ -43,7 +43,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" },
     { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
-    { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" }
+    { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" },
+    { file: "024_approved_plan_failover_binding.sql", prior: "023_provider_failover_evidence.sql", object: "task_provider_failover_outbox" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -66,7 +67,42 @@ export function reviewMigrationCatalog(migrations) {
     { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (checkpoint_id, execution_run_id, user_id, stage_id, role) REFERENCES task_execution_stages (checkpoint_id, execution_run_id, user_id, stage_id, role) ON DELETE CASCADE" },
     { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (next_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
     { file: "023_provider_failover_evidence.sql", fragment: "FOREIGN KEY (evidence_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
-    { file: "023_provider_failover_evidence.sql", fragment: "evidence_category = reason_code" }
+    { file: "023_provider_failover_evidence.sql", fragment: "evidence_category = reason_code" },
+    { file: "024_approved_plan_failover_binding.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES task_approvals (id) ON DELETE RESTRICT" },
+    { file: "024_approved_plan_failover_binding.sql", fragment: "approved_plan_sha256 ~ '^[a-f0-9]{64}
+  ];
+  const schemaIssues = requiredSqlFragments.filter(item => {
+    const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
+    return !normalizeSql(source).includes(normalizeSql(item.fragment));
+  }).map(item => ({ ...item, reason: "Required schema compatibility fragment is missing." }));
+
+  const names = new Set(entries.map(item => item.filename));
+  const dependencyIssues = requiredObjects.filter(dep => {
+    if (!names.has(dep.file) || !names.has(dep.prior)) return true;
+    const source = entries.find(item => item.filename === dep.prior)?.sql ?? "";
+    return !source.includes("CREATE TABLE " + dep.object) &&
+      !source.includes("ALTER TABLE " + dep.object);
+  }).map(dep => ({ ...dep, reason: "Required predecessor file/object is missing." }));
+
+  const destructive = entries.filter(item => /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i.test(item.sql.replace(/--.*$/gm, ""))).map(item => item.filename);
+  const checksums = entries.map(item => Object.freeze({
+    filename: item.filename,
+    sha256: createHash("sha256").update(item.sql, "utf8").digest("hex")
+  }));
+
+  return Object.freeze({
+    count: entries.length,
+    orderedFiles: entries.map(item => item.filename),
+    duplicates: Object.freeze(duplicates),
+    gaps: Object.freeze(gaps),
+    dependencyIssues: Object.freeze(dependencyIssues),
+    schemaIssues: Object.freeze(schemaIssues),
+    destructive: Object.freeze(destructive),
+    checksums: Object.freeze(checksums),
+    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && schemaIssues.length === 0 && destructive.length === 0
+  });
+}
+" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
