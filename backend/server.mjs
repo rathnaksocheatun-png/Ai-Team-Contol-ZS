@@ -97,16 +97,6 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
 }
 
 
-const SUBSCRIPTION_STATUS_PATH="/api/subscription/status";
-async function dispatchSubscriptionStatusRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest}){
- const url=new URL(request.url,"http://localhost");if(url.pathname!==SUBSCRIPTION_STATUS_PATH)return false;
- if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
- if(!api||typeof authenticate!=="function"){sendJson(response,503,{error:"subscription_status_unavailable"});return true;}
- if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
- if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
- try{await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}const result=await api.listMine({auth:request.auth});if(!result||!Array.isArray(result.entitlements)||!result.features){sendJson(response,500,{error:"request_failed"});return true;}sendJson(response,200,result);}
- catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}return true;
-}
 const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
 const ADMIN_CLEANUP_JOB_PATH=/^\/api\/admin\/provider-secret-cleanup\/dead-letter\/([0-9a-f-]{36})\/retry$/i;
 const ADMIN_MEMBERS_PATH="/api/admin/members";
