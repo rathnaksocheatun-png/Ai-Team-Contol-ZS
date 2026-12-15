@@ -39,7 +39,7 @@ test("enforces 12-file, 32 KiB per-file, and 128 KiB total limits",()=>{
  const many=Array.from({length:13},(_,i)=>({path:`src/${i}.mjs`,type:"file",content:"x"}));
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,selectedPaths:many.map(x=>x.path),files:many}),/between 1 and 12/);
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,files:[{path:"src/app.mjs",type:"file",content:"x".repeat(SOURCE_CONTEXT_LIMITS.maxFileBytes+1)}]}),/32 KiB/);
- const paths=Array.from({length:4},(_,i)=>`src/${i}.mjs`);
+ const paths=Array.from({length:5},(_,i)=>`src/${i}.mjs`);
  const files=paths.map(path=>({path,type:"file",content:"x".repeat(32768)}));
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,selectedPaths:paths,files}),/128 KiB/);
 });
