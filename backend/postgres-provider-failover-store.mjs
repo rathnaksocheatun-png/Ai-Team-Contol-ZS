@@ -50,7 +50,7 @@ export class PostgresProviderFailoverStore {
       const a=current.rows?.[0];
       if(!a)throw new Error("Provider assignment not found.");
       if(a.version!==expectedVersion)throw new Error("Provider assignment version conflict.");
-      if(a.active_profile_id===a.preferred_profile_id&&!recovery)throw new Error("Preferred provider is already active.");
+      if(a.active_profile_id!==a.preferred_profile_id&&!recovery)throw new Error("A temporary substitute is already active for this role.");
       if(recovery&&a.active_profile_id===a.preferred_profile_id)throw new Error("Preferred provider is already restored.");
       const target= recovery ? a.preferred_profile_id : next;
       const candidate=await c.query("SELECT id,provider_id FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready' AND billing_mode=$3",[target,owner,a.billing_mode]);
