@@ -31,6 +31,13 @@ function safePath(value) {
   return value;
 }
 
+export function validateRepositorySourceSelection(selectedPaths) {
+  if (!Array.isArray(selectedPaths) || selectedPaths.length < 1 || selectedPaths.length > SOURCE_CONTEXT_LIMITS.maxFiles) invalid("Select between 1 and 12 source files.");
+  const paths = selectedPaths.map(safePath);
+  if (new Set(paths).size !== paths.length) invalid("Duplicate source paths are not allowed.");
+  return Object.freeze(paths);
+}
+
 function textBytes(content) {
   if (typeof content === "string") {
     if (content.includes("\u0000")) invalid("Binary files cannot be included in source context.");
@@ -62,11 +69,8 @@ export function buildApprovedRepositorySourceContext({
   ]) if (typeof value !== "string" || !value.trim() || value.length > max) invalid(label + " is invalid.");
   if (typeof ref !== "string" || !SHA.test(ref) || ref.length > SOURCE_CONTEXT_LIMITS.maxRefLength) invalid("Source context must use an immutable commit SHA.");
   if (acknowledgedSourceSharing !== true) invalid("Explicit source-sharing acknowledgement is required.");
-  if (!Array.isArray(selectedPaths) || selectedPaths.length < 1 || selectedPaths.length > SOURCE_CONTEXT_LIMITS.maxFiles) invalid("Select between 1 and 12 source files.");
-  if (!Array.isArray(files) || files.length !== selectedPaths.length) invalid("Fetched files do not match the selected file list.");
-
-  const paths = selectedPaths.map(safePath);
-  if (new Set(paths).size !== paths.length) invalid("Duplicate source paths are not allowed.");
+  const paths = validateRepositorySourceSelection(selectedPaths);
+  if (!Array.isArray(files) || files.length !== paths.length) invalid("Fetched files do not match the selected file list.");
   const byPath = new Map();
   for (const file of files) {
     if (!file || typeof file.path !== "string" || byPath.has(file.path)) invalid("GitHub returned a duplicate or invalid source path.");
