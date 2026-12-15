@@ -8,6 +8,7 @@ const input = {
   repositoryId: "repo-42",
   repositoryFullName: "owner/project",
   projectType: "website",
+  taskDescription: "Add a secure feature to the existing website.",
   plan: "Implement a small, reviewed feature.",
 };
 
@@ -26,7 +27,8 @@ test("creates a draft task bound to one account, repository, Build project type,
   const task = createTask(input);
   assert.equal(task.status, "draft");
   assert.equal(task.repositoryFullName, input.repositoryFullName);
-  assert.equal(task.projectType, "website");\n  assert.equal(task.taskDescription,input.taskDescription);
+  assert.equal(task.projectType, "website");
+  assert.equal(task.taskDescription,input.taskDescription);
   assert.match(task.planDigest, /^[a-f0-9]{64}$/);
   assert.equal(task.approvedAt, null);
 });
