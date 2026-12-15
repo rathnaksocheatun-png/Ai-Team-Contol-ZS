@@ -38,6 +38,10 @@ import { createSingleAdminAuthorizer } from "./single-admin-authorizer.mjs";
 import { createPrivateIdentityPolicy } from "./private-identity-access.mjs";
 import { PrivateMemberDashboard } from "./private-member-dashboard.mjs";
 import { PostgresSubscriptionEntitlementStore } from "./postgres-subscription-entitlement-store.mjs";
+import { PostgresOfficeFileQuarantineRepository } from "./postgres-office-file-quarantine-repository.mjs";
+import { createSecureOfficeObjectStorageAdapter } from "./secure-office-object-storage-adapter.mjs";
+import { createOfficeFileUploadApi } from "./office-file-upload-api.mjs";
+
 import { createSubscriptionEntitlementApi } from "./subscription-entitlement-api.mjs";
 
 function required(env, key) {
@@ -83,7 +87,7 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
@@ -92,6 +96,10 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
 
   const userStore = new PostgresUserStore({ pool });
   const subscriptionStore = new PostgresSubscriptionEntitlementStore({ pool });
+  if (Boolean(officeStorageDriver) !== Boolean(officeEnvelopeCrypto)) throw new TypeError("Both private office storage driver and envelope crypto adapters are required together.");
+  const officeFileQuarantineRepository = officeStorageDriver ? new PostgresOfficeFileQuarantineRepository({ pool }) : null;
+  const officeStorage = officeStorageDriver ? createSecureOfficeObjectStorageAdapter({ driver: officeStorageDriver, envelopeCrypto: officeEnvelopeCrypto }) : null;
+  const officeFileUploadApi = officeStorage ? createOfficeFileUploadApi({ quarantineRepository: officeFileQuarantineRepository, storage: officeStorage, featureAccess }) : null;
   const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
   const subscriptionApi = createSubscriptionEntitlementApi({ store: subscriptionStore });
   const profileStore = new PostgresProviderProfileStore({ pool });
@@ -163,13 +171,13 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, subscriptionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, subscriptionApi, officeFileUploadApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore, subscriptionApi }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore, subscriptionApi, officeFileQuarantineRepository, officeStorage }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
