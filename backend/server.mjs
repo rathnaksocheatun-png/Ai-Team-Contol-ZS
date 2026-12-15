@@ -248,6 +248,33 @@ async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authe
  return true;
 }
 
+
+const GITHUB_APPROVALS_PATH="/api/github/write-approvals";
+const GITHUB_APPROVAL_PATH=/^\/api\/github\/write-approvals\/([A-Za-z0-9._:-]{1,128})$/;
+async function dispatchGithubApprovalRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(GITHUB_APPROVAL_PATH),collection=url.pathname===GITHUB_APPROVALS_PATH;
+ if(!collection&&!match)return false;
+ const action=collection&&request.method==="POST"?"create":match&&request.method==="GET"?"get":match&&request.method==="DELETE"?"revoke":null;
+ if(!action){sendJson(response,405,{error:"method_not_allowed"},{Allow:collection?"POST":"GET, DELETE"});return true;}
+ if(!api||typeof api[action]!=="function"||typeof authenticate!=="function"){sendJson(response,503,{error:"github_approval_unavailable"});return true;}
+ const mutating=action!=="get";
+ if((mutating&&!browserOriginAllowed(request,allowedOrigin))||(!mutating&&!browserReadOriginAllowed(request,allowedOrigin))){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(mutating&&!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+  if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"github_approval_rate_limit_unavailable"});return true;}
+  if(!await allowedByLimiter(authRateLimiter,request,"github-write-approval-"+action)){sendJson(response,429,{error:"rate_limited"});return true;}
+  const body=action==="create"?await readJsonBody(request):undefined;
+  const apiRequest={auth:request.auth,...(body?{body}:{}),...(match?{params:{approvalId:match[1]}}:{})};
+  const result=await api[action](apiRequest);
+  if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
+  sendJson(response,result.status,result.body);
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
+ return true;
+}
+
 export function createBackendServer(options={}){
  const server=createServer(async(request,response)=>{try{
   if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
@@ -257,6 +284,7 @@ export function createBackendServer(options={}){
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter,verifyCsrfToken:options.verifyCsrfToken,issueCsrfToken:options.issueCsrfToken}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
+  if(await dispatchGithubApprovalRoute(request,response,{api:options.githubApprovalManagementApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchPaymentWebhookRoute(request,response,{paymentWebhook:options.paymentWebhook,isSecureRequest:secureCheck}))return;
