@@ -40,8 +40,9 @@ export function createGitHubSourceBrowserApi({ accountStore, accountApi, createI
         const accountId = request?.params?.accountId;
         const repositoryId = request?.params?.repositoryId;
         const requestedPath = request?.query?.path ?? "";
+        const requestedRef = request?.query?.ref ?? "";
         if (typeof userId !== "string" || !userId.trim()) return reject(401, "unauthorized");
-        if (typeof accountId !== "string" || !accountId.trim() || typeof repositoryId !== "string" || !repositoryId.trim() || !safePath(requestedPath)) return reject(400, "invalid_request");
+        if (typeof accountId !== "string" || !accountId.trim() || typeof repositoryId !== "string" || !repositoryId.trim() || !safePath(requestedPath) || (requestedRef && (typeof requestedRef !== "string" || !SHA.test(requestedRef)))) return reject(400, "invalid_request");
         const account = await accountStore.getForUser(userId, accountId);
         if (!account || account.revokedAt) return reject(404, "not_found");
         const listed = await accountApi.listRepositories({ auth: { userId }, params: { accountId } });
@@ -51,9 +52,12 @@ export function createGitHubSourceBrowserApi({ accountStore, accountApi, createI
         const [owner, repo] = repository.fullName.split("/");
         const client = await createInstallationClient({ userId, account });
         if (!client || typeof client.getRepositoryBranch !== "function" || typeof client.getRepositoryDirectory !== "function") return reject(503, "source_browser_unavailable");
-        const branchResult = await client.getRepositoryBranch({ owner, repo, branch: repository.defaultBranch });
-        const branchData = branchResult?.data ?? branchResult;
-        const commitSha = branchData?.commit?.sha;
+        let commitSha = requestedRef;
+        if (!commitSha) {
+          const branchResult = await client.getRepositoryBranch({ owner, repo, branch: repository.defaultBranch });
+          const branchData = branchResult?.data ?? branchResult;
+          commitSha = branchData?.commit?.sha;
+        }
         if (typeof commitSha !== "string" || !SHA.test(commitSha)) return reject(503, "source_browser_unavailable");
         const directoryResult = await client.getRepositoryDirectory({ owner, repo, path: requestedPath, ref: commitSha });
         const entriesData = directoryResult?.data ?? directoryResult;
