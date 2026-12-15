@@ -54,9 +54,13 @@ export function createApprovedExecutionContextLoader({pool,profileStore}={}){
   const profiles=await profileStore.list(userId);
   const task={id:String(row.task_id),userId,plan,planDigest,status:"approved"};
   const assignments=validateTeamAssignments({task,profiles,assignments:row.assignments});
+  if(!Array.isArray(row.assignments)||row.assignments.length!==4||
+     row.assignments.some(item=>item?.billingMode!=="free_tier"||item?.billingRiskAcknowledged!==true)){
+   throw new Error("Execution provider billing consent is missing or Paid execution is not authorized.");
+  }
   const normalized=assignments.map(item=>{
    const profile=profiles.find(p=>p.id===item.profileId);
-   if(!profile||!["free_tier","paid"].includes(profile.billingMode))throw new Error("Every execution provider must have an explicit Free or Paid billing mode.");
+   if(!profile||profile.billingMode!=="free_tier")throw new Error("Paid or unclassified provider execution is disabled until durable trusted adult approval is implemented.");
    return Object.freeze({...item,billingMode:profile.billingMode});
   });
   if(signal?.aborted)throw signal.reason??new Error("execution_context_cancelled");
