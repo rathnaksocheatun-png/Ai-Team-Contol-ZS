@@ -14,13 +14,13 @@
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span>TEAM CONTROL<small>CENTER</small></span></a>
       <p class="nav-label">WORKSPACE</p>
-      <a class="nav-item active" href="#overview">◫ <span>Overview</span></a>
-      <a class="nav-item" href="#design-slide">✧ <span>Design Slide</span></a>
-      <a class="nav-item" href="#train-ai">◉ <span>Train AI</span></a>
-      <a class="nav-item" href="#new-task">＋ <span>New task</span></a>
-      <a class="nav-item" href="#team">◎ <span>AI team</span></a>
-      <a class="nav-item" href="#providers">⌘ <span>Providers</span></a>
-      <a class="nav-item" href="#admin">⚙ <span>Admin</span></a>
+      <a class="nav-item active" href="#overview"><span class="nav-icon">◫</span><span class="nav-copy"><strong>Overview</strong><small>សង្ខេបស្ថានភាព និងសកម្មភាពទាំងមូល</small></span></a>
+      <a class="nav-item nav-locked" href="#design-slide" aria-label="Design Slide — subscription required"><span class="nav-icon">✧</span><span class="nav-copy"><strong>Design Slide</strong><small>បង្កើត និងកែរចនា Slide ពី PDF / PowerPoint</small></span><span class="nav-lock">LOCKED</span></a>
+      <a class="nav-item" href="#train-ai"><span class="nav-icon">◉</span><span class="nav-copy"><strong>Train AI</strong><small>បង្រៀន AI តាមគំរូ និងចំណេះដឹងផ្ទាល់ខ្លួន</small></span></a>
+      <a class="nav-item nav-locked" href="#build" aria-label="Build — subscription required"><span class="nav-icon">＋</span><span class="nav-copy"><strong>Build</strong><small>បង្កើត Website, App, Mini App និង Bot</small></span><span class="nav-lock">LOCKED</span></a>
+      <a class="nav-item" href="#team"><span class="nav-icon">◎</span><span class="nav-copy"><strong>AI team</strong><small>មើល AI ទាំង 5 និងតួនាទីរបស់ពួកវា</small></span></a>
+      <a class="nav-item" href="#providers"><span class="nav-icon">⌘</span><span class="nav-copy"><strong>Providers</strong><small>គ្រប់គ្រងការតភ្ជាប់ និងការប្រើប្រាស់ AI</small></span></a>
+      <a class="nav-item" href="#admin"><span class="nav-icon">⚙</span><span class="nav-copy"><strong>Admin</strong><small>គ្រប់គ្រងសិទ្ធិ សមាជិក និងប្រព័ន្ធ</small></span></a>
       <div class="sidebar-note"><span class="live-dot"></span> Review-only mode <small>Provider calls and GitHub writes are disabled.</small></div>
       <div class="sidebar-bottom">Human approval required<br>for merge &amp; deployment.</div>
     </aside>
@@ -30,7 +30,8 @@
         <div class="auth-controls"><span id="auth-status" class="preview-tag">Checking sign-in…</span><button id="login-button" class="primary" type="button" hidden>Sign in</button><button id="logout-button" class="secondary" type="button" hidden>Sign out</button></div>
       </header>
       <section class="notice" role="note"><span class="notice-icon">!</span><div><strong>Safe preview — no live actions</strong><p>This workspace can prepare approval-bound review records. AI provider calls, API charges, repository writes, merge and deployment remain disabled here.</p></div></section>
-      <section class="panel design-slide-panel" id="design-slide">
+      <section class="panel design-slide-panel subscription-locked" id="design-slide">
+        <div class="subscription-overlay" role="note"><strong>🔒 Design Slide ត្រូវការការជាវ</strong><p>មុខងារនេះសម្រាប់បង្កើត Slide ថ្មី និងកែរចនា PDF / PowerPoint។</p><p>$0.49 / 1 សប្ដាហ៍ · $0.99 / 1 ខែ · $2.49 / 3 ខែ</p><small>Preview only — ការទូទាត់ និងការដោះសោពិតមិនទាន់បានភ្ជាប់ទេ។</small></div>
         <div class="section-heading"><div><p class="eyebrow">CREATIVE WORKSPACE / PHASE 67</p><h2>🎨 Design Slide</h2></div><span class="step-number">STUDENT EDITION</span></div>
         <p class="muted design-slide-intro">Upload an existing PowerPoint to redesign it, or upload a PDF and ask AI to turn its content into a new, editable presentation. Your original file stays unchanged.</p>
         <div class="design-slide-grid">
@@ -147,8 +148,9 @@
         </div>
         <div class="backend-lock github-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Live GitHub connection requires private App configuration</strong><p>Do not paste GitHub tokens, private keys, or secrets here or in chat. GitHub App credentials and installation tokens belong only in the protected server environment. This interface will show an unavailable message until the server is configured.</p></div></div>
       </section>
-      <section class="panel" id="new-task">
-        <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Confirm destination for this task</h2></div><span class="step-number">01</span></div>
+      <section class="panel subscription-locked" id="build">
+        <div class="subscription-overlay" role="note"><strong>🔒 Build ត្រូវការការជាវ</strong><p>ប្រើសម្រាប់ Build Website, App, Mini App និង Bot ប៉ុណ្ណោះ។</p><p>$0.49 / 1 សប្ដាហ៍ · $0.99 / 1 ខែ · $2.49 / 3 ខែ</p><small>Preview only — ការទូទាត់ និងការដោះសោពិតមិនទាន់បានភ្ជាប់ទេ។</small></div>
+        <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Build workspace</h2></div><span class="step-number">01</span></div>
         <div class="form-grid">
           <label>Selected account <input id="account" autocomplete="off" placeholder="Choose a connected account above" readonly><span class="field-hint">This is filled only from the account you explicitly selected.</span></label>
           <label>Selected repository <input id="repo" autocomplete="off" placeholder="Choose a repository above" readonly><span class="field-hint">The selected repository is used only for this task preview.</span></label>
@@ -216,7 +218,8 @@
         <div class="backend-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Secure backend required</strong><p>If these controls report unavailable, the server has not been configured with verified sign-in, encrypted credential storage, database access, and HTTPS. This repository preview does not activate live provider calls or billing.</p></div></div>
       </section>
       <section class="panel">
-        <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team work on?</h2></div><span class="step-number">03</span></div>
+        <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team build?</h2></div><span class="step-number">03</span></div>
+        <label>Project type<select id="build-project-type" disabled><option value="website">Website</option><option value="app">App</option><option value="mini_app">Mini App</option><option value="bot">Bot</option></select><span class="field-hint">Build supports only Website, App, Mini App and Bot projects.</span></label>
         <label>AI provider for planning<select id="provider-profile-select" disabled><option value="">Loading verified providers…</option></select><span class="field-hint">Only your own verified provider profiles are available. Plan generation may use paid API credits.</span></label><label>Task description <textarea id="task" rows="5" maxlength="6000" placeholder="Explain the goal, expected behavior, and any constraints..."></textarea></label><div class="actions"><button id="plan-task-button" class="primary" type="button" disabled>Create AI draft plan</button></div>
         <div class="guardrail-list"><span>✓ Create a separate working branch</span><span>✓ Run checks before proposing changes</span><span>✓ Open a Pull Request for your review</span><span>✓ Never merge or deploy automatically</span></div>
       </section>
