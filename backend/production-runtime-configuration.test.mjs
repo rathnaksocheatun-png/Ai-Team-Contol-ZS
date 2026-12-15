@@ -189,3 +189,27 @@ test("preflight rejects malformed, empty, non-string, unsafe, and out-of-range r
     );
   }
 });
+
+
+test("preflight preserves nullish HOST defaults and accepts runtime string host values", () => {
+  const env = validEnv();
+  for (const HOST of [undefined, null, "", "0.0.0.0", "127.0.0.1", "::1", "localhost"]) {
+    const candidate = { ...env };
+    if (HOST !== undefined) candidate.HOST = HOST;
+    assert.equal(
+      inspectProductionRuntimeConfiguration(candidate).invalid.includes("HOST"),
+      false,
+      "HOST string should remain accepted: " + String(HOST)
+    );
+  }
+});
+
+test("preflight rejects non-string HOST values that runtime would pass to the listener", () => {
+  const env = validEnv();
+  for (const HOST of [0, 3000, false, {}, []]) {
+    assert.ok(
+      inspectProductionRuntimeConfiguration({ ...env, HOST }).invalid.includes("HOST"),
+      "HOST should be rejected: " + String(HOST)
+    );
+  }
+});
