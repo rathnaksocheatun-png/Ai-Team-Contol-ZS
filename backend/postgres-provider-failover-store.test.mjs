@@ -102,7 +102,7 @@ test("checkpoint verification is restricted to the assignment role",async()=>{
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  await assert.rejects(()=>store.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"wrong-role-checkpoint",expectedVersion:1,checkpointId:"66666666-6666-4666-8666-666666666666"}),/not backed by a completed/);
  const verification=calls.find(x=>x.sql.includes("SELECT stage_id FROM task_execution_stages"));
- assert.match(verification.sql,/role=\\$4/);
+ assert.ok(verification.sql.includes("role=$4"));
  assert.equal(verification.params[3],"planner");
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
 });
