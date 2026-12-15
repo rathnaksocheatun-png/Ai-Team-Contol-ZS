@@ -29,7 +29,7 @@ test("outbox consumer applies assignment and audit exactly once in one transacti
  const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:1,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-event-0001",status:"pending"};
  const c={async query(sql,params){
   calls.push({sql,params});
-  if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};
+  if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};
   if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[{ok:1}]};
@@ -48,19 +48,19 @@ test("outbox consumer applies assignment and audit exactly once in one transacti
 });
 test("replaying a processed outbox event is idempotent and performs no provider mutation",async()=>{
  const calls=[];
- const event={id:"99999999-9999-4999-8999-999999999999",status:"processed"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,status:"processed"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.processOutboxEvent({eventId:event.id});
  assert.equal(result.status,"already_processed");
- assert.equal(calls.length,3);
  assert.equal(calls.at(-1).sql,"COMMIT");
+ assert.ok(calls.findIndex(x=>x.sql.includes("SELECT status FROM task_execution_runs"))<calls.findIndex(x=>x.sql.includes("FOR UPDATE")&&x.sql.includes("task_provider_failover_outbox")));
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
 });
 test("outbox event with stale assignment version rolls back without marking processed",async()=>{
  const calls=[];
  const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:7,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-stale-0001",status:"pending"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};return{rows:[]};},release(){}};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  await assert.rejects(()=>store.processOutboxEvent({eventId:event.id}),/version conflict/);
  assert.equal(calls.at(-1).sql,"ROLLBACK");
@@ -70,7 +70,7 @@ test("outbox event with stale assignment version rolls back without marking proc
 test("pending outbox event is cancelled instead of switching provider after run cancellation",async()=>{
  const calls=[];
  const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",status:"pending"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};if(sql.includes("UPDATE task_provider_failover_outbox SET status='cancelled'"))return{rows:[{id:event.id}]};return{rows:[]};},release(){}};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};if(sql.includes("UPDATE task_provider_failover_outbox SET status='cancelled'"))return{rows:[{id:event.id}]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.processOutboxEvent({eventId:event.id});
  assert.equal(result.status,"cancelled");
@@ -81,13 +81,13 @@ test("pending outbox event is cancelled instead of switching provider after run 
 
 test("replaying a cancelled outbox event remains cancelled",async()=>{
  const calls=[];
- const event={id:"99999999-9999-4999-8999-999999999999",status:"cancelled"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,status:"cancelled"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.processOutboxEvent({eventId:event.id});
  assert.equal(result.status,"already_cancelled");
- assert.equal(calls.length,3);
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+ assert.ok(calls.findIndex(x=>x.sql.includes("SELECT status FROM task_execution_runs"))<calls.findIndex(x=>x.sql.includes("FOR UPDATE")&&x.sql.includes("task_provider_failover_outbox")));
 });
 
 test("checkpoint verification is restricted to the assignment role",async()=>{
