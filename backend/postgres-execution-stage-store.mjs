@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isTrustedProviderFailureEvidence } from "./provider-failure-evidence.mjs";
+import { isTrustedOrchestratorProviderFailureBinding } from "./provider-failure-orchestrator-binding.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROLES=new Set(["planner","developer","reviewer","coordinator"]);
@@ -192,12 +193,15 @@ export class PostgresExecutionStageStore {
   const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
   const stage=text(stageId,"stageId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
   if(!failoverIntent||!isTrustedProviderFailureEvidence(failoverIntent.evidence))throw new Error("Provider failure requires trusted adapter evidence.");
+  const intentBinding=failoverIntent.binding;
+  if(!isTrustedOrchestratorProviderFailureBinding(intentBinding))throw new Error("Provider failure requires a trusted orchestrator execution binding.");
   const evidence=failoverIntent.evidence;
   if(!new Set(["rate_limited","quota_exceeded"]).has(evidence.category)||evidence.category!==failoverIntent.reason)throw new Error("Provider failure evidence category does not match the failover reason.");
   if(evidence.userId!==owner||!new Set(["free_tier","paid"]).has(evidence.billingMode)||!Number.isInteger(evidence.httpStatus)||evidence.httpStatus<400||evidence.httpStatus>599)throw new Error("Provider failure evidence owner, billing mode, or HTTP status is invalid.");
   if(!Number.isSafeInteger(failoverIntent.expectedAssignmentVersion)||failoverIntent.expectedAssignmentVersion<1)throw new TypeError("Failover intent expectedAssignmentVersion is invalid.");
   const nextProfileId=uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId");
   const correlationId=text(failoverIntent.correlationId,"failoverIntent.correlationId",128);
+  if(intentBinding.userId!==owner||intentBinding.executionRunId!==run||intentBinding.stageId!==stage||intentBinding.evidenceId!==evidence.evidenceId||intentBinding.reason!==failoverIntent.reason||intentBinding.assignmentVersion!==failoverIntent.expectedAssignmentVersion||intentBinding.nextProfileId!==nextProfileId||intentBinding.correlationId!==correlationId||intentBinding.providerProfileId!==evidence.profileId||intentBinding.providerId!==evidence.providerId||intentBinding.role!==evidence.role||intentBinding.billingMode!==evidence.billingMode)throw new Error("Orchestrator failure binding does not match the provider evidence and requested execution.");
   const c=await this.pool.connect();
   try{
    await c.query("BEGIN");
@@ -206,23 +210,29 @@ export class PostgresExecutionStageStore {
    const approval=await c.query("SELECT r.task_id,r.plan_sha256,r.github_account_id,r.repository_id,t.plan_sha256 AS task_plan_sha256,t.status AS task_status,a.id AS approval_id,a.plan_sha256 AS approved_plan_sha256 FROM task_execution_runs r JOIN tasks t ON t.id=r.task_id AND t.user_id=r.user_id JOIN task_approvals a ON a.task_id=t.id AND a.user_id=t.user_id WHERE r.id=$1 AND r.user_id=$2 AND a.invalidated_at IS NULL AND a.expires_at>now() AND a.github_account_id=r.github_account_id AND a.repository_id=r.repository_id AND a.plan_sha256=r.plan_sha256 AND t.plan_sha256=r.plan_sha256 AND t.status IN ('approved','queued','running') FOR UPDATE OF r,t,a",[run,owner]);
    const binding=approval.rows?.[0];
    if(!binding)throw new Error("An active approval matching the exact task, owner, GitHub account, repository, and plan digest is required for failover.");
+   if(intentBinding.taskId!==binding.task_id||intentBinding.planDigest!==binding.approved_plan_sha256)throw new Error("Orchestrator failure binding does not match the active approved task plan.");
    const claimed=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() FOR UPDATE",[run,owner,stage,worker,token]);
    const failed=claimed.rows?.[0];
    if(!failed)throw new Error("Provider failure stage lease is stale, expired, cancelled, or owned by another worker.");
    const attemptResult=await c.query("SELECT id,attempt_number,provider_profile_id,billing_mode FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() FOR UPDATE",[run,owner,stage,worker,token]);
    const attempt=attemptResult.rows?.[0];
    if(!attempt)throw new Error("A current durable provider attempt with the matching worker lease is required.");
+   if(intentBinding.attemptId!==attempt.id)throw new Error("Orchestrator failure binding does not match the current durable attempt.");
    if(attempt.provider_profile_id!==failed.provider_profile_id||attempt.role&&attempt.role!==failed.role)throw new Error("Durable attempt does not match the claimed logical stage.");
    if(failed.role!==evidence.role||failed.provider_profile_id!==evidence.profileId)throw new Error("Provider failure evidence does not match the claimed stage role and profile.");
+   if(intentBinding.providerProfileId!==failed.provider_profile_id||intentBinding.role!==failed.role)throw new Error("Orchestrator failure binding does not match the claimed stage.");
    const sourceProfile=await c.query("SELECT provider_id,billing_mode FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready'",[failed.provider_profile_id,owner]);
    const source=sourceProfile.rows?.[0];
    if(!source||source.provider_id!==evidence.providerId||source.billing_mode!==evidence.billingMode)throw new Error("Provider failure evidence does not match the owned source profile and billing mode.");
+   if(intentBinding.providerId!==source.provider_id||intentBinding.billingMode!==source.billing_mode)throw new Error("Orchestrator failure binding does not match the source provider and billing mode.");
    const assignment=await c.query("SELECT version,active_profile_id,billing_mode FROM task_provider_assignments WHERE execution_run_id=$1 AND user_id=$2 AND role=$3 FOR UPDATE",[run,owner,failed.role]);
    const assigned=assignment.rows?.[0];
    if(!assigned||assigned.version!==failoverIntent.expectedAssignmentVersion||assigned.active_profile_id!==failed.provider_profile_id||assigned.billing_mode!==evidence.billingMode)throw new Error("Provider failure does not match the current active assignment version and billing mode.");
+   if(intentBinding.assignmentVersion!==assigned.version)throw new Error("Orchestrator failure binding has a stale provider assignment version.");
    const checkpoint=await c.query("SELECT stage_id,checkpoint_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND role=$3 AND provider_profile_id=$4 AND status='completed' AND checkpoint_id IS NOT NULL AND sequence_no<$5 ORDER BY sequence_no DESC LIMIT 1 FOR SHARE",[run,owner,failed.role,failed.provider_profile_id,failed.sequence_no]);
    const safe=checkpoint.rows?.[0];
    if(!safe)throw new Error("No prior completed checkpoint exists for this role and source provider; failover is not safe.");
+   if(intentBinding.checkpointId!==safe.checkpoint_id)throw new Error("Orchestrator failure binding does not match the prior safe checkpoint.");
    const marked=await c.query("UPDATE task_execution_stages SET status='failed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() RETURNING stage_id",[run,owner,stage,worker,token]);
    if(!marked.rows?.length)throw new Error("Provider failure stage lease changed before it could be recorded.");
    const attemptMarked=await c.query("UPDATE task_execution_stage_attempts SET status='failed',failure_category=$2,failure_evidence_id=$3,worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,finished_at=now(),updated_at=now() WHERE id=$1 AND status='running' RETURNING id",[attempt.id,failoverIntent.reason,evidence.evidenceId]);
