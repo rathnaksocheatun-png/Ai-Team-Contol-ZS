@@ -69,12 +69,10 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const r=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 AND status='running' AND expires_at>now() FOR UPDATE",[run,owner]);
    if(!r.rows?.length)throw new Error("Execution run is not active or has been cancelled.");
-   const current=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 FOR UPDATE",[run,owner,stage]);
+   const current=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND (status='pending' OR (status='running' AND lease_expires_at<=now())) FOR UPDATE",[run,owner,stage]);
    const s=current.rows?.[0];
-   if(!s)throw new Error("Stage not found.");
-   if(!["pending","running"].includes(s.status)||s.attempt_count>=s.max_attempts||
-      (s.status==="running"&&s.lease_expires_at&&new Date(s.lease_expires_at).getTime()>Date.now()))
-    throw new Error("Stage is not claimable.");
+   if(!s)throw new Error("Stage is not found or not claimable.");
+   if(s.attempt_count>=s.max_attempts)throw new Error("Stage has exhausted its attempt budget.");
    const prior=await c.query("SELECT 1 FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND sequence_no<$3 AND status<>'completed' LIMIT 1",[run,owner,s.sequence_no]);
    if(prior.rows?.length)throw new Error("Earlier stages must be completed first.");
    const updated=await c.query("UPDATE task_execution_stages SET status='running',attempt_count=attempt_count+1,worker_id=$4,lease_token=$5,lease_expires_at=LEAST(now()+($6::int * interval '1 millisecond'),(SELECT expires_at FROM task_execution_runs WHERE id=$1 AND user_id=$2)),started_at=COALESCE(started_at,now()),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 RETURNING *",[run,owner,stage,worker,token,leaseMs]);
@@ -92,8 +90,8 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
    if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active; cancellation or completion prevents checkpoint issuance.");
-   const updated=await c.query("UPDATE task_execution_stages SET status='completed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,result_ref=$7,output_digest=$8,checkpoint_id=$9,completed_at=now(),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS(SELECT 1 FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2 AND r.status='running') RETURNING *",
-    [run,owner,stage,worker,token,null,ref,hash,checkpointId]);
+   const updated=await c.query("UPDATE task_execution_stages SET status='completed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,result_ref=$6,output_digest=$7,checkpoint_id=$8,completed_at=now(),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS(SELECT 1 FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2 AND r.status='running') RETURNING *",
+    [run,owner,stage,worker,token,ref,hash,checkpointId]);
    if(!updated.rows?.length)throw new Error("Stage lease is stale, expired, cancelled, or owned by another worker.");
    await c.query("COMMIT");
    return Object.freeze({stage:map(updated.rows[0]),checkpoint:Object.freeze({id:checkpointId,executionRunId:run,userId:owner,stageId:stage,outputDigest:hash})});
