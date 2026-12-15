@@ -44,12 +44,22 @@ function safeProviderErrorCode(data) {
 
 function classifyProviderFailure(status, data = null) {
   const code = safeProviderErrorCode(data);
-  const quotaSignals = /quota|billing_hard_limit|insufficient_quota|resource_exhausted|usage_limit|credit.*(empty|exhaust|deplet)/i;
-  const billingSignals = /billing|payment|credit_card|payment_required|account_suspended/i;
-  const authSignals = /invalid_api_key|authentication|unauthorized|permission_denied|forbidden/i;
-  if (quotaSignals.test(code)) return "quota_exceeded";
-  if (billingSignals.test(code)) return "billing_error";
-  if (authSignals.test(code)) return "authentication";
+  const quotaCodes = new Set([
+    "insufficient_quota", "quota_exceeded", "resource_exhausted",
+    "billing_hard_limit", "billing_hard_limit_reached",
+    "usage_limit_reached", "credit_balance_exhausted"
+  ]);
+  const billingCodes = new Set([
+    "billing_error", "payment_required", "payment_failed",
+    "account_suspended", "insufficient_balance", "billing_not_active"
+  ]);
+  const authCodes = new Set([
+    "invalid_api_key", "authentication_error", "unauthorized",
+    "permission_denied", "forbidden", "invalid_credentials"
+  ]);
+  if (quotaCodes.has(code)) return "quota_exceeded";
+  if (billingCodes.has(code)) return "billing_error";
+  if (authCodes.has(code)) return "authentication";
   if (status === 401) return "authentication";
   if (status === 402) return "billing_error";
   if (status === 403) return "request_rejected";
