@@ -25,6 +25,7 @@ export function createTask(input) {
   const githubAccountId = requiredString(input.githubAccountId, "githubAccountId", 128);
   const repositoryId = requiredString(input.repositoryId, "repositoryId", 128);
   const repositoryFullName = requiredString(input.repositoryFullName, "repositoryFullName", 255);
+  const taskDescription = requiredString(input.taskDescription ?? input.plan, "taskDescription", 6000);
   const plan = requiredString(input.plan, "plan", 20000);
   const projectType = requiredString(input.projectType, "projectType", 32);
   if (!BUILD_PROJECT_TYPES.has(projectType)) throw new TypeError("projectType must be Website, App, Mini App, or Bot.");
@@ -37,6 +38,7 @@ export function createTask(input) {
     repositoryId,
     repositoryFullName,
     projectType,
+    taskDescription,
     plan,
     planDigest,
     status: "draft",
