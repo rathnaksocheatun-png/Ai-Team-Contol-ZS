@@ -9,6 +9,8 @@ const run="22222222-2222-4222-8222-222222222222";
 const profile="33333333-3333-4333-8333-333333333333";
 const token="44444444-4444-4444-8444-444444444444";
 const digest="a".repeat(64);
+const approvalId="99999999-9999-4999-8999-999999999999";
+const approvalBinding={task_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",plan_sha256:digest,github_account_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",repository_id:"repo-123",task_plan_sha256:digest,task_status:"running",approval_id:approvalId,approved_plan_sha256:digest};
 const base={id:"55555555-5555-4555-8555-555555555555",execution_run_id:run,user_id:user,stage_id:"plan",sequence_no:1,role:"planner",provider_profile_id:profile,idempotency_key:"stage-idempotency-001",status:"running",attempt_count:1,max_attempts:2,worker_id:"worker-a",lease_token:token,lease_expires_at:"2026-12-15T12:00:00Z",result_ref:null,output_digest:null,checkpoint_id:null,created_at:"2026-12-15T11:00:00Z",started_at:"2026-12-15T11:01:00Z",completed_at:null,updated_at:"2026-12-15T11:01:00Z"};
 
 async function trustedEvidence(){
@@ -116,6 +118,7 @@ test("stage completion and trusted evidence outbox intent commit atomically",asy
  const completed={...base,status:"completed",role:"planner",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/2",output_digest:digest,checkpoint_id:"77777777-7777-4777-8777-777777777777",completed_at:"2026-12-15T11:05:00Z"};
  const {pool,calls}=poolFor(sql=>{
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT r.task_id,r.plan_sha256"))return{rows:[approvalBinding]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
   if(sql.includes("SELECT provider_id,billing_mode FROM provider_profiles"))return{rows:[{provider_id:"openai",billing_mode:"free_tier"}]};
   if(sql.includes("INSERT INTO task_provider_failover_outbox"))return{rows:[]};
@@ -128,6 +131,9 @@ test("stage completion and trusted evidence outbox intent commit atomically",asy
  assert.equal(outbox.params[5],result.checkpoint.id);
  assert.equal(outbox.params[10],evidence.evidenceId);
  assert.equal(outbox.params[13],"free_tier");
+ assert.equal(outbox.params[17],approvalId);
+ assert.equal(outbox.params[18],digest);
+ assert.ok(outbox.sql.includes("approval_id,approved_plan_sha256"));
  assert.equal(result.outboxEvent.status,"pending");
  assert.ok(calls.indexOf(outbox)>calls.findIndex(x=>x.sql.includes("UPDATE task_execution_stages SET status='completed'")));
  assert.equal(calls.at(-1).sql,"COMMIT");
@@ -144,11 +150,26 @@ test("evidence profile and billing mismatch rolls back stage completion without 
  const completed={...base,status:"completed",role:"planner",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/mismatch",output_digest:digest,checkpoint_id:"77777777-7777-4777-8777-777777777777",completed_at:"2026-12-15T11:05:00Z"};
  const {pool,calls}=poolFor(sql=>{
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT r.task_id,r.plan_sha256"))return{rows:[approvalBinding]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
   if(sql.includes("SELECT provider_id,billing_mode FROM provider_profiles"))return{rows:[{provider_id:"openai",billing_mode:"paid"}]};
   return{rows:[]};
  });
  await assert.rejects(()=>new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/mismatch",outputDigest:digest,failoverIntent:{evidence,nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"failover-mismatch-0001",expectedAssignmentVersion:1}}),/does not match the owned source profile and billing mode/);
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
+
+test("failover completion is rejected when no active exact-plan approval exists",async()=>{
+ const evidence=await trustedEvidence();
+ const completed={...base,status:"completed",role:"planner",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/unapproved",output_digest:digest,checkpoint_id:"77777777-7777-4777-8777-777777777777",completed_at:"2026-12-15T11:05:00Z"};
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT r.task_id,r.plan_sha256"))return{rows:[]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
+  return{rows:[]};
+ });
+ await assert.rejects(()=>new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/unapproved",outputDigest:digest,failoverIntent:{evidence,nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"failover-unapproved-0001",expectedAssignmentVersion:1}}),/active approval matching the exact task/);
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox")),false);
  assert.equal(calls.at(-1).sql,"ROLLBACK");
 });
