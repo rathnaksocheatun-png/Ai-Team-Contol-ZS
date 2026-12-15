@@ -10,6 +10,7 @@ function fixture({ pending = [], cancelAfterFirst = false } = {}) {
   ];
   let cancellationChecks = 0;
   const stageStore = {
+    async renewStageAttemptLease() { return { leaseExpiresAt: new Date(Date.now() + 60000).toISOString() }; },
     async listForRun() { return stages.map(x => ({ ...x })); },
     async claimStageAttempt({ stageId, workerId, idempotencyKey }) {
       calls.push("claim:" + stageId);
@@ -88,6 +89,7 @@ test("a recorded failover event is processed before the same stage is claimed ag
   let first = true;
   const replacement = createBoundedWholeRunOrchestrator({
     stageStore: {
+      async renewStageAttemptLease() { return { leaseExpiresAt: new Date(Date.now() + 60000).toISOString() }; },
       async listForRun() { return stages.map(x => ({ ...x })); },
       async claimStageAttempt({ stageId, workerId, idempotencyKey }) {
         calls.push("claim:" + stageId);
