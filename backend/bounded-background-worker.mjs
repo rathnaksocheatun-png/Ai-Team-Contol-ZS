@@ -37,6 +37,7 @@ export function createBoundedBackgroundWorker({queueStore,handler,enabled=false,
    await Promise.race([work,deadline,aborted]);
    if(controller.signal.aborted)throw new Error("worker_cancelled");
    const cancelled=await queueStore.cancellationRequested({runId:run.id,workerId});
+   if(controller.signal.aborted)throw controller.signal.reason??new Error("worker_cancelled");
    const result=await queueStore.finish({runId:run.id,workerId,success:!cancelled,failureCode:cancelled?"worker_cancelled":"worker_failed"});
    return Object.freeze({status:result?.status??"lease_lost",handled:true,durationMs:Math.max(0,clock()-startedAt)});
   }catch(error){
