@@ -98,8 +98,9 @@ export class PostgresProviderFailoverStore {
       if(!a)throw new Error("Provider assignment for failover outbox event was not found.");
       if(a.version!==e.expected_assignment_version)throw new Error("Provider assignment version conflict while processing outbox event.");
       if(a.active_profile_id!==a.preferred_profile_id)throw new Error("A temporary substitute is already active for this role.");
-      const stage=await c.query("SELECT 1 FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND role=$4 AND checkpoint_id=$5 AND status='completed'",[e.execution_run_id,e.user_id,e.stage_id,e.role,e.checkpoint_id]);
+      const stage=await c.query("SELECT provider_profile_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND role=$4 AND checkpoint_id=$5 AND status='completed'",[e.execution_run_id,e.user_id,e.stage_id,e.role,e.checkpoint_id]);
       if(!stage.rows?.length)throw new Error("Outbox event is not backed by its completed stage checkpoint.");
+      if(!e.evidence_id||e.evidence_category!==e.reason_code||e.evidence_profile_id!==stage.rows[0].provider_profile_id||e.evidence_profile_id!==a.active_profile_id||e.evidence_provider_id!==a.active_provider_id||e.evidence_billing_mode!==a.billing_mode||!Number.isInteger(e.evidence_http_status)||e.evidence_http_status<400||e.evidence_http_status>599||!e.evidence_observed_at)throw new Error("Persisted provider failure evidence does not match the completed stage and active assignment.");
       const candidate=await c.query("SELECT id,provider_id FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready' AND billing_mode=$3",[e.next_profile_id,e.user_id,a.billing_mode]);
       if(!candidate.rows?.length)throw new Error("Outbox target provider is not ready in the same billing mode.");
       if(candidate.rows[0].provider_id===a.active_provider_id)throw new Error("Outbox target is not an independent provider family.");
