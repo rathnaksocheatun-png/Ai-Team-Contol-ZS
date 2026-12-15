@@ -33,7 +33,7 @@ export class PostgresTaskStore {
     const client=await this.pool.connect();
     try {
       await client.query("BEGIN");
-      const selected=await client.query("SELECT id,user_id,github_account_id,repository_id,repository_full_name,plan_text,plan_sha256,status,created_at,approved_at FROM tasks WHERE user_id=$1 AND id=$2 FOR UPDATE",[userId,taskId]);
+      const selected=await client.query("SELECT id,user_id,github_account_id,repository_id,repository_full_name,project_type,task_description,plan_text,plan_sha256,status,created_at,approved_at FROM tasks WHERE user_id=$1 AND id=$2 FOR UPDATE",[userId,taskId]);
       if(!selected.rows[0]) { const error=new Error("Task not found."); error.statusCode=404; throw error; }
       const task=this.#map(selected.rows[0],userId);
       const approved=approveTask(task,approval);
