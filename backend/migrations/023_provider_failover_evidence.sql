@@ -11,10 +11,14 @@ ALTER TABLE task_provider_failover_outbox
 
 ALTER TABLE task_provider_failover_outbox
   ADD CONSTRAINT task_provider_failover_outbox_evidence_required CHECK (
-    (evidence_id IS NOT NULL AND evidence_provider_id IN ('openai','anthropic','google','deepseek','xai')
+    ((evidence_id IS NULL AND evidence_provider_id IS NULL AND evidence_profile_id IS NULL
+      AND evidence_billing_mode IS NULL AND evidence_category IS NULL
+      AND evidence_http_status IS NULL AND evidence_observed_at IS NULL)
+     OR
+     (evidence_id IS NOT NULL AND evidence_provider_id IN ('openai','anthropic','google','deepseek','xai')
       AND evidence_profile_id IS NOT NULL AND evidence_billing_mode IN ('free_tier','paid')
       AND evidence_category = reason_code AND evidence_http_status BETWEEN 400 AND 599
-      AND evidence_observed_at IS NOT NULL)
+      AND evidence_observed_at IS NOT NULL))
   ),
   ADD CONSTRAINT task_provider_failover_outbox_evidence_profile_fk
     FOREIGN KEY (evidence_profile_id, user_id)
