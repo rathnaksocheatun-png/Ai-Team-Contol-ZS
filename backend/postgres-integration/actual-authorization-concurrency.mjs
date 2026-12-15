@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { PostgresExecutionConfirmationStore } from "../postgres-execution-confirmation-store.mjs";
-import { PostgresExecutionQueueStore } from "../postgres-execution-queue-store.mjs";
 
 const { Pool } = pg;
 const pool = new Pool({
@@ -22,10 +21,6 @@ const githubAccountId = "20000000-0000-4000-8000-000000000001";
 const planDigest = "c".repeat(64);
 const assignmentDigest = "d".repeat(64);
 const confirmationStore = new PostgresExecutionConfirmationStore({ pool });
-const queueStore = new PostgresExecutionQueueStore({
-  pool,
-  async verifyExecutionConfirmation() { return true; }
-});
 
 function hash(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -94,46 +89,12 @@ try {
   );
   assert.equal(ownerChallenge.rows[0].count, 1);
 
-  // Concurrent queue admissions are serialized by the conditional UPDATE.
-  const queueRunId = await createPendingRun();
-  const admissions = await Promise.allSettled([
-    queueStore.enqueueConfirmed({ userId: ownerId, runId: queueRunId, confirmation: "ci-approved" }),
-    queueStore.enqueueConfirmed({ userId: ownerId, runId: queueRunId, confirmation: "ci-approved" })
-  ]);
-  assert.equal(admissions.filter(x => x.status === "fulfilled").length, 1,
-    "exactly one concurrent admission may transition the run to queued");
-  const queueState = await pool.query(
-    "SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2",
-    [queueRunId,ownerId]
-  );
-  assert.equal(queueState.rows[0].status, "queued");
-
-  // Characterize the known non-atomic boundary: challenge consumption commits
-  // before queue admission. Cancellation in between strands the consumed token.
-  const gapRunId = await createPendingRun();
-  const gapInput = await createChallenge(gapRunId, "ci-atomicity-gap-token");
-  const consumed = await confirmationStore.consume(gapInput);
-  assert.ok(consumed, "the challenge should be consumed before the race is introduced");
-  await pool.query(
-    "UPDATE task_execution_runs SET status='cancelled',cancelled_at=now(),updated_at=now() WHERE id=$1 AND user_id=$2 AND status='awaiting_execution_confirmation'",
-    [gapRunId,ownerId]
-  );
-  await assert.rejects(
-    queueStore.enqueueConfirmed({ userId: ownerId, runId: gapRunId, confirmation: "ci-approved" }),
-    /unavailable, expired, or already queued/
-  );
-  const stranded = await pool.query(
-    `SELECT r.status,
-       (SELECT count(*)::int FROM execution_confirmation_challenges c WHERE c.run_id=r.id) AS challenge_count
-     FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2`,
-    [gapRunId,ownerId]
-  );
-  assert.deepEqual([stranded.rows[0].status,stranded.rows[0].challenge_count],["cancelled",0]);
-  assert.equal(await confirmationStore.consume(gapInput), null,
-    "the consumed challenge cannot be restored after queue admission fails");
+  // Queue admission is no longer available through this legacy challenge
+  // store. Atomic admission and worker authorization are tested separately in
+  // actual-atomic-admission.mjs using the durable authorization transaction.
 
   process.stdout.write(
-    "Actual PostgreSQL authorization concurrency: one-time consume, owner binding, and duplicate queue admission passed. Known split-transaction cancellation gap reproduced and asserted; atomic admission remains unimplemented.\\n"
+    "Actual PostgreSQL confirmation concurrency: one-time consume and owner binding passed. Atomic admission and worker authorization are covered by actual-atomic-admission.mjs.\\n"
   );
 } finally {
   await pool.end();
