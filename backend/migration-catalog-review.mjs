@@ -41,6 +41,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "020_provider_failover_assignments.sql", prior: "010_execution_confirmation_challenges.sql", object: "task_execution_runs" },
     { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" },
     { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
     { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" },
