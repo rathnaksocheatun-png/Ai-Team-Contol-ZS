@@ -38,6 +38,7 @@ import { createSingleAdminAuthorizer } from "./single-admin-authorizer.mjs";
 import { createPrivateIdentityPolicy } from "./private-identity-access.mjs";
 import { PrivateMemberDashboard } from "./private-member-dashboard.mjs";
 import { PostgresSubscriptionEntitlementStore } from "./postgres-subscription-entitlement-store.mjs";
+import { createSubscriptionEntitlementApi } from "./subscription-entitlement-api.mjs";
 
 function required(env, key) {
   const value = env[key];
@@ -92,6 +93,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const userStore = new PostgresUserStore({ pool });
   const subscriptionStore = new PostgresSubscriptionEntitlementStore({ pool });
   const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
+  const subscriptionApi = createSubscriptionEntitlementApi({ store: subscriptionStore });
   const profileStore = new PostgresProviderProfileStore({ pool });
   const secretStorage = new PostgresEncryptedSecretStorage({ pool });
   const vault = new AesGcmVault({ masterKey: config.vaultMasterKey, storage: secretStorage });
@@ -161,7 +163,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, subscriptionApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,
