@@ -46,6 +46,14 @@ function validVaultKey(value) {
   }
 }
 
+function validOptionalGitHubAppSlug(env) {
+  // The runtime enables GitHub App integration only for a truthy slug.
+  // Match the adapter's exact slug grammar before runtime construction.
+  if (!env?.GITHUB_APP_SLUG) return true;
+  return typeof env.GITHUB_APP_SLUG === "string" &&
+    /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/.test(env.GITHUB_APP_SLUG);
+}
+
 function validOptionalHost(env) {
   // Runtime passes HOST directly to server.listen when it is not nullish.
   // Preserve its accepted string values while rejecting types that would
@@ -85,6 +93,7 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.trim().length < 16 || env.OIDC_CLIENT_SECRET.trim().length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && (env.ADMIN_OIDC_SUBJECT !== env.ADMIN_OIDC_SUBJECT.trim() || env.ADMIN_OIDC_SUBJECT.length > 255)) invalid.push("ADMIN_OIDC_SUBJECT");
+  if (!validOptionalGitHubAppSlug(env)) invalid.push("GITHUB_APP_SLUG");
   if (!validOptionalHost(env)) invalid.push("HOST");
   if (!validOptionalBoundedInteger(env, "PORT", 1, 65535)) invalid.push("PORT");
   if (!validOptionalBoundedInteger(env, "SESSION_LIFETIME_SECONDS", 300, 86400)) invalid.push("SESSION_LIFETIME_SECONDS");

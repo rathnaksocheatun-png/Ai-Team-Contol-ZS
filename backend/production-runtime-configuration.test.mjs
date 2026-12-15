@@ -213,3 +213,39 @@ test("preflight rejects non-string HOST values that runtime would pass to the li
     );
   }
 });
+
+
+test("preflight preserves disabled optional GitHub App configuration", () => {
+  const env = validEnv();
+  for (const GITHUB_APP_SLUG of [undefined, null, ""]) {
+    const candidate = { ...env };
+    if (GITHUB_APP_SLUG !== undefined) candidate.GITHUB_APP_SLUG = GITHUB_APP_SLUG;
+    assert.equal(
+      inspectProductionRuntimeConfiguration(candidate).invalid.includes("GITHUB_APP_SLUG"),
+      false
+    );
+  }
+});
+
+test("preflight accepts GitHub App slugs matching the runtime adapter grammar", () => {
+  const env = validEnv();
+  for (const GITHUB_APP_SLUG of ["a", "my-app", "0", "a".repeat(39), "a" + "b-".repeat(18) + "b"]) {
+    assert.equal(
+      inspectProductionRuntimeConfiguration({ ...env, GITHUB_APP_SLUG }).invalid.includes("GITHUB_APP_SLUG"),
+      false,
+      "GitHub App slug should be accepted: " + GITHUB_APP_SLUG
+    );
+  }
+});
+
+test("preflight rejects truthy GitHub App slugs that runtime adapter rejects", () => {
+  const env = validEnv();
+  for (const GITHUB_APP_SLUG of [
+    "A", "-app", "app-", "app_name", "app name", "a".repeat(40), 123, true, {}, []
+  ]) {
+    assert.ok(
+      inspectProductionRuntimeConfiguration({ ...env, GITHUB_APP_SLUG }).invalid.includes("GITHUB_APP_SLUG"),
+      "GitHub App slug should be rejected: " + String(GITHUB_APP_SLUG)
+    );
+  }
+});
