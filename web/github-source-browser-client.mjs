@@ -1,9 +1,9 @@
 export function createGitHubSourceBrowserClient(){
  return Object.freeze({
-  browse:async({accountId,repositoryId,path=""})=>{
+  browse:async({accountId,repositoryId,path="",ref=""})=>{
    if(typeof accountId!=="string"||!accountId||typeof repositoryId!=="string"||!repositoryId)throw Error("Choose a GitHub account and repository first.");
    if(typeof path!=="string"||path.length>1024||path.startsWith("/")||path.includes("\\\\")||path.split("/").some(part=>part===".."||part==="."))throw Error("The selected folder path is invalid.");
-   const query=path?"?path="+encodeURIComponent(path):"";
+   const params=new URLSearchParams();if(path)params.set("path",path);if(ref)params.set("ref",ref);const query=params.size?"?"+params.toString():"";
    let response;
    try{response=await fetch("/api/github/accounts/"+encodeURIComponent(accountId)+"/repositories/"+encodeURIComponent(repositoryId)+"/source-browser"+query,{credentials:"same-origin",headers:{Accept:"application/json"}});}
    catch{throw Error("GitHub source browser is unavailable.");}
