@@ -15,6 +15,7 @@ const ALLOWED_EXTENSIONS = new Set([
   ".php", ".rb", ".vue", ".svelte", ".graphql", ".gql"
 ]);
 const SECRET_PATH = /(^|\/)(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|\.dockerconfigjson|credentials?(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|id_rsa(?:\.[^/]*)?|id_ed25519(?:\.[^/]*)?|authorized_keys|known_hosts|kubeconfig|\.git-credentials|terraform\.tfstate(?:\.backup)?|[^/]+\.(?:pem|key|p12|pfx|keystore|jks|secret))$/i;
+const SECRET_DIRECTORY = /^(?:\.git|\.ssh|\.aws|\.azure|\.config|\.terraform|secrets?|credentials?|private|certs?|certificates)$/i;
 const SHA = /^[a-f0-9]{40,64}$/i;
 const SECRET_CONTENT_PATTERNS = Object.freeze([
   /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/i,
@@ -29,7 +30,7 @@ function invalid(message) { throw Object.assign(new TypeError(message), { code: 
 function safePath(value) {
   if (typeof value !== "string" || !value || value.length > SOURCE_CONTEXT_LIMITS.maxPathLength ||
       value.startsWith("/") || value.startsWith("\\") || value.includes("\\") ||
-      value.split("/").some(part => !part || part === "." || part === "..") ||
+      value.split("/").some(part => !part || part === "." || part === ".." || SECRET_DIRECTORY.test(part)) ||
       /^[A-Za-z]:/.test(value) || /[\u0000-\u001f\u007f]/.test(value)) invalid("A selected source path is invalid.");
   if (SECRET_PATH.test(value)) invalid("Secret and credential files cannot be included in source context.");
   const dot = value.lastIndexOf(".");
