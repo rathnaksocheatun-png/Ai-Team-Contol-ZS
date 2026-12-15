@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isTrustedProviderFailureEvidence } from "./provider-failure-evidence.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROLES=new Set(["planner","developer","reviewer","coordinator"]);
@@ -88,9 +89,12 @@ export class PostgresExecutionStageStore {
   const ref=text(resultRef,"resultRef",512),hash=digest(outputDigest),checkpointId=randomUUID();
   let intent=null;
   if(failoverIntent!==null){
-   if(!failoverIntent||!new Set(["rate_limited","quota_exceeded"]).has(failoverIntent.reason))throw new TypeError("Failover intent reason is invalid.");
+   if(!failoverIntent||!isTrustedProviderFailureEvidence(failoverIntent.evidence))throw new Error("Failover requires trusted provider-adapter evidence.");
+   const evidence=failoverIntent.evidence;
+   if(!new Set(["rate_limited","quota_exceeded"]).has(evidence.category)||evidence.category!==failoverIntent.reason)throw new Error("Failover evidence category does not match the requested reason.");
+   if(evidence.userId!==owner||!new Set(["free_tier","paid"]).has(evidence.billingMode)||!Number.isInteger(evidence.httpStatus)||evidence.httpStatus<400||evidence.httpStatus>599)throw new Error("Failover evidence owner, billing mode, or HTTP status is invalid.");
    if(!Number.isSafeInteger(failoverIntent.expectedAssignmentVersion)||failoverIntent.expectedAssignmentVersion<1)throw new TypeError("Failover intent expectedAssignmentVersion is invalid.");
-   intent={id:randomUUID(),nextProfileId:uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId"),reason:failoverIntent.reason,correlationId:text(failoverIntent.correlationId,"failoverIntent.correlationId",128),expectedVersion:failoverIntent.expectedAssignmentVersion};
+   intent={id:randomUUID(),nextProfileId:uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId"),reason:failoverIntent.reason,correlationId:text(failoverIntent.correlationId,"failoverIntent.correlationId",128),expectedVersion:failoverIntent.expectedAssignmentVersion,evidence};
   }
   const c=await this.pool.connect();
   try{
@@ -103,7 +107,11 @@ export class PostgresExecutionStageStore {
    let outboxEvent=null;
    if(intent){
     const completed=updated.rows[0];
-    await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[intent.id,run,owner,completed.role,stage,checkpointId,intent.expectedVersion,intent.nextProfileId,intent.reason,intent.correlationId]);
+    if(completed.role!==intent.evidence.role||completed.provider_profile_id!==intent.evidence.profileId)throw new Error("Provider failure evidence does not match the completed stage role and profile.");
+    const sourceProfile=await c.query("SELECT provider_id,billing_mode FROM provider_profiles WHERE id=$1 AND user_id=$2",[completed.provider_profile_id,owner]);
+    const source=sourceProfile.rows?.[0];
+    if(!source||source.provider_id!==intent.evidence.providerId||source.billing_mode!==intent.evidence.billingMode)throw new Error("Provider failure evidence does not match the owned source profile and billing mode.");
+    await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",[intent.id,run,owner,completed.role,stage,checkpointId,intent.expectedVersion,intent.nextProfileId,intent.reason,intent.correlationId,intent.evidence.evidenceId,intent.evidence.providerId,intent.evidence.profileId,intent.evidence.billingMode,intent.evidence.category,intent.evidence.httpStatus,intent.evidence.observedAt]);
     outboxEvent=Object.freeze({id:intent.id,status:"pending",correlationId:intent.correlationId});
    }
    await c.query("COMMIT");
