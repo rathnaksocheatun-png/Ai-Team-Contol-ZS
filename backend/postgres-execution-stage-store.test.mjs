@@ -85,6 +85,7 @@ test("expired or stale lease cannot issue a checkpoint",async()=>{
 test("cancellation prevents completion and clears incomplete leases",async()=>{
  let stageUpdate=false;
  const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("status='running'"))return{rows:[]};
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"cancelling"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[]};
   if(sql.includes("SELECT status FROM task_execution_runs")&&sql.includes("FOR UPDATE"))return{rows:[{status:"cancelling"}]};
