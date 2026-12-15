@@ -93,7 +93,6 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const userStore = new PostgresUserStore({ pool });
   const subscriptionStore = new PostgresSubscriptionEntitlementStore({ pool });
   const featureAccess = ({ userId, featureKey }) => subscriptionStore.hasActiveFeature({ userId, featureKey });
-  const subscriptionEntitlementApi = createSubscriptionEntitlementApi({ store: subscriptionStore });
   const subscriptionApi = createSubscriptionEntitlementApi({ store: subscriptionStore });
   const profileStore = new PostgresProviderProfileStore({ pool });
   const secretStorage = new PostgresEncryptedSecretStorage({ pool });
@@ -170,7 +169,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore, subscriptionEntitlementApi }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore, subscriptionApi }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
