@@ -17,8 +17,6 @@ test("lists only the authenticated user's own execution review records and expos
 
 test("Build execution preflight denies users without an active entitlement",async()=>{const f=fixture({featureAccess:async()=>false});const r=await f.api.prepare(request());assert.equal(r.status,403);assert.equal(f.runs.length,0);});
 test("preflight constructor fails closed without a trusted Build entitlement checker",()=>{
- const {featureAccess,...deps}=fixture().api?{}:{};
- assert.equal(featureAccess,undefined);
  assert.throws(()=>createExecutionPreflightApi({
   taskStore:{},runStore:{},accountStore:{},accountApi:{},profileStore:{}
  }),/trusted Build entitlement checker/);
