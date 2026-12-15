@@ -428,3 +428,34 @@ test("stage store rejects adapter evidence without a trusted orchestrator bindin
  }),/trusted orchestrator execution binding/);
  assert.equal(connected,false);
 });
+
+ 
+test("terminal non-failover stage failure atomically fails the exact durable attempt and logical stage",async()=>{
+ const calls=[];
+ const claimed={...base,stage_id:"plan",worker_id:"worker-a",lease_token:token,provider_profile_id:profile,role:"planner"};
+ const attempt={id:"55555555-5555-4555-8555-555555555555",attempt_number:1,provider_profile_id:profile,billing_mode:"free_tier"};
+ const client={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[claimed]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[attempt]};
+  if(sql.includes("SELECT active_profile_id,billing_mode"))return{rows:[{active_profile_id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("UPDATE task_execution_stage_attempts SET status='failed'"))return{rows:[{id:attempt.id,attempt_number:1}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='failed'"))return{rows:[{stage_id:"plan"}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return client;},async query(){return{rows:[]};}}});
+ const result=await store.failStageAttempt({executionRunId:run,userId:user,stageId:"plan",attemptId:attempt.id,workerId:"worker-a",leaseToken:token,failureCategory:"provider_error"});
+ assert.equal(result.status,"failed");
+ assert.equal(result.attempt.failureCategory,"provider_error");
+ assert.ok(calls.some(x=>x.sql.includes("UPDATE task_execution_stage_attempts SET status='failed'")));
+ assert.ok(calls.some(x=>x.sql.includes("UPDATE task_execution_stages SET status='failed'")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("terminal failure recorder rejects failover categories before database access",async()=>{
+ let connected=false;
+ const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.failStageAttempt({executionRunId:run,userId:user,stageId:"plan",attemptId:"55555555-5555-4555-8555-555555555555",workerId:"worker-a",leaseToken:token,failureCategory:"rate_limited"}),/non-failover terminal/);
+ assert.equal(connected,false);
+});
