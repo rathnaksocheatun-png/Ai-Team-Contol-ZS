@@ -169,6 +169,7 @@
             </label>
           </div>
           <label class="approval-check"><input id="source-context-preview-ack" type="checkbox"><span><strong>I approve reading these selected files into a private preview for my review.</strong><small>This does not authorize sharing source code with an AI provider.</small></span></label>
+          <label class="approval-check source-share-approval"><input id="source-context-share-ack" type="checkbox" disabled><span><strong>I separately approve sending this exact source snapshot to the selected AI Planner.</strong><small>The selected provider will receive these files for this planning request only. You can continue without sharing source.</small></span></label>
           <div class="provider-actions"><button id="source-context-preview-button" class="secondary" type="button" disabled>Preview selected source</button><button id="source-context-clear-button" class="secondary" type="button">Clear preview</button></div>
           <p id="source-context-status" class="status" role="status" aria-live="polite">No source files have been previewed.</p>
           <div id="source-context-result" class="source-context-result" hidden>
@@ -250,7 +251,7 @@
       <section class="panel approval-panel subscription-locked" data-paid-feature="build">
         <div class="subscription-overlay" role="note"><strong>🔒 Build ត្រូវការការជាវ</strong><p>ការពិនិត្យ និងអនុម័តផែនការបង្កើត Website, App, Mini App ឬ Bot។</p><small>Preview only — មិនទាន់មានការដោះសោពិតទេ។</small></div>
         <div class="section-heading"><div><p class="eyebrow">04 / HUMAN CONTROL</p><h2>Review and approve the plan</h2></div><span class="step-number">04</span></div>
-        <p class="muted">The AI only drafts a plan. Review the full plan before approval. Approval does not start code changes, GitHub writes, merge, or deployment.</p><div id="plan-preview-wrap" class="plan-preview-wrap" hidden><label>AI-generated task plan<textarea id="plan-preview" rows="12" readonly></textarea></label><p id="approved-state" class="field-hint">Not approved</p></div>
+        <p class="muted">The AI only drafts a plan. Review the full plan before approval. Approval does not start code changes, GitHub writes, merge, or deployment.</p><div id="plan-preview-wrap" class="plan-preview-wrap" hidden><label>AI-generated task plan<textarea id="plan-preview" rows="12" readonly></textarea></label><p id="task-source-context-binding" class="source-context-boundary" hidden></p><p id="approved-state" class="field-hint">Not approved</p></div>
         <label class="approval-check"><input id="approve" type="checkbox"><span><strong>I approve the complete task plan.</strong><small>I understand that merge and deployment still require my separate approval.</small></span></label>
         <div class="actions"><button id="approve-plan-button" class="primary" type="button" disabled>Approve reviewed plan</button><button id="start" class="secondary" type="button">Edit task</button><button id="stop" class="secondary" type="button">Stop</button></div>
         <p id="status" class="status" role="status" aria-live="polite">Ready — no AI jobs are running.</p>
