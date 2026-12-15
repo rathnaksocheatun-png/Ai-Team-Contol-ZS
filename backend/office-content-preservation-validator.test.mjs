@@ -5,7 +5,7 @@ import { normalizeOfficePreservationInventory, validateOfficeContentPreservation
 const coverage = ["text", "tables", "slide_order", "notes", "charts", "hyperlinks", "media"];
 const original = () => ({
   sourceId: "deck-1", sourceType: "pptx", coverage: [...coverage],
-  units: [{ number: 1, kind: "slide" }, { number: 2, kind: "slide" }],
+  units: [{ id: "slide-1", number: 1, kind: "slide" }, { id: "slide-2", number: 2, kind: "slide" }],
   elements: [
     { id: "title-1", kind: "text", unitNumber: 1, sourceLocation: { block: 0 }, content: { text: "Welcome", runs: ["Welcome"] } },
     { id: "table-1", kind: "table", unitNumber: 1, sourceLocation: { block: 1 }, content: { rows: [["Team", "Points"], ["A", 25]] } },
