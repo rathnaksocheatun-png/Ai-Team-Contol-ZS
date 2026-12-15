@@ -46,6 +46,8 @@ export class PostgresProviderFailoverStore {
     const c=await this.pool.connect();
     try{
       await c.query("BEGIN");
+      const runState=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
+      if(!runState.rows?.length||!["queued","running"].includes(runState.rows[0].status))throw new Error("Execution run is not active at a permitted checkpoint.");
       const current=await c.query("SELECT a.*,p.provider_id AS active_provider_id,preferred.provider_id AS preferred_provider_id FROM task_provider_assignments a JOIN provider_profiles p ON p.id=a.active_profile_id AND p.user_id=a.user_id JOIN provider_profiles preferred ON preferred.id=a.preferred_profile_id AND preferred.user_id=a.user_id WHERE a.execution_run_id=$1 AND a.user_id=$2 AND a.role=$3 FOR UPDATE OF a",[run,owner,role]);
       const a=current.rows?.[0];
       if(!a)throw new Error("Provider assignment not found.");
