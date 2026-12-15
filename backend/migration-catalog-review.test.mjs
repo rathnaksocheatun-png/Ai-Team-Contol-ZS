@@ -81,3 +81,12 @@ test("rate-limit and quota failures require adapter evidence at the database bou
   assert.ok(migration.includes("failure_category NOT IN ('rate_limited','quota_exceeded')"));
   assert.ok(migration.includes("failure_evidence_id IS NOT NULL"));
 });
+
+test("running stage attempts allow lease renewal but keep worker and result identity fixed", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "026_durable_stage_attempt_ledger.sql").sql;
+  assert.ok(migration.includes("IF NEW.status = OLD.status THEN"));
+  assert.ok(migration.includes("A running attempt may only renew its lease expiry"));
+  assert.ok(migration.includes("NEW.worker_id,NEW.lease_token,NEW.result_ref,NEW.output_digest"));
+  assert.ok(migration.includes("NEW.checkpoint_id,NEW.failure_category,NEW.failure_evidence_id,NEW.finished_at"));
+});
