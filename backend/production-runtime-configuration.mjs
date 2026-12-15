@@ -37,25 +37,22 @@ function validDatabaseUrl(value) {
 }
 
 function validVaultKey(value) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
+  if (typeof value !== "string") return false;
+  const normalized = value.trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(normalized)) return false;
   try {
-    const decoded = Buffer.from(value, "base64");
-    return decoded.length === 32 && decoded.toString("base64") === value;
+    const decoded = Buffer.from(normalized, "base64");
+    return decoded.length === 32 && decoded.toString("base64") === normalized;
   } catch {
     return false;
   }
 }
 
 function validOptionalHost(env) {
-  // Runtime passes HOST directly to server.listen when it is not nullish.
-  // Preserve its accepted string values while rejecting types that would
-  // make the runtime listener configuration invalid.
   return env?.HOST == null || typeof env.HOST === "string";
 }
 
 function validOptionalBoundedInteger(env, name, minimum, maximum) {
-  // Runtime defaults only when the variable is nullish. An explicitly supplied
-  // empty, non-string, malformed, unsafe, or out-of-range value is rejected.
   if (env?.[name] == null) return true;
   const raw = env[name];
   if (typeof raw !== "string") return false;
@@ -78,7 +75,8 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "APP_ORIGIN") && !validHttpsUrl(env.APP_ORIGIN, { originOnly: true })) invalid.push("APP_ORIGIN");
   if (nonEmpty(env, "DATABASE_URL") && !validDatabaseUrl(env.DATABASE_URL)) invalid.push("DATABASE_URL");
   if (nonEmpty(env, "VAULT_MASTER_KEY") && !validVaultKey(env.VAULT_MASTER_KEY)) invalid.push("VAULT_MASTER_KEY");
-  if (nonEmpty(env, "OIDC_ISSUER") && !validHttpsUrl(env.OIDC_ISSUER)) invalid.push("OIDC_ISSUER");
+  if (nonEmpty(env, "OIDC_ISSUER") &&
+      (env.OIDC_ISSUER.trim().length > 512 || !validHttpsUrl(env.OIDC_ISSUER))) invalid.push("OIDC_ISSUER");
   if (nonEmpty(env, "OIDC_AUTHORIZATION_ENDPOINT") && !validHttpsUrl(env.OIDC_AUTHORIZATION_ENDPOINT)) invalid.push("OIDC_AUTHORIZATION_ENDPOINT");
   if (nonEmpty(env, "OIDC_REDIRECT_URI") && !validHttpsUrl(env.OIDC_REDIRECT_URI)) invalid.push("OIDC_REDIRECT_URI");
   if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 512) invalid.push("OIDC_CLIENT_ID");
