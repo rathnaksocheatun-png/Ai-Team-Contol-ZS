@@ -120,6 +120,27 @@ async function dispatchSourceContextRoute(request,response,{api,authenticate,all
  return true;
 }
 
+
+const SOURCE_BROWSER_PATH=/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})\\/repositories\\/([A-Za-z0-9_-]{1,128})\\/source-browser$/;
+async function dispatchSourceBrowserRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,authRateLimiter}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(SOURCE_BROWSER_PATH);
+ if(!match)return false;
+ if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
+ if(!api||typeof api.browse!=="function"||typeof authenticate!=="function"){sendJson(response,503,{error:"source_browser_unavailable"});return true;}
+ if(!browserOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"source_browser_rate_limit_unavailable"});return true;}
+  if(!await allowedByLimiter(authRateLimiter,request,"github-source-browser")){sendJson(response,429,{error:"rate_limited"});return true;}
+  const result=await api.browse({auth:request.auth,params:{accountId:match[1],repositoryId:match[2]},query:{path:url.searchParams.get("path")??""}});
+  if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
+  sendJson(response,result.status,result.body);
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
+ return true;
+}
+
 const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
 const ADMIN_CLEANUP_JOB_PATH=/^\/api\/admin\/provider-secret-cleanup\/dead-letter\/([0-9a-f-]{36})\/retry$/i;
 const ADMIN_MEMBERS_PATH="/api/admin/members";
@@ -242,6 +263,7 @@ export function createBackendServer(options={}){
   if(await dispatchOfficeFileRoute(request,response,{api:options.officeFileUploadApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionEntitlementApi??options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchSourceBrowserRoute(request,response,{api:options.githubSourceBrowserApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchSourceContextRoute(request,response,{api:options.githubSourceContextApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
