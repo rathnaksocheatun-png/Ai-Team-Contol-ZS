@@ -11,14 +11,15 @@ import {createProviderStageExecutionAdapter} from "./provider-stage-execution-ad
  * same-billing-mode backup policy.
  */
 export function createProductionProviderExecutionAdapters({
- pool,profileStore,gateway,artifactDriver,artifactEnvelopeCrypto,
+ pool,profileStore,gateway,artifactDriver,artifactEnvelopeCrypto,artifactCleanupQueue,
  buildPrompt,selectBackupProfile,maxArtifactBytes=400*1024
 }={}){
  if(!pool||typeof pool.connect!=="function")throw new TypeError("A transactional PostgreSQL pool is required.");
  if(!profileStore||typeof profileStore.get!=="function"||typeof profileStore.list!=="function")throw new TypeError("An owner-scoped provider profile store is required.");
  if(!gateway||typeof gateway.generate!=="function")throw new TypeError("A trusted provider gateway is required.");
  if(Boolean(artifactDriver)!==Boolean(artifactEnvelopeCrypto))throw new TypeError("Private artifact driver and envelope crypto must be supplied together.");
- if(!artifactDriver||!artifactEnvelopeCrypto)throw new Error("Private encrypted execution artifact storage is not configured.");\n if(!artifactCleanupQueue||typeof artifactCleanupQueue.enqueue!=="function")throw new Error("Durable execution artifact cleanup queue is not configured.");
+ if(!artifactDriver||!artifactEnvelopeCrypto)throw new Error("Private encrypted execution artifact storage is not configured.");
+ if(!artifactCleanupQueue||typeof artifactCleanupQueue.enqueue!=="function")throw new Error("Durable execution artifact cleanup queue is not configured.");\n if(!artifactCleanupQueue||typeof artifactCleanupQueue.enqueue!=="function")throw new Error("Durable execution artifact cleanup queue is not configured.");
  const stageStore=new PostgresExecutionStageStore({pool});
  const failoverStore=new PostgresProviderFailoverStore({pool});
  const metadataStore=new PostgresExecutionArtifactMetadataStore({pool});
