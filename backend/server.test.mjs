@@ -33,7 +33,7 @@ test("GitHub source-context preview requires same-origin POST, authentication, a
   const denied=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{...headers,"sec-fetch-site":"cross-site"},body});
   assert.equal(denied.status,403);assert.equal(received,null);
   const accepted=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers,body});
-  assert.equal(accepted.status,200);assert.equal(received.auth.userId,"user-1");assert.equal(received.params.accountId,"acct-1");assert.equal(received.params.repositoryId,"123");
+  assert.equal(accepted.status,200);assert.equal(accepted.headers.get("cache-control"),"no-store");assert.equal(received.auth.userId,"user-1");assert.equal(received.params.accountId,"acct-1");assert.equal(received.params.repositoryId,"123");
   const noCsrf=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body});
   assert.equal(noCsrf.status,403);
  });
