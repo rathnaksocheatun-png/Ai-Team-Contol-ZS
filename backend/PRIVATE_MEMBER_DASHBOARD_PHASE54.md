@@ -1,3 +1,5 @@
+> Historical specification only. The fixed three-identity / two-member design in this document is superseded by Phase 141, which supports unlimited verified Members and one server-configured Admin. Do not use the old fixed-slot configuration for new deployments.
+
 # Phase 54 — Private Member Access Dashboard
 
 - Adds an Admin-only read-only overview of exactly three configured identity slots: one Admin and two Members.
