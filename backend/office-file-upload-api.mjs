@@ -66,7 +66,6 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
         bytes,
         expectedSha256: actualSha256
       });
-      storageWriteReturned = true;
       if (!stored || stored.stored !== true || stored.ownerUserId !== ownerUserId ||
           stored.fileId !== reservation.fileId || stored.sha256 !== actualSha256 ||
           stored.byteLength !== bytes.byteLength || stored.encrypted !== true || !OPAQUE_ID.test(stored.storageKey || "")) {
