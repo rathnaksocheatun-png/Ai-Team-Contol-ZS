@@ -55,6 +55,7 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
       fail("office_upload_reservation_invalid", 503);
     }
 
+    let storageWriteReturned = false;
     try {
       const stored = await storage.put({
         ownerUserId,
@@ -63,6 +64,7 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
         bytes,
         expectedSha256: actualSha256
       });
+      storageWriteReturned = true;
       if (!stored || stored.stored !== true || stored.ownerUserId !== ownerUserId ||
           stored.fileId !== reservation.fileId || stored.sha256 !== actualSha256 ||
           stored.byteLength !== bytes.byteLength || stored.encrypted !== true || !OPAQUE_ID.test(stored.storageKey || "")) {
@@ -85,9 +87,15 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
       });
     } catch {
       try {
-        await quarantineRepository.markStorageFailed({
-          ownerUserId, fileId: reservation.fileId, safeErrorCode: "private_storage_write_failed"
-        });
+        if (storageWriteReturned) {
+          await quarantineRepository.markReconciliationRequired({
+            ownerUserId, fileId: reservation.fileId, safeErrorCode: "storage_metadata_commit_failed"
+          });
+        } else {
+          await quarantineRepository.markStorageFailed({
+            ownerUserId, fileId: reservation.fileId, safeErrorCode: "private_storage_write_failed"
+          });
+        }
       } catch { /* fail closed; reconciliation must inspect pending reservation */ }
       fail("office_upload_storage_failed", 503);
     }
