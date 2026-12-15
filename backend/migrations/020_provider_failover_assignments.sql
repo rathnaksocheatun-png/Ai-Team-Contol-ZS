@@ -1,7 +1,7 @@
 -- Phase 118: durable, owner-scoped provider assignments and failover audit.
 -- This migration is a proposal until an explicitly approved database migration run.
-ALTER TABLE task_execution_runs
-  ADD CONSTRAINT task_execution_runs_id_user_id_unique UNIQUE (id, user_id);
+-- task_execution_runs(id,user_id) uniqueness is already established by migration 010.
+-- Do not recreate that constraint here; PostgreSQL rejects duplicate constraint names.
 
 CREATE TABLE task_provider_assignments (
   execution_run_id UUID NOT NULL,
