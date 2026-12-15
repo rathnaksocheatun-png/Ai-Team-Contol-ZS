@@ -84,3 +84,15 @@ test("rejects source approval without a matching preview selection",async()=>{
  const r=await state.api.plan({auth,body:{prompt:"task",projectType:"website",providerProfileId:"profile-1",billingMode:"free_tier",acknowledgedFreeTierRisk:true,acknowledgedSourceToPlanner:true,githubAccountId:"acct-1",repositoryId:"repo-1",repositoryFullName:"owner/project"}});
  assert.equal(r.status,400);assert.equal(state.generationCalls,0);
 });
+
+test("task approval requires the exact source context digest as well as the plan digest",async()=>{
+ const state=fixture(async()=>true,"free_tier",null,{async preview(){return{status:200,body:{context:sourceSnapshot}};}});
+ const made=await state.api.plan({auth,body:{prompt:"Add feature",projectType:"website",providerProfileId:"profile-1",billingMode:"free_tier",acknowledgedFreeTierRisk:true,acknowledgedSourceToPlanner:true,githubAccountId:"acct-1",repositoryId:"repo-1",repositoryFullName:"owner/project",sourceContext:sourceSelection}});
+ const task=made.body.task;
+ const base={planDigest:task.planDigest,githubAccountId:"acct-1",repositoryId:"repo-1",repositoryFullName:"owner/project"};
+ const missing=await state.api.approve({auth,params:{taskId:task.id},body:base});
+ assert.equal(missing.status,409);
+ const accepted=await state.api.approve({auth,params:{taskId:task.id},body:{...base,sourceContextDigest:sourceSnapshot.contextDigest}});
+ assert.equal(accepted.status,200);
+ assert.equal(accepted.body.task.status,"approved");
+});
