@@ -15,7 +15,7 @@ function fixture(options={}){
   privateBucket:true,
   async putPrivate({objectKey,bytes,ifAbsent,metadata}){if(ifAbsent&&objects.has(objectKey))return{created:false};objects.set(objectKey,{bytes:new Uint8Array(bytes),metadata});return{created:true};},
   async getPrivate({objectKey}){return objects.get(objectKey)??null;},
-  async deletePrivate({objectKey}){deleted.push(objectKey);return{deleted:objects.delete(objectKey)};}
+  async deletePrivate({objectKey}){deleted.push(objectKey);if(options.deletePrivate)return options.deletePrivate({objectKey,objects});return{deleted:objects.delete(objectKey)};}
  };
  const envelopeCrypto={
   activeKeyVersion:"key-v1",
@@ -25,8 +25,10 @@ function fixture(options={}){
  const metadataPut=options.metadataPut??(async record=>records.set(record.artifactId,record));
  const metadataGet=options.metadataGet??(async({userId,artifactId})=>{const r=records.get(artifactId);return r?.userId===userId?r:null;});
  const metadataStore={async put(record){await metadataPut(record);records.set(record.artifactId,record);},async get(args){return metadataGet(args);}};
- const store=createEncryptedExecutionArtifactStore({driver,envelopeCrypto,metadataStore,makeId:()=>artifact});
- return{store,records,objects,deleted,driver};
+ const cleanupItems=[];
+ const cleanupQueue={async enqueue(item){if(options.cleanupEnqueue)await options.cleanupEnqueue(item);cleanupItems.push(item);}};
+ const store=createEncryptedExecutionArtifactStore({driver,envelopeCrypto,metadataStore,cleanupQueue,makeId:()=>artifact});
+ return{store,records,objects,deleted,driver,cleanupItems};
 }
 const input={userId:user,executionRunId:run,stageId:"build",attemptId:attempt,providerProfileId:profile,providerId:"openai",model:"test-model",billingMode:"free_tier",content:"safe result artifact"};
 
@@ -73,4 +75,19 @@ test("execution artifact store validates identifiers, billing mode, and size bef
  await assert.rejects(()=>f.store.put({...input,attemptId:"bad"}),/request_invalid/);
  await assert.rejects(()=>f.store.put({...input,content:"x".repeat(500000)}),/content_too_large/);
  assert.equal(f.objects.size,0);
+});
+
+
+test("execution artifact store queues orphan cleanup when object deletion fails",async()=>{
+ const f=fixture({metadataPut:async()=>{throw new Error("metadata unavailable");},deletePrivate:async()=>{throw new Error("object store unavailable");}});
+ await assert.rejects(()=>f.store.put(input),/metadata unavailable/);
+ assert.equal(f.cleanupItems.length,1);
+ assert.equal(f.cleanupItems[0].artifactId,artifact);
+ assert.equal(f.cleanupItems[0].reason,"metadata_persist_failed");
+ assert.equal(f.cleanupItems[0].objectKey,"execution-artifacts/"+user+"/"+run+"/"+artifact);
+});
+
+test("execution artifact store fails closed when orphan cleanup cannot be durably queued",async()=>{
+ const f=fixture({metadataPut:async()=>{throw new Error("metadata unavailable");},deletePrivate:async()=>{throw new Error("object store unavailable");},cleanupEnqueue:async()=>{throw new Error("queue unavailable");}});
+ await assert.rejects(()=>f.store.put(input),e=>e.code==="execution_artifact_orphan_cleanup_unqueued");
 });
