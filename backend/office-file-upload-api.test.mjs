@@ -22,7 +22,7 @@ function fixture({ storageFailure = false } = {}) {
       if (!row || row.ownerUserId !== ownerUserId) throw Error("owner mismatch");
       row.storageStatus = "stored_private_encrypted";
     },
-    async markStorageFailed({ ownerUserId, fileId }) {
+    async markReconciliationRequired({ ownerUserId, fileId }) {\n      const row = rows.get(fileId);\n      if (row?.ownerUserId === ownerUserId) row.storageStatus = "reconciliation_required";\n    },\n    async markStorageFailed({ ownerUserId, fileId }) {
       const row = rows.get(fileId);
       if (row?.ownerUserId === ownerUserId) row.storageStatus = "write_failed";
     },
