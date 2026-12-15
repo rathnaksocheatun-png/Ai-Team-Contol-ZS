@@ -14,7 +14,8 @@ test("creates private pending submission with separate member visibility policy"
   assert.equal(item.status, "pending_security_review");
   assert.equal(item.promptVisibility, "admin_only");
   assert.equal(item.extractedTextVisibility, "admin_only");
-  assert.equal(item.memberVisibility, "approved_media_only");
+  assert.equal(item.memberVisibility, "none");
+  assert.equal(item.mediaVisibility, "admin_only");
   assert.equal(item.assets[0].processingStatus, "pending_quarantine");
 });
 test("rejects malformed, duplicate, and oversized assets", () => {
@@ -22,15 +23,8 @@ test("rejects malformed, duplicate, and oversized assets", () => {
   assert.throws(() => submission({ assets: [{ assetId: "a1", type: "image", byteLength: 10, sha256: hash }, { assetId: "a1", type: "video", byteLength: 10, sha256: hash }] }), /trend_ai_asset_duplicate/);
   assert.throws(() => submission({ assets: [{ assetId: "a1", type: "video", byteLength: 600 * 1024 * 1024, sha256: hash }] }), /trend_ai_asset_invalid/);
 });
-test("member manifest exposes only approved image/video references", () => {
-  const pending = submission();
-  const manifest = createTrendAIMemberMediaManifest({ ...pending, status: "approved" }, [{ assetId: "asset_img_1", type: "image", mediaRef: "media_ref_1", approved: true }]);
-  assert.deepEqual(manifest, { visibility: "approved_media_only", media: [{ type: "image", mediaRef: "media_ref_1" }] });
-  assert.equal("instructions" in manifest, false);
-  assert.equal("assets" in manifest, false);
-});
-test("rejects unapproved media and attempts to expose documents to members", () => {
+test("Admin training images and videos are never exposed through a member media manifest", () => {
   const approved = { ...submission(), status: "approved" };
-  assert.throws(() => createTrendAIMemberMediaManifest(approved, [{ assetId: "asset_img_1", type: "image", mediaRef: "media_ref_1", approved: false }]), /trend_ai_member_media_invalid/);
-  assert.throws(() => createTrendAIMemberMediaManifest(approved, [{ assetId: "asset_img_1", type: "pdf", mediaRef: "media_ref_1", approved: true }]), /trend_ai_member_media_invalid/);
+  assert.throws(() => createTrendAIMemberMediaManifest(approved, [{ assetId: "asset_img_1", type: "image", mediaRef: "media_ref_1", approved: true }]), /trend_ai_admin_material_private/);
+  assert.throws(() => createTrendAIMemberMediaManifest(approved, [{ assetId: "asset_img_1", type: "video", mediaRef: "media_ref_2", approved: true }]), /trend_ai_admin_material_private/);
 });
