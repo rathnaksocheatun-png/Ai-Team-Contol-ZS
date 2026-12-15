@@ -28,6 +28,7 @@ test("rejects symlinks, oversized files, and invalid base64 responses",async()=>
  const large=fixture({file:{type:"file",path:"src/app.mjs",size:32769,encoding:"base64",content:b64}});assert.equal((await large.api.preview(request)).status,413);
  const malformed=fixture({file:{type:"file",path:"src/app.mjs",size:4,encoding:"base64",content:"%%%"} });assert.equal((await malformed.api.preview(request)).status,400);
 });
+test("rejects unsafe paths before issuing any GitHub content request",async()=>{const f=fixture();const r=await f.api.preview({...request,body:{...request.body,selectedPaths:["../secrets.json"]}});assert.equal(r.status,400);assert.equal(f.calls.some(x=>x[0]==="file"),false);});
 test("does not read more than twelve files",async()=>{const f=fixture();const paths=Array.from({length:13},(_,i)=>"src/"+i+".mjs");const r=await f.api.preview({...request,body:{...request.body,selectedPaths:paths}});assert.equal(r.status,400);assert.equal(f.calls.some(x=>x[0]==="file"),false);});
 test("fails closed when installation adapter lacks read-only content method",async()=>{
  const api=createGitHubSourceContextApi({accountStore:{getForUser:async()=>account},accountApi:{listRepositories:async()=>({status:200,body:{repositories:[repo]}})},createInstallationClient:async()=>({})});
