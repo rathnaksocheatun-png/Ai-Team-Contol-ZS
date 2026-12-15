@@ -93,13 +93,6 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
    if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active; cancellation or completion prevents checkpoint issuance.");
-   let approvalBinding=null;
-   if(intent){
-    const approval=await c.query("SELECT r.task_id,r.plan_sha256,r.github_account_id,r.repository_id,t.plan_sha256 AS task_plan_sha256,t.status AS task_status,a.id AS approval_id,a.plan_sha256 AS approved_plan_sha256 FROM task_execution_runs r JOIN tasks t ON t.id=r.task_id AND t.user_id=r.user_id JOIN task_approvals a ON a.task_id=t.id AND a.user_id=t.user_id WHERE r.id=$1 AND r.user_id=$2 AND a.invalidated_at IS NULL AND a.expires_at>now() AND a.github_account_id=r.github_account_id AND a.repository_id=r.repository_id AND a.plan_sha256=r.plan_sha256 AND t.plan_sha256=r.plan_sha256 AND t.status IN ('approved','queued','running') FOR UPDATE OF r,t,a",[run,owner]);
-    const binding=approval.rows?.[0];
-    if(!binding)throw new Error("An active approval matching the exact task, owner, GitHub account, repository, and plan digest is required for failover.");
-    approvalBinding={approvalId:binding.approval_id,planSha256:binding.approved_plan_sha256};
-   }
    const updated=await c.query("UPDATE task_execution_stages SET status='completed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,result_ref=$6,output_digest=$7,checkpoint_id=$8,completed_at=now(),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS(SELECT 1 FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2 AND r.status='running') RETURNING *",
     [run,owner,stage,worker,token,ref,hash,checkpointId]);
    if(!updated.rows?.length)throw new Error("Stage lease is stale, expired, cancelled, or owned by another worker.");
