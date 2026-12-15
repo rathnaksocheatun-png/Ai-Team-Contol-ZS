@@ -49,7 +49,7 @@ export function createTaskApi({taskStore,accountStore,accountApi,profileStore,ga
     "Build project type:",projectType,
     "Selected target:",repositoryFullName
    ].join("\n\n");
-   const generated=await gateway.generate({userId,profiles,profileId:profile.id,prompt,maxOutputTokens:1800,timeoutMs:45000});
+   const generated=await gateway.generate({userId,profiles,profileId:profile.id,prompt,role:"planner",taskType:"website_app_bot",maxOutputTokens:1800,timeoutMs:45000});
    if(typeof generated?.content!=="string"||!generated.content.trim())throw new Error("Planner returned no plan.");
    const task=createTask({userId,githubAccountId,repositoryId,repositoryFullName,projectType,taskDescription:input.prompt.trim(),plan:generated.content.trim()});
    await taskStore.createDraft(task);
