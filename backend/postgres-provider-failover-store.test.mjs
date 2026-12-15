@@ -78,3 +78,14 @@ test("pending outbox event is cancelled instead of switching provider after run 
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
+
+test("replaying a cancelled outbox event remains cancelled",async()=>{
+ const calls=[];
+ const event={id:"99999999-9999-4999-8999-999999999999",status:"cancelled"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.processOutboxEvent({eventId:event.id});
+ assert.equal(result.status,"already_cancelled");
+ assert.equal(calls.length,3);
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+});
