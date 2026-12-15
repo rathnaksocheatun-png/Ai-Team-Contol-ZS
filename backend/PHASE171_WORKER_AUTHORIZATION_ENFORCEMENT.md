@@ -35,3 +35,7 @@ Status: implementation committed on the existing Draft PR branch. Exact-head CI 
 5. Review repository visibility before introducing private source material or production secrets.
 
 This phase is an engineering hardening step, not a production release or permission to activate execution.
+
+## CI follow-up
+
+The first exact-head CI attempt exposed test-harness issues rather than a release validation pass: the new queue test fixture had a syntax/branch-order defect, migration catalog tests still expected 32 migrations instead of 33, and the Phase 168 characterization test still called the now-disabled legacy queue path. Those issues were corrected by updating the test fixture, adding migration 033 to catalog validation, and separating legacy challenge-store tests from the atomic admission/worker integration test. A fresh exact-head workflow run is required before this phase can be marked validated.
