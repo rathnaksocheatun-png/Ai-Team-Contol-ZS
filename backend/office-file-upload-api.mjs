@@ -65,13 +65,13 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
       });
       if (!stored || stored.stored !== true || stored.ownerUserId !== ownerUserId ||
           stored.fileId !== reservation.fileId || stored.sha256 !== actualSha256 ||
-          stored.byteLength !== bytes.byteLength || stored.encrypted !== true) {
+          stored.byteLength !== bytes.byteLength || stored.encrypted !== true || !OPAQUE_ID.test(stored.storageKey || "")) {
         fail("office_upload_storage_receipt_invalid", 503);
       }
       await quarantineRepository.markStored({
         ownerUserId, fileId: reservation.fileId,
         storageReceipt: {
-          byteLength: stored.byteLength, sha256: stored.sha256,
+          byteLength: stored.byteLength, sha256: stored.sha256, storageKey: stored.storageKey,
           encrypted: true, keyVersion: stored.keyVersion, algorithm: stored.algorithm
         }
       });
