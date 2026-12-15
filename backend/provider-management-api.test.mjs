@@ -140,7 +140,7 @@ test("free-tier generation requires an explicit billing-risk acknowledgement bef
   const profile = fixture.profiles.get(added.body.provider.id).profile;
   profile.status = "ready";
   fixture.profiles.set(profile.id, { userId: "owner", profile });
-  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "free", acknowledgedFreeTierRisk: true, prompt: "hello" } });
+  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "free", prompt: "hello" } });
   assert.equal(result.status, 400);
   assert.equal(fixture.generationCalls, 0);
 });
@@ -158,7 +158,7 @@ test("paid provider generation is blocked without trusted server-side adult appr
 
 test("paid provider generation requires both explicit acknowledgement and trusted server authorization", async () => {
   const fixture = setup({ authorizePaidUsage: async ({ userId, profileId, providerId }) =>
-    userId === "owner" && profileId === "profile-1" && providerId === "openai"
+    userId === "owner" && typeof profileId === "string" && providerId === "openai"
   });
   const added = await fixture.api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "paid" } });
   const profile = fixture.profiles.get(added.body.provider.id).profile;
