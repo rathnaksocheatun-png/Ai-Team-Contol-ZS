@@ -1,6 +1,6 @@
 const MAX_TIMEOUT_MS=120000;
 const ABORT_CODES=new Set(["worker_timeout","worker_lease_lost","worker_heartbeat_failed","worker_cancelled","worker_shutdown"]);
-export function createBoundedBackgroundWorker({queueStore,handler,enabled=false,workerId="dry-run-worker",timeoutMs=30000,maxConcurrency=1,heartbeatIntervalMs=30000,clock=()=>Date.now()}={}) {
+export function createBoundedBackgroundWorker({queueStore,handler,enabled=false,workerId="dry-run-worker",timeoutMs=120000,maxConcurrency=1,heartbeatIntervalMs=Math.min(30000,Math.floor(timeoutMs/2)),clock=()=>Date.now()}={}) {
  if(!queueStore)throw new TypeError("queueStore is required.");
  if(typeof handler!=="function")throw new TypeError("A worker handler is required.");
  if(typeof enabled!=="boolean")throw new TypeError("enabled must be boolean.");
