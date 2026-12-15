@@ -35,6 +35,8 @@ export function validateTeamAssignments({task,profiles,assignments}){
   const billingMode=profile.billingMode??"unknown";
   if(!new Set(["free_tier","paid"]).has(billingMode))throw new Error("Every selected AI provider must have an explicit Free or Paid billing mode.");
   if(assignment.billingMode!==undefined&&assignment.billingMode!==billingMode)throw new Error("Selected provider billing mode does not match its saved profile.");
+  if(selectedBillingMode!==null&&selectedBillingMode!==billingMode)throw new Error("All four AI roles must use the same explicitly selected Free or Paid API mode.");
+  selectedBillingMode=billingMode;
   normalized.push(Object.freeze({role,profileId,providerId:profile.providerId,model:profile.model,billingMode}));
  }
  return Object.freeze(normalized);
