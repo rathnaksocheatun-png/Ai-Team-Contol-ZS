@@ -166,7 +166,7 @@ async function dispatchPaymentWebhookRoute(request,response,{paymentWebhook,isSe
 }
 
 const OFFICE_FILE_PATH=/^\/api\/design-slide\/files(?:\/([A-Za-z0-9_-]{1,128}))?$/;
-async function dispatchOfficeFileRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
+async function dispatchOfficeFileRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
  const url=new URL(request.url,"http://localhost"),match=url.pathname.match(OFFICE_FILE_PATH);if(!match)return false;
  const fileId=match[1]??null,isUpload=request.method==="POST"&&!fileId,isRead=request.method==="GET"&&Boolean(fileId);
  if(!isUpload&&!isRead){sendJson(response,405,{error:"method_not_allowed"},{Allow:fileId?"GET":"POST"});return true;}
@@ -174,6 +174,7 @@ async function dispatchOfficeFileRoute(request,response,{api,authenticate,allowe
  const origin=request.headers.origin;
  if((isUpload&&!browserOriginAllowed(request,allowedOrigin))||(!isUpload&&!browserReadOriginAllowed(request,allowedOrigin))){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ if(isUpload&&!await allowedByLimiter(authRateLimiter,request,"office_upload")){sendJson(response,429,{error:"rate_limited"});return true;}
  try{
   await authenticate(request);if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
   if(isUpload){
