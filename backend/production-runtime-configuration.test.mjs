@@ -125,3 +125,16 @@ test("preflight never returns any OIDC subject or credential value", () => {
     assert.equal(serialized.includes(env[key]), false);
   }
 });
+
+
+test("preflight rejects URL fragments to match production runtime validation", () => {
+  const env = validEnv();
+  env.OIDC_ISSUER = "https://identity.example.test/#fragment";
+  env.OIDC_AUTHORIZATION_ENDPOINT = "https://identity.example.test/authorize#fragment";
+  env.OIDC_REDIRECT_URI = "https://app.example.test/auth/callback#fragment";
+  const report = inspectProductionRuntimeConfiguration(env);
+  assert.ok(report.invalid.includes("OIDC_ISSUER"));
+  assert.ok(report.invalid.includes("OIDC_AUTHORIZATION_ENDPOINT"));
+  assert.ok(report.invalid.includes("OIDC_REDIRECT_URI"));
+  assert.equal(report.configured, false);
+});

@@ -19,7 +19,7 @@ function nonEmpty(env, name) {
 function validHttpsUrl(value, { originOnly = false } = {}) {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return false;
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash) return false;
     if (originOnly && (url.pathname !== "/" || url.search || url.hash)) return false;
     return true;
   } catch {
