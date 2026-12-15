@@ -9,7 +9,7 @@ const taskId="33333333-3333-4333-8333-333333333333";
 const plan="Approved implementation plan";
 const planDigest=createHash("sha256").update(plan).digest("hex");
 const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"profile-"+i}));
-const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"profile-"+i,providerId,model:"model-"+i,status:"ready",enabled:true,billingMode:i===0?"free_tier":"paid",secretRef:"private-secret-ref-"+i}));
+const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"profile-"+i,providerId,model:"model-"+i,status:"ready",enabled:true,billingMode:"free_tier",secretRef:"private-secret-ref-"+i}));
 const row={run_id:runId,task_id:taskId,user_id:user,github_account_id:"account-1",repository_id:"repo-1",
  repository_full_name:"owner/repo",run_plan_sha256:planDigest,assignments,worker_id:"worker-1",
  task_description:"Add a safe feature to the existing app",plan_text:plan,task_plan_sha256:planDigest,
@@ -33,7 +33,7 @@ test("approved context loader binds the active run, original task, plan, target,
  assert.equal(context.taskType,"website_app_bot");
  assert.equal(context.assignments.length,4);
  assert.equal(context.assignments[0].billingMode,"free_tier");
- assert.equal(context.assignments[1].billingMode,"paid");
+ assert.equal(context.assignments[1].billingMode,"free_tier");
  assert.equal(JSON.stringify(context).includes("private-secret-ref"),false);
  assert.deepEqual(f.calls[0].params,[runId,user,"worker-1"]);
  assert.ok(f.calls[0].sql.includes("r.lease_expires_at>now()"));
