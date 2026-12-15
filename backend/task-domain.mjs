@@ -13,6 +13,11 @@ const transitions = {
   cancelled: new Set(),
 };
 
+function sourceContextDigestFromPlan(plan) {
+  const match = typeof plan === "string" ? plan.match(/\n<!-- SOURCE_CONTEXT_SHA256:([a-f0-9]{64}) -->$/) : null;
+  return match?.[1] ?? null;
+}
+
 function requiredString(value, label, max = 2000) {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
     throw new TypeError(label + " must be a non-empty string of at most " + max + " characters.");
@@ -57,6 +62,10 @@ export function approveTask(task, approval) {
   const currentDigest = createHash("sha256").update(task.plan, "utf8").digest("hex");
   if (approval.planDigest !== task.planDigest || currentDigest !== task.planDigest) {
     throw new Error("Task plan changed; approval is invalid.");
+  }
+  const expectedSourceDigest = sourceContextDigestFromPlan(task.plan);
+  if ((approval.sourceContextDigest ?? null) !== expectedSourceDigest) {
+    throw new Error("Source context digest changed; approval must be renewed.");
   }
   return Object.freeze({ ...task, status: "approved", approvedAt: new Date().toISOString() });
 }
