@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 33);
+  assert.equal(report.count, 34);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031","032","033"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031","032","033","034"
   ]);
 });
 
@@ -56,7 +56,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 33);
+  assert.equal(report.checksums.length, 34);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -163,7 +163,6 @@ test("migration 032 preserves the exact original Build task description", async 
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
 });
-
 
 test("migration 033 binds durable execution authorization to owner, plan, assignments, and admission outbox", async () => {
   const catalog = await loadCatalog();
