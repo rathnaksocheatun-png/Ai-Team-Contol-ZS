@@ -165,10 +165,7 @@ try {
     "UPDATE task_execution_runs SET worker_id=$2,lease_expires_at=now()+interval '1 minute' WHERE id=$1 AND status='running'",
     [runId,"ci-run-completion-fence"]
   );
-  const queueStore = new PostgresExecutionQueueStore({
-    pool,
-    async verifyExecutionConfirmation() { return true; }
-  });
+  const queueStore = new PostgresExecutionQueueStore({ pool });
   const rejectedFinish = await queueStore.finish({
     runId, workerId: "ci-run-completion-fence", success: true
   });
