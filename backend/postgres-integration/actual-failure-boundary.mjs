@@ -70,6 +70,17 @@ try {
   );
   assert.equal(context.rows.length, 1);
   const row = context.rows[0];
+  const stages = new PostgresExecutionStageStore({ pool });
+  const trustedContext = await stages.getProviderFailureBindingContext({
+    executionRunId, userId, stageId: failedStageId, attemptId: row.attempt_id,
+    workerId: "ci-provider-failure-worker", leaseToken
+  });
+  assert.equal(trustedContext.taskId, row.task_id);
+  assert.equal(trustedContext.planDigest, row.plan_sha256);
+  assert.equal(trustedContext.providerProfileId, row.provider_profile_id);
+  assert.equal(trustedContext.providerId, row.provider_id);
+  assert.equal(trustedContext.assignmentVersion, row.version);
+  assert.deepEqual(trustedContext.checkpoint, { stageId: "prior-safe-checkpoint", id: row.checkpoint_id });
   const failoverIntent = createOrchestratorBoundProviderFailureIntent({
     evidence,
     userId,
@@ -87,7 +98,6 @@ try {
     nextProfileId: backupProfileId,
     correlationId: "ci-failure-boundary-0001"
   });
-  const stages = new PostgresExecutionStageStore({ pool });
   const makeIntent = overrides => createOrchestratorBoundProviderFailureIntent({
     evidence,
     userId,
