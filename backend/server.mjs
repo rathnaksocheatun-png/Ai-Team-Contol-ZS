@@ -147,7 +147,7 @@ function readRawBody(request,maxBytes=65536){
  return new Promise((resolve,reject)=>{let size=0,done=false;const chunks=[];request.on("data",chunk=>{if(done)return;size+=chunk.length;if(size>maxBytes){done=true;const error=new Error("Webhook body too large.");error.code="payload_too_large";reject(error);request.resume();return;}chunks.push(chunk);});request.on("end",()=>{if(done)return;done=true;resolve(Buffer.concat(chunks));});request.on("error",error=>{if(!done){done=true;reject(error);}});});
 }
 async function dispatchPaymentWebhookRoute(request,response,{paymentWebhook,isSecureRequest}){
- const url=new URL(request.url,"http://localhost"),match=url.pathname.match(/^\\/api\\/webhooks\\/payments\\/([a-z0-9_-]{2,64})$/);
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(/^\/api\/webhooks\/payments\/([a-z0-9_-]{2,64})$/);
  if(!match)return false;
  if(request.method!=="POST"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"POST"});return true;}
  if(!paymentWebhook||typeof paymentWebhook.handle!=="function"){sendJson(response,503,{error:"payment_webhook_unavailable"});return true;}
