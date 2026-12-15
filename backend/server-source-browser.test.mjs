@@ -16,7 +16,7 @@ test("serves authenticated, same-origin, rate-limited read-only source browser G
   assert.equal(response.status,200);assert.deepEqual(await response.json(),{entries:[],policy:{readOnly:true}});
   assert.equal(response.headers.get("cache-control"),"no-store");
  });
- assert.equal(received.auth.userId,"user-1");assert.deepEqual(received.params,{accountId:"acct-1",repositoryId:"repo-1"});assert.deepEqual(received.query,{path:"src"});
+ assert.equal(received.auth.userId,"user-1");assert.deepEqual(received.params,{accountId:"acct-1",repositoryId:"repo-1"});assert.deepEqual(received.query,{path:"src",ref:""});
 });
 test("rejects cross-origin source browser requests before calling API",async()=>{
  let called=false;
