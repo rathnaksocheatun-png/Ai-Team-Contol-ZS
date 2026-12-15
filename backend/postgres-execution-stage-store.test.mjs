@@ -138,6 +138,7 @@ test("trusted provider failure marks attempt failed and references a prior check
   if(sql.includes("SELECT version,active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{version:1,active_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT stage_id,checkpoint_id FROM task_execution_stages"))return{rows:[{stage_id:"plan-safe-checkpoint",checkpoint_id:"77777777-7777-4777-8777-777777777777"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='failed'"))return{rows:[{stage_id:"plan-failed-attempt"}]};
+  if(sql.includes("UPDATE task_execution_stage_attempts SET status='failed'"))return{rows:[{id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]};
   return{rows:[]};
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
@@ -166,6 +167,7 @@ test("trusted provider failure without a prior safe checkpoint rolls back and cr
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT r.task_id,r.plan_sha256"))return{rows:[approvalBinding]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[{...base,sequence_no:1}]};
+  if(sql.includes("FROM task_execution_stage_attempts")&&sql.includes("status='running'"))return{rows:[{id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,provider_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT provider_id,billing_mode FROM provider_profiles"))return{rows:[{provider_id:"openai",billing_mode:"free_tier"}]};
   if(sql.includes("SELECT version,active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{version:1,active_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT stage_id,checkpoint_id FROM task_execution_stages"))return{rows:[]};
