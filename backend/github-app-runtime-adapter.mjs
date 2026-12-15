@@ -23,7 +23,13 @@ export function createGitHubAppRuntimeAdapter({appSlug, createAppClient, createI
       if (typeof installationId !== "string" || !/^\d{1,20}$/.test(installationId)) throw new TypeError("Installation id is invalid.");
       const client = await createInstallationClient({installationId});
       if (!client || typeof client.listRepositories !== "function") throw new Error("GitHub App installation client is unavailable.");
+      const getContent = client.rest?.repos?.getContent ?? client.getRepositoryContent;
       return Object.freeze({
+        async getRepositoryContent({owner, repo, path, ref} = {}) {
+          if (typeof getContent !== "function") throw new Error("GitHub App SDK read-only repository contents API is unavailable.");
+          if (typeof owner !== "string" || !/^[A-Za-z0-9_.-]+$/.test(owner) || typeof repo !== "string" || !/^[A-Za-z0-9_.-]+$/.test(repo) || typeof path !== "string" || !path || typeof ref !== "string" || !/^[a-f0-9]{40,64}$/i.test(ref)) throw new TypeError("Repository content request is invalid.");
+          return await getContent.call(client.rest?.repos ? client.rest.repos : client, {owner, repo, path, ref});
+        },
         async listRepositories({perPage = 100} = {}) {
           const result = await client.listRepositories({perPage: Math.min(Math.max(Number(perPage) || 100, 1), 100)});
           const data = result?.data ?? result;
