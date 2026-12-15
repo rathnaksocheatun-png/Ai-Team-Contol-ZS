@@ -4,7 +4,7 @@ import { createProviderManagementApi } from "./provider-management-api.mjs";
 import { ProviderCredentialService } from "./provider-credential-service.mjs";
 
 const key = "test-provider-credential-123456";
-function setup() {
+function setup({ authorizePaidUsage = null } = {}) {
   const secrets = new Map();
   const profiles = new Map();
   let next = 0;
@@ -32,14 +32,16 @@ function setup() {
     async list(userId) { return [...profiles.values()].filter(x => x.userId === userId).map(x => structuredClone(x.profile)); }
   };
   const credentialService = new ProviderCredentialService({ vault, store, makeId: () => "profile-" + next });
+  let generationCalls = 0;
   const gateway = { async generate({ userId, profiles: list, profileId, prompt }) {
+    generationCalls++;
     if (prompt === "limit") { const error = new Error("limit"); error.category = "rate_limited"; throw error; }
     const profile = list.find(x => x.id === profileId);
     if (!profile || profile.status !== "ready" || !profile.enabled) throw Error("Selected provider is not enabled and verified.");
     const credential = await vault.get({ userId, providerId: profile.providerId, secretRef: profile.secretRef });
     return { providerId: profile.providerId, model: profile.model, content: "mock:" + prompt, usage: null, credential };
   } };
-  return { api: createProviderManagementApi({ credentialService, profileStore: store, gateway }), profiles, secrets };
+  return { api: createProviderManagementApi({ credentialService, profileStore: store, gateway, authorizePaidUsage }), profiles, secrets, get generationCalls() { return generationCalls; } };
 }
 
 test("all endpoints require trusted request.auth.userId, not body userId", async () => {
@@ -92,7 +94,7 @@ test("generation response is normalized and does not expose credentials", async 
   const stored = profiles.get(id).profile;
   stored.status = "ready";
   profiles.set(id, { userId: "owner", profile: stored });
-  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: id, mode: "free", prompt: "hello" } });
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: id, mode: "free", acknowledgedFreeTierRisk: true, prompt: "hello" } });
   assert.equal(result.status, 200);
   assert.equal(result.body.content, "mock:hello");
   assert.equal(JSON.stringify(result.body).includes(key), false);
@@ -129,4 +131,43 @@ test("billing mode can be changed for an existing profile without exposing its s
   assert.equal(JSON.stringify(changed.body).includes(key), false);
   const invalid = await api.setBillingMode({ auth: { userId: "owner" }, params: { profileId: id }, body: { billingMode: "free" } });
   assert.equal(invalid.status, 400);
+});
+
+
+test("free-tier generation requires an explicit billing-risk acknowledgement before provider invocation", async () => {
+  const fixture = setup();
+  const added = await fixture.api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "free_tier" } });
+  const profile = fixture.profiles.get(added.body.provider.id).profile;
+  profile.status = "ready";
+  fixture.profiles.set(profile.id, { userId: "owner", profile });
+  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "free", prompt: "hello" } });
+  assert.equal(result.status, 400);
+  assert.equal(fixture.generationCalls, 0);
+});
+
+test("paid provider generation is blocked without trusted server-side adult approval", async () => {
+  const fixture = setup();
+  const added = await fixture.api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "paid" } });
+  const profile = fixture.profiles.get(added.body.provider.id).profile;
+  profile.status = "ready";
+  fixture.profiles.set(profile.id, { userId: "owner", profile });
+  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "paid", acknowledgedPaidUsage: true, prompt: "hello" } });
+  assert.equal(result.status, 403);
+  assert.equal(fixture.generationCalls, 0);
+});
+
+test("paid provider generation requires both explicit acknowledgement and trusted server authorization", async () => {
+  const fixture = setup({ authorizePaidUsage: async ({ userId, profileId, providerId }) =>
+    userId === "owner" && profileId === "profile-1" && providerId === "openai"
+  });
+  const added = await fixture.api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "test-model", credential: key, billingMode: "paid" } });
+  const profile = fixture.profiles.get(added.body.provider.id).profile;
+  profile.status = "ready";
+  fixture.profiles.set(profile.id, { userId: "owner", profile });
+  const missingAck = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "paid", prompt: "hello" } });
+  assert.equal(missingAck.status, 400);
+  assert.equal(fixture.generationCalls, 0);
+  const accepted = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "paid", acknowledgedPaidUsage: true, prompt: "hello" } });
+  assert.equal(accepted.status, 200);
+  assert.equal(fixture.generationCalls, 1);
 });
