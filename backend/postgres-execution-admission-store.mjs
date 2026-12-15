@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const REQUIRED_POLICY_VERSION = /^[a-zA-Z0-9._-]{1,64}$/;
@@ -70,11 +70,10 @@ export class PostgresExecutionAdmissionStore {
         throw new Error("Run is unavailable, expired, cancelled, or its approved plan changed.");
       }
 
-      const actualAssignmentDigest = await client.query(
-        "SELECT encode(digest($1::text,'sha256'),'hex') AS digest",
-        [JSON.stringify(run.assignments)]
-      );
-      if (actualAssignmentDigest.rows[0]?.digest !== assignmentDigest) {
+      const actualAssignmentDigest = createHash("sha256")
+        .update(JSON.stringify(run.assignments), "utf8")
+        .digest("hex");
+      if (actualAssignmentDigest !== assignmentDigest) {
         throw new Error("Execution assignments changed after confirmation was issued.");
       }
 
