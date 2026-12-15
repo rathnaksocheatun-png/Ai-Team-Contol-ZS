@@ -20,6 +20,9 @@ async function trustedEvidence(){
  try{await adapter.generate({providerId:"openai",model:"test"},{prompt:"test",maxOutputTokens:10},"credential-secret-123456");}catch(error){failure=error;}
  return createProviderFailureEvidence(failure,{userId:user,profileId:profile,providerId:"openai",role:"planner",billingMode:"free_tier"});
 }
+function trustedFailoverIntent(evidence,{checkpointId="77777777-7777-4777-8777-777777777777",correlationId="failed-attempt-0001"}={}){
+ return createOrchestratorBoundProviderFailureIntent({evidence,userId:user,taskId:approvalBinding.task_id,executionRunId:run,planDigest:digest,stageId:"plan",attemptId:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",checkpointId,role:"planner",providerProfileId:profile,providerId:"openai",billingMode:"free_tier",assignmentVersion:1,nextProfileId:backupProfile,correlationId});
+}
 function poolFor(handler){
  const calls=[];
  const client={async query(sql,params=[]){calls.push({sql,params});return handler(sql,params,calls);},release(){}};
@@ -131,6 +134,7 @@ test("completeStage refuses to misrepresent a provider failure as successful sta
 
 test("trusted provider failure marks attempt failed and references a prior checkpoint without minting one",async()=>{
  const evidence=await trustedEvidence();
+ const failoverIntent=trustedFailoverIntent(evidence);
  const claimed={...base,status:"running",sequence_no:2,role:"planner",provider_profile_id:profile,worker_id:"worker-a",lease_token:token};
  const calls=[];
  const c={async query(sql,params=[]){
@@ -147,7 +151,7 @@ test("trusted provider failure marks attempt failed and references a prior check
   return{rows:[]};
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
- const result=await store.failStageWithProviderEvidence({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,failoverIntent:{evidence,nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"failed-attempt-0001",expectedAssignmentVersion:1}});
+ const result=await store.failStageWithProviderEvidence({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,failoverIntent});
  assert.equal(result.failedStageId,"plan");
  assert.equal(result.checkpoint.stageId,"plan-safe-checkpoint");
  assert.equal(result.checkpoint.id,"77777777-7777-4777-8777-777777777777");
@@ -166,6 +170,7 @@ test("trusted provider failure marks attempt failed and references a prior check
 
 test("trusted provider failure without a prior safe checkpoint rolls back and creates no outbox",async()=>{
  const evidence=await trustedEvidence();
+ const failoverIntent=trustedFailoverIntent(evidence,{correlationId:"no-checkpoint-0001"});
  const calls=[];
  const c={async query(sql,params=[]){
   calls.push({sql,params});
@@ -179,7 +184,7 @@ test("trusted provider failure without a prior safe checkpoint rolls back and cr
   return{rows:[]};
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
- await assert.rejects(()=>store.failStageWithProviderEvidence({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,failoverIntent:{evidence,nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"no-checkpoint-0001",expectedAssignmentVersion:1}}),/No prior completed checkpoint/);
+ await assert.rejects(()=>store.failStageWithProviderEvidence({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,failoverIntent}),/No prior completed checkpoint/);
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_execution_stages SET status='failed'")),false);
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox")),false);
  assert.equal(calls.at(-1).sql,"ROLLBACK");
