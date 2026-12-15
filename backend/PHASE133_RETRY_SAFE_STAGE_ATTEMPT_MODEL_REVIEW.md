@@ -49,3 +49,17 @@ No provider API calls, real credentials, paid usage, persistent database migrati
 ## Exit
 
 Phase 133 is a design gate. Implement the retry-safe attempt model before wiring failover into `AITeamOrchestrator` or enabling any worker execution.
+
+
+## Phase 133 implementation started
+
+Migration proposal `026_durable_stage_attempt_ledger.sql` has been added:
+- Creates an owner-scoped `task_execution_stage_attempts` ledger separate from logical stages.
+- Records provider profile, explicit billing mode, attempt kind (`initial`, `provider_failover`, `lease_reclaim`), retry lineage, idempotency key, lease, terminal status, sanitized result/checkpoint fields, and provider failure evidence reference.
+- Enforces per-stage attempt numbering and owner-scoped foreign keys.
+- Adds an outbox `failed_attempt_id` binding so an event identifies the precise failed attempt rather than only the logical stage.
+- Adds a database trigger that prevents mutation/deletion of terminal attempts and prevents changing attempt identity while a lease is running.
+- Updated migration catalog review to include migration 026.
+- Disposable PostgreSQL seed now includes failed and running attempt fixtures and checks terminal-attempt immutability.
+
+The durable ledger is a schema foundation only. Full retry creation, provider assignment selection at claim time, retry-budget accounting, and actual concurrent retry tests remain unimplemented. Do not enable the worker or connect the orchestrator until those are complete and exact-head CI passes.
