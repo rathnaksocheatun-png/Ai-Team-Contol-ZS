@@ -83,10 +83,13 @@ export function validateProductionConfig(env = process.env) {
   const oidcClientSecret = required(env, "OIDC_CLIENT_SECRET");
   if (oidcClientSecret.length < 16 || oidcClientSecret.length > 4096) throw new Error("OIDC_CLIENT_SECRET must be from 16 to 4096 characters.");
   const oidcAudience = required(env, "OIDC_AUDIENCE");
+  if (oidcAudience.length > 256) throw new Error("OIDC_AUDIENCE is too long.");
   const databaseUrl = required(env, "DATABASE_URL");
-  let databaseProtocol = "";
-  try { databaseProtocol = new URL(databaseUrl).protocol; } catch {}
-  if (!["postgres:", "postgresql:"].includes(databaseProtocol)) throw new Error("DATABASE_URL must use PostgreSQL.");
+  let parsedDatabaseUrl;
+  try { parsedDatabaseUrl = new URL(databaseUrl); } catch {}
+  if (!parsedDatabaseUrl || !["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol) || !parsedDatabaseUrl.hostname) {
+    throw new Error("DATABASE_URL must use PostgreSQL and include a database host.");
+  }
   const vaultMasterKey = required(env, "VAULT_MASTER_KEY");
   if (!/^[A-Za-z0-9+/]{43}=$/.test(vaultMasterKey) || Buffer.from(vaultMasterKey, "base64").length !== 32 ||
       Buffer.from(vaultMasterKey, "base64").toString("base64") !== vaultMasterKey) {

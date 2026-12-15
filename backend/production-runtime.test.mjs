@@ -48,3 +48,12 @@ test("production runtime requires complete private provider execution configurat
  const runtime=createProductionRuntime(base);
  assert.equal(runtime.providerExecutionAdapters,null);
 });
+
+
+test("production runtime enforces preflight database host and OIDC audience constraints", () => {
+ for (const DATABASE_URL of ["postgresql:relative-database", "postgresql:///missing-host", "https://db.example.test"]) {
+  assert.throws(() => validateProductionConfig({...env, DATABASE_URL}), /DATABASE_URL must use PostgreSQL and include a database host/);
+ }
+ assert.throws(() => validateProductionConfig({...env, OIDC_AUDIENCE:"a".repeat(257)}), /OIDC_AUDIENCE is too long/);
+ assert.equal(validateProductionConfig({...env, OIDC_AUDIENCE:"a".repeat(256)}).oidcAudience, "a".repeat(256));
+});
