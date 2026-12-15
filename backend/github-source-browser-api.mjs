@@ -2,7 +2,7 @@ import { SOURCE_CONTEXT_LIMITS, validateRepositorySourceSelection } from "./appr
 
 const SHA = /^[a-f0-9]{40,64}$/i;
 const MAX_ENTRIES = 200;
-const SECRET_DIRECTORY = /^(?:\.git|\.ssh|\.aws|\.azure|\.config|node_modules|vendor|\.venv|venv|\.terraform)$/i;
+const SECRET_DIRECTORY = /^(?:\.git|\.ssh|\.aws|\.azure|\.config|\.terraform|secrets?|credentials?|private|certs?|certificates|node_modules|vendor|\.venv|venv)$/i;
 const SAFE_SEGMENT = /^[A-Za-z0-9_.@+-]{1,180}$/;
 
 function reject(status, error) { return { status, body: { error } }; }
