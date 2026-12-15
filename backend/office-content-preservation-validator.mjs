@@ -55,9 +55,9 @@ export function normalizeOfficePreservationInventory(input) {
     fail("office_preservation_coverage_invalid");
   }
   const units = input.units.map((unit, index) => {
-    if (!isRecord(unit) || unit.number !== index + 1 || typeof unit.kind !== "string" ||
+    if (!isRecord(unit) || !ID.test(unit.id || "") || unit.number !== index + 1 || typeof unit.kind !== "string" ||
         !["slide", "section"].includes(unit.kind)) fail("office_preservation_unit_invalid");
-    return Object.freeze({ number: unit.number, kind: unit.kind });
+    return Object.freeze({ id: unit.id, number: unit.number, kind: unit.kind });
   });
   if ((input.sourceType === "pptx" && units.some(unit => unit.kind !== "slide")) ||
       (input.sourceType === "docx" && units.some(unit => unit.kind !== "section"))) {
