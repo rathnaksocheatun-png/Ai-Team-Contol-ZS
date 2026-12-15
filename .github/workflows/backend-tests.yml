@@ -74,10 +74,10 @@ jobs:
       - name: Race duplicate outbox delivery through the actual store implementation
         working-directory: backend
         run: node postgres-integration/actual-store-race.mjs
-      - name: Race stage completion against cancellation through the actual store
+      - name: Race stage completion, heartbeat, and lease reclaim against cancellation through the actual store
         working-directory: backend
         run: node postgres-integration/actual-stage-cancel-race.mjs
-      - name: Test actual PostgreSQL attempt idempotency, concurrent claims, and lease reclaim
+      - name: Test actual PostgreSQL attempt idempotency, heartbeat renewal, concurrent claims, and lease reclaim
         working-directory: backend
         run: node postgres-integration/actual-attempt-concurrency.mjs
       - name: Verify trusted provider failure boundary and failover through actual stores
