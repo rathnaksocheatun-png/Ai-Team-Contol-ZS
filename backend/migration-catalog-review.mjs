@@ -102,36 +102,3 @@ export function reviewMigrationCatalog(migrations) {
     valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && schemaIssues.length === 0 && destructive.length === 0
   });
 }
-" }
-  ];
-  const schemaIssues = requiredSqlFragments.filter(item => {
-    const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
-    return !normalizeSql(source).includes(normalizeSql(item.fragment));
-  }).map(item => ({ ...item, reason: "Required schema compatibility fragment is missing." }));
-
-  const names = new Set(entries.map(item => item.filename));
-  const dependencyIssues = requiredObjects.filter(dep => {
-    if (!names.has(dep.file) || !names.has(dep.prior)) return true;
-    const source = entries.find(item => item.filename === dep.prior)?.sql ?? "";
-    return !source.includes("CREATE TABLE " + dep.object) &&
-      !source.includes("ALTER TABLE " + dep.object);
-  }).map(dep => ({ ...dep, reason: "Required predecessor file/object is missing." }));
-
-  const destructive = entries.filter(item => /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i.test(item.sql.replace(/--.*$/gm, ""))).map(item => item.filename);
-  const checksums = entries.map(item => Object.freeze({
-    filename: item.filename,
-    sha256: createHash("sha256").update(item.sql, "utf8").digest("hex")
-  }));
-
-  return Object.freeze({
-    count: entries.length,
-    orderedFiles: entries.map(item => item.filename),
-    duplicates: Object.freeze(duplicates),
-    gaps: Object.freeze(gaps),
-    dependencyIssues: Object.freeze(dependencyIssues),
-    schemaIssues: Object.freeze(schemaIssues),
-    destructive: Object.freeze(destructive),
-    checksums: Object.freeze(checksums),
-    valid: entries.length > 0 && duplicates.length === 0 && gaps.length === 0 && dependencyIssues.length === 0 && schemaIssues.length === 0 && destructive.length === 0
-  });
-}
