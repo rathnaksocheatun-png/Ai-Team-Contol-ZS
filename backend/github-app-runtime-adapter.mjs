@@ -41,7 +41,7 @@ export function createGitHubAppRuntimeAdapter({appSlug, createAppClient, createI
         async getRepositoryDirectory({owner, repo, path = "", ref} = {}) {
           if (typeof getContent !== "function") throw new Error("GitHub App SDK read-only repository contents API is unavailable.");
           if (typeof owner !== "string" || !/^[A-Za-z0-9_.-]+$/.test(owner) || typeof repo !== "string" || !/^[A-Za-z0-9_.-]+$/.test(repo) || typeof path !== "string" || path.length > 1024 || path.startsWith("/") || path.includes("\\") || path.split("/").some(part => part === ".." || part === "." || part === "" && path !== "") || typeof ref !== "string" || !/^[a-f0-9]{40,64}$/i.test(ref)) throw new TypeError("Repository directory request is invalid.");
-          const args = {owner, repo, ref, ...(path ? {path} : {})};
+          const args = {owner, repo, path, ref};
           return await getContent.call(contentApi ?? client, args);
         },
         async listRepositories({perPage = 100} = {}) {
