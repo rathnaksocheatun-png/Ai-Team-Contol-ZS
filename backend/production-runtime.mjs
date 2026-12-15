@@ -53,6 +53,16 @@ function required(env, key) {
   if (typeof value !== "string" || !value.trim()) throw new Error("Missing required production configuration: " + key);
   return value.trim();
 }
+function boundedInteger(env, key, fallback, minimum, maximum) {
+  const raw = env[key] ?? String(fallback);
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!/^\\d+$/.test(value)) throw new Error(key + " must be an integer from " + minimum + " to " + maximum + ".");
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
+    throw new Error(key + " must be an integer from " + minimum + " to " + maximum + ".");
+  }
+  return parsed;
+}
 function httpsUrl(value, key, originOnly = false) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error(key + " must be a valid HTTPS URL."); }
