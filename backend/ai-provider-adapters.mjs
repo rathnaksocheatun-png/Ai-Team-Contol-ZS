@@ -1,3 +1,9 @@
+const TRUSTED_FAILOVER_ERRORS = new WeakSet();
+
+export function isTrustedProviderFailureError(error) {
+  return Boolean(error && typeof error === "object" && TRUSTED_FAILOVER_ERRORS.has(error));
+}
+
 const PROVIDERS = Object.freeze({
   openai: { endpoint: "https://api.openai.com/v1/chat/completions" },
   anthropic: { endpoint: "https://api.anthropic.com/v1/messages" },
@@ -145,11 +151,17 @@ export class AIProviderAdapter {
     if (!response.ok) {
       const metadata = await readSafeErrorMetadata(response);
       const retryAfter = response.headers?.get?.("retry-after") ?? response.headers?.get?.("Retry-After") ?? null;
-      throw new ProviderRequestError(
-        classifyProviderFailure(response.status, metadata),
+      const category = classifyProviderFailure(response.status, metadata);
+      const failure = new ProviderRequestError(
+        category,
         response.status,
         retryAfterMilliseconds(retryAfter)
       );
+      failure.providerId = this.providerId;
+      if (category === "rate_limited" || category === "quota_exceeded") {
+        TRUSTED_FAILOVER_ERRORS.add(failure);
+      }
+      throw failure;
     }
     let data;
     try { data = await response.json(); } catch { throw new ProviderRequestError("invalid_response", response.status); }
