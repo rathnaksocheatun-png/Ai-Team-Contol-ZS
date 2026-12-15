@@ -143,6 +143,27 @@ async function dispatchAdminCleanupRoute(request,response,{operations,authentica
  }
 }
 
+function readRawBody(request,maxBytes=65536){
+ return new Promise((resolve,reject)=>{let size=0,done=false;const chunks=[];request.on("data",chunk=>{if(done)return;size+=chunk.length;if(size>maxBytes){done=true;const error=new Error("Webhook body too large.");error.code="payload_too_large";reject(error);request.resume();return;}chunks.push(chunk);});request.on("end",()=>{if(done)return;done=true;resolve(Buffer.concat(chunks));});request.on("error",error=>{if(!done){done=true;reject(error);}});});
+}
+async function dispatchPaymentWebhookRoute(request,response,{paymentWebhook,isSecureRequest}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(/^\\/api\\/webhooks\\/payments\\/([a-z0-9_-]{2,64})$/);
+ if(!match)return false;
+ if(request.method!=="POST"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"POST"});return true;}
+ if(!paymentWebhook||typeof paymentWebhook.handle!=="function"){sendJson(response,503,{error:"payment_webhook_unavailable"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  const rawBody=await readRawBody(request,65536);
+  const result=await paymentWebhook.handle({provider:match[1],headers:request.headers,rawBody});
+  sendJson(response,200,{accepted:true,duplicate:result?.duplicate===true,granted:result?.granted===true});
+ }catch(error){
+  if(error?.code==="payload_too_large"){sendJson(response,413,{error:"payload_too_large"});return true;}
+  if(error?.code==="invalid_payment_webhook"){sendJson(response,400,{error:"invalid_payment_webhook"});return true;}
+  sendJson(response,500,{error:"payment_webhook_processing_failed"});
+ }
+ return true;
+}
+
 async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authenticate,allowedOrigin,isSecureRequest}){
  const url=new URL(request.url,"http://localhost");
  if(!["/api/subscription/status","/api/subscriptions/me"].includes(url.pathname))return false;
@@ -171,6 +192,7 @@ export function createBackendServer(options={}){
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
+  if(await dispatchPaymentWebhookRoute(request,response,{paymentWebhook:options.paymentWebhook,isSecureRequest:secureCheck}))return;
   if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionEntitlementApi??options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
