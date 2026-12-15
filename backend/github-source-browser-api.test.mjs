@@ -41,7 +41,7 @@ test("resolves selected repository default branch to immutable SHA and lists onl
   assert.equal(result.body.ref, sha);
   assert.deepEqual(result.body.entries.map(x => [x.path, x.type]), [["src/components", "directory"], ["src/app.mjs", "file"]]);
   assert.equal(result.body.policy.sourceContentsReturned, false);
-  assert.deepEqual(f.calls[3], ["directory", { owner: "owner", repo: "project", path: "src", ref: sha }]);
+  assert.deepEqual(f.calls[4], ["directory", { owner: "owner", repo: "project", path: "src", ref: sha }]);
 });
 
 test("does not create an installation client for a foreign or revoked account", async () => {
@@ -72,4 +72,12 @@ test("fails closed when the selected installation lacks read-only branch/tree me
     createInstallationClient: async () => ({})
   });
   assert.equal((await api.browse(request)).status, 503);
+});
+
+test("folder navigation reuses the pinned SHA without resolving a moving branch again", async () => {
+ const f = fixture();
+ const result = await f.api.browse({ ...request, query: { path: "src/components", ref: sha } });
+ assert.equal(result.status, 200);
+ assert.equal(f.calls.some(x => x[0] === "branch"), false);
+ assert.deepEqual(f.calls[3], ["directory", { owner: "owner", repo: "project", path: "src/components", ref: sha }]);
 });
