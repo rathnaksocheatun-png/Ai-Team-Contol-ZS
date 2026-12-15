@@ -139,7 +139,7 @@ export class PostgresExecutionStageStore {
    if(!activeRun)throw new Error("Run is not active or has expired; cancellation prevents lease renewal.");
    const stageResult=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' FOR UPDATE",[run,owner,stageIdValue]);
    const stage=stageResult.rows?.[0];
-   if(!stage||stage.worker_id!==worker||stage.lease_token!==token||!stage.lease_expires_at||new Date(stage.lease_expires_at).getTime()<=Date.now())throw new Error("Logical stage lease is stale, expired, superseded, or mismatched.");
+   if(!stage||stage.worker_id!==worker||stage.lease_token!==token||!stage.lease_expires_at)throw new Error("Logical stage lease is stale, expired, superseded, or mismatched.");
    const attemptResult=await c.query("SELECT * FROM task_execution_stage_attempts WHERE id=$1 AND execution_run_id=$2 AND user_id=$3 AND stage_id=$4 AND status='running' AND worker_id=$5 AND lease_token=$6 AND lease_expires_at>now() FOR UPDATE",[attempt,run,owner,stageIdValue,worker,token]);
    const current=attemptResult.rows?.[0];
    if(!current||current.provider_profile_id!==stage.provider_profile_id)throw new Error("Provider attempt lease is stale, expired, superseded, or mismatched.");
@@ -148,7 +148,7 @@ export class PostgresExecutionStageStore {
    const renewed=await c.query("UPDATE task_execution_stage_attempts SET lease_expires_at=LEAST(now()+($7::int * interval '1 millisecond'),$8::timestamptz),updated_at=now() WHERE id=$1 AND execution_run_id=$2 AND user_id=$3 AND stage_id=$4 AND status='running' AND worker_id=$5 AND lease_token=$6 AND lease_expires_at>now() RETURNING lease_expires_at",[attempt,run,owner,stageIdValue,worker,token,leaseMs,activeRun.expires_at]);
    if(!renewed.rows?.length)throw new Error("Provider attempt lease expired or changed before renewal.");
    const leaseExpiresAt=new Date(renewed.rows[0].lease_expires_at).toISOString();
-   const savedStage=await c.query("UPDATE task_execution_stages SET lease_expires_at=$7,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() RETURNING id",[run,owner,stageIdValue,worker,token,attempt,leaseExpiresAt]);
+   const savedStage=await c.query("UPDATE task_execution_stages SET lease_expires_at=$7,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS (SELECT 1 FROM task_execution_stage_attempts a WHERE a.id=$6 AND a.execution_run_id=$1 AND a.user_id=$2 AND a.stage_id=$3 AND a.status='running' AND a.worker_id=$4 AND a.lease_token=$5) RETURNING id",[run,owner,stageIdValue,worker,token,attempt,leaseExpiresAt]);
    if(!savedStage.rows?.length)throw new Error("Logical stage lease expired or changed before renewal.");
    await c.query("COMMIT");
    return Object.freeze({attemptId:attempt,executionRunId:run,userId:owner,stageId:stageIdValue,workerId:worker,leaseExpiresAt});
