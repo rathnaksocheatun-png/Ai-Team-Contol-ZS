@@ -16,6 +16,13 @@ const ALLOWED_EXTENSIONS = new Set([
 ]);
 const SECRET_PATH = /(^|\/)(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|\.dockerconfigjson|credentials?(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|id_rsa(?:\.[^/]*)?|id_ed25519(?:\.[^/]*)?|authorized_keys|known_hosts|kubeconfig|\.git-credentials|terraform\.tfstate(?:\.backup)?|[^/]+\.(?:pem|key|p12|pfx|keystore|jks|secret))$/i;
 const SHA = /^[a-f0-9]{40,64}$/i;
+const SECRET_CONTENT_PATTERNS = Object.freeze([
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/i,
+  /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/i,
+  /\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password|secret)\s*[:=]\s*["'][^"'\r\n]{8,}["']/i
+]);
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 function invalid(message) { throw Object.assign(new TypeError(message), { code: "invalid_source_selection" }); }
@@ -87,6 +94,7 @@ export function buildApprovedRepositorySourceContext({
     totalBytes += bytes.length;
     if (totalBytes > SOURCE_CONTEXT_LIMITS.maxTotalBytes) invalid("Selected source files exceed the 128 KiB total limit.");
     const content = bytes.toString("utf8");
+    if (SECRET_CONTENT_PATTERNS.some(pattern => pattern.test(content))) invalid("Potential credentials or secret material cannot be included in source context.");
     return Object.freeze({ path, byteLength: bytes.length, sha256: sha256(bytes), content });
   });
 
