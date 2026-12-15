@@ -58,7 +58,8 @@ function fixture({ pending = [], cancelAfterFirst = false, reconcileProviderAssi
   const orchestrator = createBoundedWholeRunOrchestrator({
     stageStore, failoverStore, queueStore,
     loadContext: async () => ({ userId: "owner-1", executionRunId: "run-1" }),
-    executeAttempt: async () => ({ status: "success", resultRef: "results/output", outputDigest: "a".repeat(64) }),\n    reconcileProviderAssignments,
+    executeAttempt: async () => ({ status: "success", resultRef: "results/output", outputDigest: "a".repeat(64) }),
+    reconcileProviderAssignments,
     heartbeatIntervalMs: 1000,
     leaseMs: 2000
   });
