@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AIProviderGateway } from "./ai-provider-gateway.mjs";
+import { AIProviderAdapter, ProviderRequestError } from "./ai-provider-adapters.mjs";
+import { isTrustedProviderFailureEvidence } from "./provider-failure-evidence.mjs";
 
 const user = "user-1";
 const profile = { id: "p1", providerId: "openai", model: "model-x", secretRef: "vault-ref", status: "ready", enabled: true };
@@ -140,4 +142,65 @@ test("gateway rejects unbounded shared-memory budget configuration", () => {
     vault: { async get() { return "secret"; } }, adapters: {},
     sharedMemoryBudget: { maxEntries: 5000, maxChars: 999999 }
   }), /Shared memory budget is invalid/);
+});
+
+
+test("gateway attaches trusted, owner/profile/role/billing-scoped evidence only to adapter-origin limit errors", async () => {
+  const limited = new AIProviderAdapter({
+    providerId: "openai",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 429,
+      headers: { get() { return "7"; } },
+      async json() { return { error: { type: "rate_limit_error" } }; }
+    })
+  });
+  const gateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    adapters: { openai: limited }
+  });
+  const scopedProfile = { ...profile, billingMode: "free_tier" };
+  await assert.rejects(
+    () => gateway.generate({ userId: user, profiles: [scopedProfile], profileId: "p1", prompt: "hello", role: "reviewer" }),
+    error => {
+      assert.equal(error.category, "rate_limited");
+      assert.ok(isTrustedProviderFailureEvidence(error.failureEvidence));
+      assert.equal(error.failureEvidence.userId, user);
+      assert.equal(error.failureEvidence.profileId, "p1");
+      assert.equal(error.failureEvidence.providerId, "openai");
+      assert.equal(error.failureEvidence.role, "reviewer");
+      assert.equal(error.failureEvidence.billingMode, "free_tier");
+      assert.equal(error.failureEvidence.retryAfterMs, 7000);
+      assert.equal(Object.keys(error).includes("failureEvidence"), false);
+      return true;
+    }
+  );
+});
+
+test("gateway does not mint evidence for forged errors or profiles without explicit billing mode", async () => {
+  const forgedGateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    adapters: { openai: { async generate() { throw new ProviderRequestError("rate_limited", 429); } } }
+  });
+  await assert.rejects(
+    () => forgedGateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello" }),
+    error => error.failureEvidence === undefined
+  );
+
+  const actualAdapter = new AIProviderAdapter({
+    providerId: "openai",
+    fetchImpl: async () => ({
+      ok: false, status: 429,
+      headers: { get() { return null; } },
+      async json() { return { error: { type: "rate_limit_error" } }; }
+    })
+  });
+  const unscopedGateway = new AIProviderGateway({
+    vault: { async get() { return "secret-value-never-returned"; } },
+    adapters: { openai: actualAdapter }
+  });
+  await assert.rejects(
+    () => unscopedGateway.generate({ userId: user, profiles: [profile], profileId: "p1", prompt: "hello" }),
+    error => error.category === "rate_limited" && error.failureEvidence === undefined
+  );
 });
