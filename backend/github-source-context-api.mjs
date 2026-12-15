@@ -1,4 +1,4 @@
-import { buildApprovedRepositorySourceContext, SOURCE_CONTEXT_LIMITS } from "./approved-repository-source-context.mjs";
+import { buildApprovedRepositorySourceContext, SOURCE_CONTEXT_LIMITS, validateRepositorySourceSelection } from "./approved-repository-source-context.mjs";
 const SHA=/^[a-f0-9]{40,64}$/i;
 function reject(status,code){return{status,body:{error:code}};}
 function decodeGitHubFile(item){
@@ -34,10 +34,10 @@ export function createGitHubSourceContextApi({accountStore,accountApi,createInst
    const repo=(listed.body?.repositories??[]).find(item=>item.id===repositoryId&&item.fullName===input.repositoryFullName);if(!repo)return reject(403,"repository_not_authorized");
    const [owner,name]=repo.fullName.split("/");const client=await createInstallationClient({userId,account});
    if(!client||typeof client.getRepositoryContent!=="function")return reject(503,"source_reader_unavailable");
-   if(input.selectedPaths.length<1||input.selectedPaths.length>SOURCE_CONTEXT_LIMITS.maxFiles)return reject(400,"invalid_source_selection");
-   const files=[];
-   for(const path of input.selectedPaths){const result=await client.getRepositoryContent({owner,repo:name,path,ref:input.ref});const item=result?.data??result;const content=decodeGitHubFile(item);files.push({path:item.path??path,type:item.type,isSymlink:item.type==="symlink",isSubmodule:item.type==="submodule",content});}
-   const context=buildApprovedRepositorySourceContext({userId,githubAccountId:accountId,repositoryId,repositoryFullName:repo.fullName,ref:input.ref,selectedPaths:input.selectedPaths,files,acknowledgedSourceSharing:true});
+   const selectedPaths=validateRepositorySourceSelection(input.selectedPaths);
+   const files=[];let totalBytes=0;
+   for(const path of input.selectedPaths){const result=await client.getRepositoryContent({owner,repo:name,path,ref:input.ref});const item=result?.data??result;const content=decodeGitHubFile(item);totalBytes+=content.length;if(totalBytes>SOURCE_CONTEXT_LIMITS.maxTotalBytes)return reject(413,"source_context_total_size_rejected");files.push({path:item.path??path,type:item.type,isSymlink:item.type==="symlink",isSubmodule:item.type==="submodule",content});}
+   const context=buildApprovedRepositorySourceContext({userId,githubAccountId:accountId,repositoryId,repositoryFullName:repo.fullName,ref:input.ref,selectedPaths,files,acknowledgedSourceSharing:true});
    return{status:200,body:{context:{userId:context.userId,githubAccountId:context.githubAccountId,repositoryId:context.repositoryId,repositoryFullName:context.repositoryFullName,ref:context.ref,contextDigest:context.contextDigest,totalBytes:context.totalBytes,files:context.files.map(file=>({path:file.path,byteLength:file.byteLength,sha256:file.sha256,content:file.content}))},policy:{providerCallsEnabled:false,githubWritesEnabled:false,persisted:false},notice:"Source files were read for your preview only. They were not sent to an AI provider, saved as an execution approval, or written to GitHub."}};
   }catch(error){return safeFailure(error);}
  }});
