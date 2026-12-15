@@ -50,3 +50,7 @@ test("rejects a client-selected billing mode that differs from the stored profil
  assert.equal(r.status,400);
  assert.equal(fixtureState.generationCalls,0);
 });
+
+test("task API constructor fails closed without a trusted Build entitlement checker",()=>{
+ assert.throws(()=>createTaskApi({taskStore:{},accountStore:{},accountApi:{},profileStore:{},gateway:{}}),/trusted Build entitlement checker/);
+});
