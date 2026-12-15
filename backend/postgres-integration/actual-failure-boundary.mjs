@@ -208,6 +208,13 @@ try {
   assert.equal(retry.providerProfileId, backupProfileId);
   assert.equal(retry.billingMode, "free_tier");
 
+  const budget = await pool.query(
+    "SELECT provider_failover_count,max_provider_failovers FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3",
+    [executionRunId,userId,failedStageId]
+  );
+  assert.equal(budget.rows[0].provider_failover_count, 1, "the provider substitution consumes exactly one failover");
+  assert.equal(budget.rows[0].max_provider_failovers, 1);
+
   const completedRetry = await stages.completeStageAttempt({
     executionRunId,
     userId,
