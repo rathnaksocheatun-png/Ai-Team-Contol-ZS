@@ -39,7 +39,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "014_provider_secret_reference_integrity.sql", prior: "003_encrypted_provider_secrets.sql", object: "encrypted_provider_secrets" },
     { file: "015_provider_secret_cleanup_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" },
-    { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" }
+    { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").trim();
@@ -51,7 +52,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "017_shared_ai_learning_memory.sql", fragment: "CHECK ((status = 'approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR status <> 'approved')" },
     { file: "018_office_processing_jobs.sql", fragment: "UNIQUE (owner_user_id, idempotency_key)" },
     { file: "018_office_processing_jobs.sql", fragment: "CHECK (status <> 'succeeded' OR result_digest IS NOT NULL)" },
-    { file: "018_office_processing_jobs.sql", fragment: "CHECK ((status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL))" }
+    { file: "018_office_processing_jobs.sql", fragment: "CHECK ((status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL))" },
     { file: "019_office_file_quarantine.sql", fragment: "UNIQUE(owner_user_id,file_id)" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
