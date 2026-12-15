@@ -1,4 +1,5 @@
 import { createGitHubApiClient } from "./github-selector-client.mjs";
+import { createGitHubSourceContextClient } from "./github-source-context-client.mjs";
 import { csrfHeaders } from "./csrf-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
 import { createProviderApiClient } from "./provider-client.mjs";
@@ -8,7 +9,7 @@ const byId=id=>document.getElementById(id);
 const statusEl=byId("status"),activityEl=byId("activity"),githubStatus=byId("github-connection-status");
 const accountSelect=byId("github-account-select"),repositorySelect=byId("github-repository-select");
 const accountInput=byId("account"),repositoryInput=byId("repo"),selectedSummary=byId("github-selected-summary");
-const githubApi=createGitHubApiClient(),taskApi=createTaskApiClient(),providerApi=createProviderApiClient(),adminCleanupApi=createAdminCleanupApiClient(),adminMembersApi=createAdminMembersApiClient();
+const githubApi=createGitHubApiClient(),githubSourceContextApi=createGitHubSourceContextClient(),taskApi=createTaskApiClient(),providerApi=createProviderApiClient(),adminCleanupApi=createAdminCleanupApiClient(),adminMembersApi=createAdminMembersApiClient();
 let connectedAccounts=[],availableRepositories=[],selectedAccountId="",selectedRepositoryId="",selectedRepository="";
 let currentTask=null,providerProfiles=[],allProviderProfiles=[],providerModels=[];
 function addActivity(message){const entry=document.createElement("div");entry.className="activity-entry";entry.textContent=message;if(activityEl.classList.contains("empty-state")){activityEl.className="";activityEl.replaceChildren();}activityEl.prepend(entry);}
@@ -103,9 +104,45 @@ function refreshGenerationChoices(){
 
 byId("github-connect-button").addEventListener("click",async()=>{const button=byId("github-connect-button");button.disabled=true;githubStatus.textContent="Preparing secure GitHub connection…";try{const result=await githubApi.beginConnect();window.location.assign(result.redirectUrl);}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
 byId("github-refresh-button").addEventListener("click",loadAccounts);
-accountSelect.addEventListener("change",async()=>{selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
+accountSelect.addEventListener("change",async()=>{clearSourcePreview("GitHub account changed. Select source files again.");selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
 repositorySelect.addEventListener("change",()=>{const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
-byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
+const sourceRef=byId("source-context-ref"),sourcePaths=byId("source-context-paths"),sourceAck=byId("source-context-preview-ack"),sourcePreviewButton=byId("source-context-preview-button"),sourceClearButton=byId("source-context-clear-button"),sourceStatus=byId("source-context-status"),sourceResult=byId("source-context-result"),sourceFiles=byId("source-context-files");
+let approvedSourcePreview=null;
+function clearSourcePreview(message="Source preview cleared."){
+ approvedSourcePreview=null;sourceFiles.replaceChildren();sourceResult.hidden=true;sourceStatus.textContent=message;sourceAck.checked=false;updateSourcePreviewButton();
+}
+function updateSourcePreviewButton(){
+ const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ sourcePreviewButton.disabled=!selectedAccountId||!selectedRepositoryId||!sourceRef.value.trim()||!paths.length||paths.length>12||!sourceAck.checked;
+}
+for(const control of [sourceRef,sourcePaths,sourceAck])control.addEventListener("input",()=>{clearSourcePreview("Source selection changed. Preview it again before review.");});
+sourceAck.addEventListener("change",updateSourcePreviewButton);
+sourceClearButton.addEventListener("click",()=>clearSourcePreview());
+sourcePreviewButton.addEventListener("click",async()=>{
+ const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ if(!selectedAccountId||!selectedRepositoryId||!selectedRepository){sourceStatus.textContent="Choose a GitHub account and repository first.";return;}
+ if(!/^[a-f0-9]{40,64}$/i.test(sourceRef.value.trim())){sourceStatus.textContent="Enter a valid immutable commit SHA (40–64 hexadecimal characters).";return;}
+ if(!paths.length||paths.length>12){sourceStatus.textContent="Select between 1 and 12 file paths.";return;}
+ if(!sourceAck.checked){sourceStatus.textContent="Confirm that you approve a private read-only preview.";return;}
+ sourcePreviewButton.disabled=true;sourceStatus.textContent="Reading the selected files from the chosen GitHub installation…";sourceResult.hidden=true;approvedSourcePreview=null;sourceFiles.replaceChildren();
+ try{
+  const result=await githubSourceContextApi.preview({accountId:selectedAccountId,repositoryId:selectedRepositoryId,repositoryFullName:selectedRepository,ref:sourceRef.value.trim(),selectedPaths:paths});
+  approvedSourcePreview=result.context;
+  byId("source-context-meta").textContent=result.context.files.length+" file(s) · "+result.context.totalBytes+" bytes · commit "+result.context.ref.slice(0,12);
+  byId("source-context-digest").textContent="Context SHA-256: "+result.context.contextDigest;
+  for(const file of result.context.files){
+   const details=document.createElement("details");details.className="source-context-file";
+   const summary=document.createElement("summary");summary.textContent=file.path+" · "+file.byteLength+" bytes";
+   const pre=document.createElement("pre");pre.textContent=file.content;
+   details.append(summary,pre);sourceFiles.append(details);
+  }
+  sourceResult.hidden=false;sourceStatus.textContent="Preview ready. Review the selected source below. It has not been shared with an AI provider.";
+  addActivity("Read-only source preview prepared for "+selectedRepository+" ("+result.context.files.length+" file(s)); no provider request or GitHub write occurred.");
+ }catch(error){clearSourcePreview(error.message);}
+ finally{updateSourcePreviewButton();}
+});
+
+byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);clearSourcePreview("GitHub account disconnected.");githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
 function updatePlanButton(){
  const selected=providerProfiles.find(p=>p.id===byId("provider-profile-select").value);
  const acknowledged=byId("plan-free-tier-ack").checked;
