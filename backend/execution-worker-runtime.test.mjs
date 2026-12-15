@@ -19,7 +19,9 @@ test("whole-run worker adapter rejects partial, empty, or malformed completion c
   {status:"review_ready",completedStageCount:2,completedStageIds:["plan","build"]},
   {status:"success",completedStageCount:0,completedStageIds:[]},
   {status:"success",completedStageCount:2,completedStageIds:["plan"]},
-  {status:"success",completedStageCount:1,completedStageIds:[]}
+  {status:"success",completedStageCount:1,completedStageIds:[]},
+  {status:"success",executionRunId:"another-run",completedStageCount:1,completedStageIds:["plan"]},
+  {status:"success",completedStageCount:2,completedStageIds:["plan","plan"]}
  ];
  for(const result of invalid){
   const handler=createWholeRunWorkerHandler({orchestrator:{async execute(){return result;}}});
