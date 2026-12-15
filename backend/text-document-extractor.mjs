@@ -61,7 +61,7 @@ export function extractTextDocument(input, { sourceId, sourceType } = {}) {
     return Object.freeze({
       recordId: `r${index + 1}`,
       pageOrSlide: 1,
-      sourceLocation: Object.freeze(item.sourceLocation),
+      sourceLocation: Object.freeze(item.sourceLocation ?? { lineNumber: item.line }),
       text: item.text
     });
   });
