@@ -103,7 +103,7 @@ test("generation response is normalized and does not expose credentials", async 
 test("generation rejects unverified profiles without exposing internal error text", async () => {
   const { api } = setup();
   const added = await api.add({ auth: { userId: "owner" }, body: { providerId: "anthropic", model: "test-model", credential: key, billingMode: "free_tier" } });
-  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: added.body.provider.id, mode: "free", prompt: "hello" } });
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: added.body.provider.id, mode: "free", acknowledgedFreeTierRisk: true, prompt: "hello" } });
   assert.equal(result.status, 409);
   assert.deepEqual(result.body, { error: "provider_not_ready" });
 });
@@ -113,7 +113,7 @@ test("generation returns manual same-mode alternatives after a provider limit wi
   const first = await api.add({ auth: { userId: "owner" }, body: { providerId: "openai", model: "gpt-free", credential: key, billingMode: "free_tier" } });
   const second = await api.add({ auth: { userId: "owner" }, body: { providerId: "xai", model: "grok-free", credential: key, billingMode: "free_tier" } });
   for (const item of [first, second]) { const stored = profiles.get(item.body.provider.id).profile; stored.status = "ready"; profiles.set(stored.id, { userId: "owner", profile: stored }); }
-  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: first.body.provider.id, mode: "free", prompt: "limit" } });
+  const result = await api.generate({ auth: { userId: "owner" }, body: { profileId: first.body.provider.id, mode: "free", acknowledgedFreeTierRisk: true, prompt: "limit" } });
   assert.equal(result.status, 429);
   assert.equal(result.body.error, "provider_limit_reached");
   assert.equal(result.body.manualSelectionRequired, true);
@@ -140,7 +140,7 @@ test("free-tier generation requires an explicit billing-risk acknowledgement bef
   const profile = fixture.profiles.get(added.body.provider.id).profile;
   profile.status = "ready";
   fixture.profiles.set(profile.id, { userId: "owner", profile });
-  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "free", prompt: "hello" } });
+  const result = await fixture.api.generate({ auth: { userId: "owner" }, body: { profileId: profile.id, mode: "free", acknowledgedFreeTierRisk: true, prompt: "hello" } });
   assert.equal(result.status, 400);
   assert.equal(fixture.generationCalls, 0);
 });
