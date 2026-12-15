@@ -92,12 +92,13 @@ function updateManagedActions(){
 }
 function refreshGenerationChoices(){
  const mode=byId("provider-billing-mode").value,wire=mode==="free"?"free_tier":"paid";
- const eligible=allProviderProfiles.filter(p=>p.enabled&&p.status==="ready"&&p.billingMode===wire);
+ const eligible=mode==="free"?allProviderProfiles.filter(p=>p.enabled&&p.status==="ready"&&p.billingMode===wire):[];
  const select=byId("provider-generate-select"),previous=select.value;
- setOptions(select,eligible.length?"Choose a ready "+mode+" profile":"No ready profile in selected mode",eligible,p=>p.id,p=>p.providerId+" · "+p.model);
+ setOptions(select,mode==="paid"?"Paid requests require trusted server-side adult approval":"No ready Free tier profile available",eligible,p=>p.id,p=>p.providerId+" · "+p.model);
  if(eligible.some(p=>p.id===previous))select.value=previous;
- const enabled=eligible.length>0&&authStatus?.textContent==="Signed in";
- select.disabled=!enabled;byId("provider-test-prompt").disabled=!enabled;byId("provider-generate-button").disabled=!enabled||!select.value;
+ const enabled=mode==="free"&&eligible.length>0&&authStatus?.textContent==="Signed in";
+ select.disabled=!enabled;byId("provider-test-prompt").disabled=!enabled;
+ byId("provider-generate-button").disabled=!enabled||!select.value||!byId("provider-generation-ack").checked;
 }
 
 byId("github-connect-button").addEventListener("click",async()=>{const button=byId("github-connect-button");button.disabled=true;githubStatus.textContent="Preparing secure GitHub connection…";try{const result=await githubApi.beginConnect();window.location.assign(result.redirectUrl);}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
@@ -144,7 +145,8 @@ async function refreshAuthStatus(){try{const response=await fetch("/auth/status"
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
 logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const headers=await csrfHeaders();const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
 
-byId("provider-billing-mode").addEventListener("change",refreshGenerationChoices);
+byId("provider-billing-mode").addEventListener("change",()=>{byId("provider-generation-ack").checked=false;refreshGenerationChoices();});
+byId("provider-generation-ack").addEventListener("change",refreshGenerationChoices);
 byId("provider-manage-select").addEventListener("change",()=>{providerModels=[];setOptions(byId("provider-model-select"),"Load models from selected profile",[],x=>x,x=>x);updateManagedActions();});
 byId("provider-add-button").addEventListener("click",async()=>{
  const key=byId("provider-key").value,button=byId("provider-add-button");
@@ -186,9 +188,9 @@ byId("provider-remove-button").addEventListener("click",async()=>{
 byId("provider-generate-select").addEventListener("change",refreshGenerationChoices);
 byId("provider-generate-button").addEventListener("click",async()=>{
  const profileId=byId("provider-generate-select").value,mode=byId("provider-billing-mode").value,prompt=byId("provider-test-prompt").value.trim();
- if(!profileId||!prompt){byId("provider-generation-result").textContent="Choose a provider and enter a test prompt.";return;}
+ if(mode!=="free"){byId("provider-generation-result").textContent="Paid API requests are disabled until trusted server-side adult approval is configured.";return;}if(!byId("provider-generation-ack").checked){byId("provider-generation-result").textContent="Acknowledge that Free tier may still incur charges before sending a request.";return;}if(!profileId||!prompt){byId("provider-generation-result").textContent="Choose a Free tier provider and enter a test prompt.";return;}
  const button=byId("provider-generate-button");button.disabled=true;byId("provider-manual-switch").hidden=true;
- try{const result=await providerApi.generate({mode,profileId,prompt});byId("provider-generation-result").textContent="Response from "+result.providerId+" ("+result.model+"): "+result.content;addActivity("Sent a user-approved test request to "+result.providerId+" in "+mode+" mode.");}
+ try{const result=await providerApi.generate({mode,profileId,prompt,acknowledgedFreeTierRisk:true});byId("provider-generation-result").textContent="Response from "+result.providerId+" ("+result.model+"): "+result.content;addActivity("Sent a user-approved test request to "+result.providerId+" in "+mode+" mode.");}
  catch(error){
   const data=error.data??{};byId("provider-generation-result").textContent=error.message;
   if(error.status===429&&data.manualSelectionRequired===true&&data.automaticFallback===false){
