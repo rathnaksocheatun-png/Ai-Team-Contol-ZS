@@ -47,7 +47,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" },
     { file: "024_approved_plan_failover_binding.sql", prior: "023_provider_failover_evidence.sql", object: "task_provider_failover_outbox" },
     { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" },
-    { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_execution_stage_attempts" }
+    { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
