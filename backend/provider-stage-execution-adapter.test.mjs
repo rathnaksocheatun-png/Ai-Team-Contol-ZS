@@ -68,12 +68,12 @@ test("trusted provider quota evidence records an explicit same-mode backup outbo
  assert.equal(f.calls.artifact.length,0);
 });
 
-test("provider stage executor rejects cross-billing-mode backup selection",async()=>{
+test("provider stage executor refuses a backup candidate in another billing mode",async()=>{
  const adapter=new AIProviderAdapter({providerId:"openai",fetchImpl:async()=>({
   ok:false,status:429,headers:{get:()=>null},json:async()=>({error:{code:"insufficient_quota"}})
  })});
  const gateway=new AIProviderGateway({vault:{async get(){return"credential-value-at-least-16";}},adapters:{openai:adapter}});
- const f=base({gateway,selectBackupProfile:async()=>({...backup,billingMode:"paid"})});
+ const f=base({gateway,selectBackupProfile:async({candidates})=>candidates.find(p=>p.billingMode==="paid")??null});
  await assert.rejects(()=>f.executor({context:{},run,stage,attempt,signal:new AbortController().signal}),/No explicitly selected ready backup profile/);
  assert.equal(f.calls.failure.filter(x=>x[0]==="record").length,0);
 });
