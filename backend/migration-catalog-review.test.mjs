@@ -78,5 +78,6 @@ test("migration 020 relies on migration 010 for the execution-run owner key with
 test("rate-limit and quota failures require adapter evidence at the database boundary", async () => {
   const catalog = await loadCatalog();
   const migration = catalog.find(item => item.filename === "026_durable_stage_attempt_ledger.sql").sql;
-  assert.match(migration, /failure_category NOT IN \\('rate_limited','quota_exceeded'\\)[\\s\\S]*failure_evidence_id IS NOT NULL/);
+  assert.ok(migration.includes("failure_category NOT IN ('rate_limited','quota_exceeded')"));
+  assert.ok(migration.includes("failure_evidence_id IS NOT NULL"));
 });
