@@ -9,5 +9,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "pg": "8.16.3"
   }
 }
