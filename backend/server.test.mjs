@@ -27,7 +27,7 @@ test("subscription status endpoint rejects cross-origin reads before authenticat
 test("GitHub source-context preview requires same-origin POST, authentication, and CSRF",async()=>{
  let received=null;
  const githubSourceContextApi={async preview(input){received=input;return{status:200,body:{context:{contextDigest:"d".repeat(64),files:[]},policy:{providerCallsEnabled:false,githubWritesEnabled:false,persisted:false}}};}};
- await withServer({githubSourceContextApi,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};},verifyCsrfToken:async()=>true},async base=>{
+ await withServer({githubSourceContextApi,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};},verifyCsrfToken:async()=>true,authRateLimiter:async()=>true},async base=>{
   const headers={Origin:origin,"content-type":"application/json","x-csrf-token":"valid"};
   const body=JSON.stringify({repositoryFullName:"owner/project",ref:"a".repeat(40),selectedPaths:["src/app.mjs"],acknowledgedSourceSharing:true});
   const denied=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{...headers,"sec-fetch-site":"cross-site"},body});
@@ -42,5 +42,14 @@ test("GitHub source-context preview fails closed when API is not configured",asy
  await withServer({allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};}},async base=>{
   const r=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body:"{}"});
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"source_context_unavailable"});
+ });
+});
+
+test("GitHub source-context preview is rate limited before GitHub reads",async()=>{
+ let called=0;
+ const api={async preview(){called++;return{status:200,body:{ok:true}};}};
+ await withServer({githubSourceContextApi:api,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async req=>{req.auth={userId:"user-1"};},authRateLimiter:async({action})=>action!=="github-source-context-preview"},async base=>{
+  const r=await fetch(base+"/api/github/accounts/acct-1/repositories/123/source-context/preview",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body:"{}"});
+  assert.equal(r.status,429);assert.equal(called,0);
  });
 });
