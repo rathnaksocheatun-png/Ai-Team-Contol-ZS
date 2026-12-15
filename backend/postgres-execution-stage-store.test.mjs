@@ -179,3 +179,106 @@ test("trusted provider failure without a prior safe checkpoint rolls back and cr
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox")),false);
  assert.equal(calls.at(-1).sql,"ROLLBACK");
 });
+
+
+test("claimStageAttempt creates a bounded initial provider attempt from the explicit assignment",async()=>{
+ const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+ const leaseUntil="2026-12-15T12:01:00Z";
+ const calls=[];
+ const stage={...base,status:"pending",attempt_count:0,max_attempts:2,worker_id:null,lease_token:null,lease_expires_at:null,provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("INSERT INTO task_execution_stage_attempts"))return{rows:[{id:attemptId,lease_expires_at:leaseUntil}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...stage,status:"running",attempt_count:1,worker_id:"worker-a",lease_token:token,lease_expires_at:leaseUntil}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",idempotencyKey:"attempt-initial-idempotency-01"});
+ assert.equal(result.id,attemptId);
+ assert.equal(result.attemptNumber,1);
+ assert.equal(result.attemptKind,"initial");
+ assert.equal(result.providerProfileId,profile);
+ assert.equal(result.billingMode,"free_tier");
+ assert.equal(result.retryOfAttemptId,null);
+ assert.ok(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("claimStageAttempt only retries a failed attempt after its failover outbox is processed",async()=>{
+ const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+ const previousId="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+ const leaseUntil="2026-12-15T12:01:00Z";
+ const calls=[];
+ const stage={...base,status:"failed",attempt_count:1,max_attempts:2,worker_id:null,lease_token:null,lease_expires_at:null};
+ const previous={id:previousId,attempt_number:1,status:"failed",provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[previous]};
+  if(sql.includes("SELECT id FROM task_provider_failover_outbox"))return{rows:[{id:"ffffffff-ffff-4fff-8fff-ffffffffffff"}]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backup,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:backup,billing_mode:"free_tier"}]};
+  if(sql.includes("INSERT INTO task_execution_stage_attempts"))return{rows:[{id:attemptId,lease_expires_at:leaseUntil}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...stage,status:"running",provider_profile_id:backup,attempt_count:2}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-failover-idempotency-02"});
+ assert.equal(result.attemptNumber,2);
+ assert.equal(result.attemptKind,"provider_failover");
+ assert.equal(result.retryOfAttemptId,previousId);
+ assert.equal(result.providerProfileId,backup);
+ const insert=calls.find(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts"));
+ assert.equal(insert.params[9],previousId);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("claimStageAttempt refuses failed-stage retry until outbox processing is durable",async()=>{
+ const calls=[];
+ const stage={...base,status:"failed",attempt_count:1,max_attempts:2};
+ const previous={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,status:"failed",provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[previous]};
+  if(sql.includes("SELECT id FROM task_provider_failover_outbox"))return{rows:[]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-failover-idempotency-03"}),/only retry after its failover event is processed/);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
+});
+
+test("completeStageAttempt commits attempt result and logical-stage checkpoint together",async()=>{
+ const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+ const checkpointId="ffffffff-ffff-4fff-8fff-ffffffffffff";
+ const leaseUntil="2026-12-15T12:01:00Z";
+ const runningStage={...base,status:"running",provider_profile_id:backup,worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
+ const runningAttempt={id:attemptId,attempt_number:2,provider_profile_id:backup,billing_mode:"free_tier",status:"running",worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
+ const completedStage={...runningStage,status:"completed",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/retry",output_digest:digest,checkpoint_id:checkpointId,completed_at:"2026-12-15T12:00:30Z"};
+ const calls=[];
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[runningStage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[runningAttempt]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backup,billing_mode:"free_tier"}]};
+  if(sql.includes("UPDATE task_execution_stage_attempts SET status='succeeded'"))return{rows:[{...runningAttempt,status:"succeeded"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completedStage]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.completeStageAttempt({executionRunId:run,userId:user,stageId:"plan",attemptId,workerId:"worker-b",leaseToken:token,resultRef:"results/retry",outputDigest:digest});
+ assert.equal(result.attempt.status,"succeeded");
+ assert.equal(result.stage.status,"completed");
+ assert.equal(result.checkpoint.id,checkpointId);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
