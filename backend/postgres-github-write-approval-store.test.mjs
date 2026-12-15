@@ -13,3 +13,6 @@ test("rejects expired approval and revoked account",async()=>{const f=fixture();
 test("validates scopes and commit digest",async()=>{const f=fixture();await assert.rejects(f.store.createApproval({...v,scopes:["contents:write","admin:write"]}));await assert.rejects(f.store.createApproval({...v,baseSha:"bad"}));});
 
 test("marks an expired approval and records an expiry audit event",async()=>{const f=fixture();await f.store.createApproval(v);assert.equal(await f.store.consumeOnce({...consumeArgs,consumedAt:"2030-01-01T00:20:00Z"}),false);assert.equal(f.s.approval.status,"expired");assert.deepEqual(f.s.events,["created","expired"]);});
+
+test("revocation is idempotent and does not duplicate audit events",async()=>{const f=fixture();await f.store.createApproval(v);assert.equal(await f.store.revoke({approvalId:v.id,userId:v.userId}),true);assert.equal(await f.store.revoke({approvalId:v.id,userId:v.userId}),false);assert.equal(f.s.approval.status,"revoked");assert.deepEqual(f.s.events,["created","revoked"]);});
+test("does not reveal an approval to a different owner",async()=>{const f=fixture();await f.store.createApproval(v);const r=await f.store.getForUser({approvalId:v.id,userId:"owner-2"});assert.equal(r,null);});
