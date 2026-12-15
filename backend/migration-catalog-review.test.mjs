@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 31);
+  assert.equal(report.count, 32);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031","032"
   ]);
 });
 
@@ -56,7 +56,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 31);
+  assert.equal(report.checksums.length, 32);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -150,6 +150,16 @@ test("migration 031 keeps execution artifact bytes private and metadata owner sc
   assert.ok(migration.includes("FOREIGN KEY (attempt_id, execution_run_id, owner_user_id, stage_id)"));
   assert.ok(migration.includes("prevent_execution_artifact_mutation"));
   assert.ok(!migration.toLowerCase().includes("bytea"));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
+});
+
+
+test("migration 032 preserves the exact original Build task description", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "032_preserve_task_description.sql").sql;
+  assert.ok(migration.includes("ADD COLUMN task_description TEXT NOT NULL DEFAULT ''"));
+  assert.ok(migration.includes("length(task_description) <= 6000"));
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
 });
