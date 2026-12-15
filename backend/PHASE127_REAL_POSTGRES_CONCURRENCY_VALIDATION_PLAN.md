@@ -1,44 +1,46 @@
-# Phase 127 — Real PostgreSQL Concurrency Validation Plan
+# Phase 127 — Real PostgreSQL Concurrency Validation
 
-## Current verified baseline
-- Phase 126 commit: 7dfbb752515aa149a8bcf1acccdd0770091261d1.
-- Backend Tests: passed on this exact commit.
-- CodeQL: passed on this exact commit.
-- Dependency Review: failed; the repository workflow has repeatedly received GitHub API Forbidden.
-- PR #38 remains open and Draft.
-- No PostgreSQL service or database URL is currently configured for the backend test workflow.
-- Backend package currently runs Node's built-in test runner and has no declared PostgreSQL client dependency.
+## Executed disposable CI validation
 
-## Why a real database test is required
-Fake-pool tests validate application branching and SQL intent but do not exercise PostgreSQL's actual row locks, foreign-key lock interactions, transaction isolation, unique constraints, rollback behavior, or deadlock detection. Migrations 020–022 must remain proposals until a disposable database rehearsal passes.
+- PostgreSQL major version: 16.
+- CI workflow run: 49498943201.
+- Tested commit: a446fdf4c734ddd77a078c160e461782b578c68f.
+- Backend unit tests: 601 passed, 0 failed.
+- PostgreSQL integration job: passed.
+- All migrations 001–024 were applied in lexical order to a fresh, disposable PostgreSQL 16 service database.
+- Migration 020 was corrected before this run: the composite unique constraint on `task_execution_runs(id,user_id)` already exists from migration 010, so migration 020 must not attempt to create it a second time.
+- Seeded synthetic owner, GitHub account, task, approval, encrypted-secret metadata, provider profiles, execution run, assignment, completed stage/checkpoint, and approved-plan failover outbox records.
+- Database assertions passed for owner-scoped execution-run uniqueness, stage/checkpoint integrity, approval foreign key, and cross-owner assignment rejection.
+- Two independent PostgreSQL sessions concurrently attempted delivery of the same pending outbox event while following the run-then-outbox lock order. The final state contained one assignment version transition, one failover audit event, and one processed outbox event.
+- No Railway or persistent database was used. No provider API keys or provider calls were involved.
 
-## Proposed isolated test environment
-1. Add a dedicated CI job with a disposable PostgreSQL service container. Do not point it at Railway, a developer database, or any persistent environment.
-2. Use a short-lived CI-only database and a least-privilege test role. Never expose production credentials or provider API keys to this job.
-3. Pin the PostgreSQL major version and record it in test output.
-4. Create a minimal schema fixture matching prerequisite columns and unique constraints from reviewed migrations, or replay the complete prerequisite migration chain if the migration runner supports it safely.
-5. Apply 020, 021, and 022 only inside this disposable job. Assert all constraints, foreign keys, indexes, and expected columns exist.
-6. Use at least two independent PostgreSQL connections and explicit barriers to race stage completion, outbox processing, and cancellation.
-7. Assert final database state, not merely returned method values.
+## What this validation proves
 
-## Required concurrency cases
-- Stage completion and outbox intent insert commit together, or both roll back.
-- Two consumers processing the same pending event result in one assignment transition and one audit event; the second sees a terminal event.
-- Cancellation and outbox processing serialize through the execution-run lock; a cancelled run cannot switch providers.
-- Stale assignment version does not mutate the assignment or append a failover audit event.
-- Invalid owner/run/stage/checkpoint/profile combinations fail through owner-scoped constraints and queries.
-- A forced error between assignment update, audit insert, and outbox status update rolls back all three.
-- A deliberately induced deadlock/serialization failure is surfaced as a transaction failure; automatic retry is not added until idempotency and error classification are explicitly tested.
+- The complete migration chain 001–024 can be applied to a clean PostgreSQL 16 database.
+- The exercised schema constraints and synthetic fixture relationships are accepted by PostgreSQL.
+- The SQL-level duplicate-delivery race using independent sessions serialized as expected for the tested run-then-outbox lock order.
 
-## Important orchestration gap
-The current completeStage method accepts a failoverIntent supplied by its caller and validates its shape, but it does not independently prove that a provider adapter returned a typed rate-limit/quota error. Before runtime integration, a trusted orchestrator must bind the intent to a sanitized, durable provider-failure record and the approved task plan. Authentication, billing, malformed response, timeout ambiguity, cancellation, and arbitrary application errors must never create a failover intent.
+## Remaining gaps — phase is not complete
 
-## Test implementation constraints
-- Do not add a live database URL to repository files or chat.
-- Use CI service credentials generated for the disposable job only.
-- Do not apply these migrations to a persistent database.
-- Do not enable the execution worker, scheduler, provider API calls, paid usage, GitHub write execution, merge, or deployment.
-- Keep PR #38 Draft and unmerged.
+This is a real PostgreSQL migration and SQL concurrency smoke test, not yet an end-to-end test of the Node.js store implementations against PostgreSQL.
 
-## Exit criteria
-The phase is not complete until the disposable PostgreSQL job passes all migration and concurrency cases on the exact commit, Backend Tests and CodeQL pass on that exact commit, and Dependency Review's Forbidden failure is resolved through repository configuration rather than by disabling the check.
+Still required:
+1. Invoke `PostgresExecutionStageStore` and `PostgresProviderFailoverStore` against real independent PostgreSQL connections, rather than fake pools or hand-written SQL.
+2. Race stage completion against outbox consumption and cancellation using the actual store methods.
+3. Verify stale assignment versions, owner isolation, rollback after injected mid-transaction failures, and duplicate event delivery through the production store methods.
+4. Test lock timeout/deadlock behavior and ensure failures are surfaced without unsafe automatic retry.
+5. Bind adapter-trusted failure evidence to the approved plan, run, stage, checkpoint, assignment version, owner, and billing mode through the trusted orchestrator.
+
+## CI and repository state at the tested commit
+
+- Backend Tests including PostgreSQL integration: passed.
+- CodeQL: was still running when this note was prepared; verify the exact head before declaring security CI green.
+- Dependency Review: failed with GitHub API Forbidden. Do not disable the workflow to hide this failure.
+- PR #38 remains open and Draft, base branch unchanged, and unmerged.
+
+## Safety constraints
+
+- Migrations 020–024 remain proposals; they were applied only to the disposable CI database.
+- Do not use Railway or any persistent database for this test.
+- Do not enable the worker, scheduler, provider API calls, paid usage, GitHub write execution, merge, or deployment.
+- Keep PR #38 Draft and unmerged until all review gates pass.
