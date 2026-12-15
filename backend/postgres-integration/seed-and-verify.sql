@@ -118,6 +118,20 @@ VALUES ('80000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-00000000
  '10000000-0000-4000-8000-000000000001','cancel-race',1,'planner',
  '60000000-0000-4000-8000-000000000001','ci-stage-cancel-race-0002',2);
 
+-- Fourth run is isolated for idempotency, concurrent claim, and lease-reclaim tests.
+INSERT INTO task_execution_runs(id,task_id,user_id,github_account_id,repository_id,repository_full_name,plan_sha256,assignments,status,expires_at,started_at)
+SELECT '70000000-0000-4000-8000-000000000004',task_id,user_id,github_account_id,repository_id,repository_full_name,plan_sha256,assignments,'running',now()+interval '1 hour',now()
+FROM task_execution_runs WHERE id='70000000-0000-4000-8000-000000000001';
+
+INSERT INTO task_provider_assignments(execution_run_id,user_id,role,preferred_profile_id,active_profile_id,billing_mode,version)
+VALUES ('70000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','planner',
+ '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','free_tier',1);
+
+INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,max_attempts)
+VALUES ('80000000-0000-4000-8000-000000000008','70000000-0000-4000-8000-000000000004',
+ '10000000-0000-4000-8000-000000000001','attempt-race',1,'planner',
+ '60000000-0000-4000-8000-000000000001','ci-stage-attempt-race-0008',3);
+
 INSERT INTO task_provider_assignments(execution_run_id,user_id,role,preferred_profile_id,active_profile_id,billing_mode,version)
 VALUES ('70000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','planner',
  '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','free_tier',1);
