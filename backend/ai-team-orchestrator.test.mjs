@@ -35,3 +35,11 @@ test("injects the master collaboration and defensive security prompt into every 
 test("master prompt forbids unauthorized exploitation and claims of perfect security",()=>{assert.match(MASTER_AI_COLLABORATION_PROMPT,/authorized defensive work only/);assert.match(MASTER_AI_COLLABORATION_PROMPT,/Never claim that any system is "unhackable"/);assert.match(MASTER_AI_COLLABORATION_PROMPT,/Never merge, deploy, publish/);});
 
 test("marks malformed specialist output for human review without retrying or switching providers",async()=>{const calls=[];const team=createAITeamOrchestrator({gateway:{async generate(args){calls.push(args);return{providerId:"test",model:"mock",content:"not structured JSON"};}}});const result=await team.execute({userId:"user-1",task,taskDescription:"Build a website",profiles,assignments,signal:signal()});assert.equal(result.status,"human_review_required");assert.equal(result.collaboration.automaticFollowUp,false);assert.equal(result.collaboration.automaticProviderSwitch,false);assert.equal(calls.length,4);});
+
+
+test("requires one consistent explicit Free or Paid mode across all four roles",()=>{
+ const mixed=profiles.map((p,i)=>i===2?{...p,billingMode:"paid"}:p);
+ assert.throws(()=>validateTeamAssignments({task,profiles:mixed,assignments}),/same explicitly selected Free or Paid/);
+ const mismatched=assignments.map((item,i)=>i===0?{...item,billingMode:"paid"}:item);
+ assert.throws(()=>validateTeamAssignments({task,profiles,assignments:mismatched}),/does not match its saved profile/);
+});
