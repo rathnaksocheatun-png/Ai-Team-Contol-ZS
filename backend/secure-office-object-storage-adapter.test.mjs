@@ -55,6 +55,8 @@ test("stores encrypted bytes in private object namespace and returns safe metada
   assert.equal(result.stored, true);
   assert.equal(result.encrypted, true);
   assert.equal(result.sha256, sha(bytes));
+  assert.equal(result.storageKey, fileId);
+  assert.equal("objectKey" in result, false);
   assert.equal(objects.size, 1);
   const stored = [...objects.values()][0];
   assert.notDeepEqual(stored.bytes, bytes);
