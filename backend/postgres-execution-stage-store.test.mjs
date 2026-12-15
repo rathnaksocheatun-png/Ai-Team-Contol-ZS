@@ -7,6 +7,7 @@ import {createProviderFailureEvidence} from "./provider-failure-evidence.mjs";
 const user="11111111-1111-4111-8111-111111111111";
 const run="22222222-2222-4222-8222-222222222222";
 const profile="33333333-3333-4333-8333-333333333333";
+const backupProfile="88888888-8888-4888-8888-888888888888";
 const token="44444444-4444-4444-8444-444444444444";
 const digest="a".repeat(64);
 const approvalId="99999999-9999-4999-8999-999999999999";
@@ -222,10 +223,10 @@ test("claimStageAttempt only retries a failed attempt after its failover outbox 
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
   if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[previous]};
   if(sql.includes("SELECT id FROM task_provider_failover_outbox"))return{rows:[{id:"ffffffff-ffff-4fff-8fff-ffffffffffff"}]};
-  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backup,billing_mode:"free_tier"}]};
-  if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:backup,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backupProfile,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:backupProfile,billing_mode:"free_tier"}]};
   if(sql.includes("INSERT INTO task_execution_stage_attempts"))return{rows:[{id:attemptId,lease_expires_at:leaseUntil}]};
-  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...stage,status:"running",provider_profile_id:backup,attempt_count:2}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...stage,status:"running",provider_profile_id:backupProfile,attempt_count:2}]};
   return{rows:[]};
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
@@ -233,7 +234,7 @@ test("claimStageAttempt only retries a failed attempt after its failover outbox 
  assert.equal(result.attemptNumber,2);
  assert.equal(result.attemptKind,"provider_failover");
  assert.equal(result.retryOfAttemptId,previousId);
- assert.equal(result.providerProfileId,backup);
+ assert.equal(result.providerProfileId,backupProfile);
  const insert=calls.find(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts"));
  assert.equal(insert.params[9],previousId);
  assert.equal(calls.at(-1).sql,"COMMIT");
@@ -261,8 +262,8 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
  const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
  const checkpointId="ffffffff-ffff-4fff-8fff-ffffffffffff";
  const leaseUntil="2026-12-15T12:01:00Z";
- const runningStage={...base,status:"running",provider_profile_id:backup,worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
- const runningAttempt={id:attemptId,attempt_number:2,provider_profile_id:backup,billing_mode:"free_tier",status:"running",worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
+ const runningStage={...base,status:"running",provider_profile_id:backupProfile,worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
+ const runningAttempt={id:attemptId,attempt_number:2,provider_profile_id:backupProfile,billing_mode:"free_tier",status:"running",worker_id:"worker-b",lease_token:token,lease_expires_at:leaseUntil};
  const completedStage={...runningStage,status:"completed",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/retry",output_digest:digest,checkpoint_id:checkpointId,completed_at:"2026-12-15T12:00:30Z"};
  const calls=[];
  const c={async query(sql,params=[]){
@@ -270,7 +271,7 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[runningStage]};
   if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[runningAttempt]};
-  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backup,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backupProfile,billing_mode:"free_tier"}]};
   if(sql.includes("UPDATE task_execution_stage_attempts SET status='succeeded'"))return{rows:[{...runningAttempt,status:"succeeded"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completedStage]};
   return{rows:[]};
