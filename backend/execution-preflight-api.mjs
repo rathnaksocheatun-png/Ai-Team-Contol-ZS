@@ -7,7 +7,8 @@ async function safe(fn){try{return await fn();}catch(e){return failure(e);}}
 function publicRun(run){return{id:run.id,taskId:run.taskId,githubAccountId:run.githubAccountId,repositoryId:run.repositoryId,repositoryFullName:run.repositoryFullName,planDigest:run.planDigest,assignments:run.assignments,status:run.status,createdAt:run.createdAt,expiresAt:run.expiresAt,cancelledAt:run.cancelledAt};}
 export function createExecutionPreflightApi({taskStore,runStore,accountStore,accountApi,profileStore,featureAccess,now=()=>Date.now()}){
  for(const [name,obj] of Object.entries({taskStore,runStore,accountStore,accountApi,profileStore}))if(!obj)throw new TypeError(name+" is required.");
- const requireBuild=async userId=>{if(typeof featureAccess!=="function")return;let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(Error("Build subscription is required."),{statusCode:403});};
+ if(typeof featureAccess!=="function")throw new TypeError("A trusted Build entitlement checker is required.");
+ const requireBuild=async userId=>{let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(Error("Build subscription is required."),{statusCode:403});};
  return Object.freeze({
   prepare:request=>safe(async()=>{
    const userId=principal(request);await requireBuild(userId);const input=body(request),taskId=String(request.params?.taskId??"");
