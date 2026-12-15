@@ -41,6 +41,8 @@ test("stage creation requires an owned active run and ready owner-scoped profile
  const saved=await store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"planner",providerProfileId:profile,idempotencyKey:"stage-idempotency-001"}]});
  assert.equal(saved.length,1);
  assert.ok(calls.some(c=>c.sql.includes("user_id=$2")&&c.sql.includes("FOR UPDATE")));
+ const insert=calls.find(c=>c.sql.includes("INSERT INTO task_execution_stages"));
+ assert.equal(insert.params[9],1,"default provider failover budget is explicit and separate");
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
 
@@ -64,6 +66,7 @@ test("invalid stage definitions and billing-unrelated malformed inputs fail befo
  let connected=false;
  const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){}}});
  await assert.rejects(()=>store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"root",providerProfileId:profile,idempotencyKey:"stage-idempotency-001"}]}),/role/);
+ await assert.rejects(()=>store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"planner",providerProfileId:profile,idempotencyKey:"stage-idempotency-001",maxProviderFailovers:5}]}),/maxProviderFailovers/);
  assert.equal(connected,false);
 });
 
