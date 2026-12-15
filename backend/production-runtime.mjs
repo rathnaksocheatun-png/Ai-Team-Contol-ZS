@@ -186,6 +186,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
     stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerExecutionAdapters, providerSecretCleanupQueue, subscriptionStore, subscriptionApi, officeFileQuarantineRepository, officeStorage }),
     executionWorker,
+    providerExecutionAdapters,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
 }
