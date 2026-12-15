@@ -169,7 +169,7 @@ test("migration 033 binds durable execution authorization to owner, plan, assign
   const catalog = await loadCatalog();
   const migration = catalog.find(item => item.filename === "033_atomic_execution_admission.sql").sql;
   assert.ok(migration.includes("CREATE TABLE task_execution_authorizations"));
-  assert.ok(migration.includes("UNIQUE (execution_run_id)"));
+  assert.ok(migration.includes("execution_run_id UUID NOT NULL UNIQUE"));
   assert.ok(migration.includes("FOREIGN KEY (execution_run_id,user_id) REFERENCES task_execution_runs(id,user_id)"));
   assert.ok(migration.includes("acknowledged_no_provider_calls BOOLEAN NOT NULL CHECK (acknowledged_no_provider_calls)"));
   assert.ok(migration.includes("acknowledged_no_github_writes BOOLEAN NOT NULL CHECK (acknowledged_no_github_writes)"));
