@@ -13,6 +13,7 @@ export function createBoundedWholeRunOrchestrator({
   queueStore,
   loadContext,
   executeAttempt,
+  reconcileProviderAssignments = null,
   heartbeatIntervalMs = 30000,
   leaseMs = 120000
 } = {}) {
@@ -32,6 +33,9 @@ export function createBoundedWholeRunOrchestrator({
   }
   if (typeof loadContext !== "function" || typeof executeAttempt !== "function") {
     throw new TypeError("Trusted context loading and stage execution adapters are required.");
+  }
+  if (reconcileProviderAssignments !== null && typeof reconcileProviderAssignments !== "function") {
+    throw new TypeError("Provider recovery reconciliation must be a trusted function when configured.");
   }
 
   async function execute({ run, signal }) {
@@ -82,7 +86,13 @@ export function createBoundedWholeRunOrchestrator({
 
     for (const stage of ordered) {
       await checkCancellation();
-      if (stage.status === "completed") continue;
+      if (stage.status === "completed") {
+        if (reconcileProviderAssignments) {
+          await reconcileProviderAssignments({ context, run, stage, signal });
+          await checkCancellation();
+        }
+        continue;
+      }
       if (!Number.isInteger(stage.maxAttempts) || stage.maxAttempts < 1 || stage.maxAttempts > 5) {
         throw new Error("Durable stage attempt budget is invalid.");
       }
@@ -177,6 +187,11 @@ export function createBoundedWholeRunOrchestrator({
           outputDigest: outcome.outputDigest
         });
         completed = true;
+        if (reconcileProviderAssignments) {
+          await checkCancellation();
+          await reconcileProviderAssignments({ context, run, stage, signal });
+          await checkCancellation();
+        }
       }
     }
 
