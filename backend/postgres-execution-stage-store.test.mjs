@@ -337,3 +337,19 @@ test("claimStageAttempt uses database lease state and refuses a live concurrent 
  assert.equal(calls.at(-1).sql,"ROLLBACK");
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
 });
+
+
+test("claimStageAttempt cannot bypass an earlier incomplete logical stage",async()=>{
+ const calls=[];
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[{...base,status:"pending",sequence_no:2,attempt_count:0,max_attempts:2}]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages")&&sql.includes("sequence_no<$3"))return{rows:[{ "?column?":1 }]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",idempotencyKey:"attempt-order-gate-00001"}),/Earlier stages must be completed first/);
+ assert.equal(calls.at(-1).sql.includes("sequence_no<$3"),true);
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
+});
