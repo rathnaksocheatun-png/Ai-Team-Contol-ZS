@@ -105,7 +105,7 @@ function refreshGenerationChoices(){
 byId("github-connect-button").addEventListener("click",async()=>{const button=byId("github-connect-button");button.disabled=true;githubStatus.textContent="Preparing secure GitHub connection…";try{const result=await githubApi.beginConnect();window.location.assign(result.redirectUrl);}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
 byId("github-refresh-button").addEventListener("click",loadAccounts);
 accountSelect.addEventListener("change",async()=>{clearSourcePreview("GitHub account changed. Select source files again.");selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
-repositorySelect.addEventListener("change",()=>{const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
+repositorySelect.addEventListener("change",()=>{clearSourcePreview("GitHub repository changed. Select source files again.");const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
 const sourceRef=byId("source-context-ref"),sourcePaths=byId("source-context-paths"),sourceAck=byId("source-context-preview-ack"),sourcePreviewButton=byId("source-context-preview-button"),sourceClearButton=byId("source-context-clear-button"),sourceStatus=byId("source-context-status"),sourceResult=byId("source-context-result"),sourceFiles=byId("source-context-files");
 let approvedSourcePreview=null;
 function clearSourcePreview(message="Source preview cleared."){
@@ -115,7 +115,7 @@ function updateSourcePreviewButton(){
  const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
  sourcePreviewButton.disabled=!selectedAccountId||!selectedRepositoryId||!sourceRef.value.trim()||!paths.length||paths.length>12||!sourceAck.checked;
 }
-for(const control of [sourceRef,sourcePaths,sourceAck])control.addEventListener("input",()=>{clearSourcePreview("Source selection changed. Preview it again before review.");});
+for(const control of [sourceRef,sourcePaths])control.addEventListener("input",()=>{clearSourcePreview("Source selection changed. Preview it again before review.");});
 sourceAck.addEventListener("change",updateSourcePreviewButton);
 sourceClearButton.addEventListener("click",()=>clearSourcePreview());
 sourcePreviewButton.addEventListener("click",async()=>{
