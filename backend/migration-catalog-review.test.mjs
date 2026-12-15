@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 32);
+  assert.equal(report.count, 33);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031","032"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031","032","033"
   ]);
 });
 
@@ -56,7 +56,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 32);
+  assert.equal(report.checksums.length, 33);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -160,6 +160,22 @@ test("migration 032 preserves the exact original Build task description", async 
   const migration = catalog.find(item => item.filename === "032_preserve_task_description.sql").sql;
   assert.ok(migration.includes("ADD COLUMN task_description TEXT NOT NULL DEFAULT ''"));
   assert.ok(migration.includes("length(task_description) <= 6000"));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
+});
+
+
+test("migration 033 binds durable execution authorization to owner, plan, assignments, and admission outbox", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "033_atomic_execution_admission.sql").sql;
+  assert.ok(migration.includes("CREATE TABLE task_execution_authorizations"));
+  assert.ok(migration.includes("UNIQUE (execution_run_id)"));
+  assert.ok(migration.includes("FOREIGN KEY (execution_run_id,user_id) REFERENCES task_execution_runs(id,user_id)"));
+  assert.ok(migration.includes("acknowledged_no_provider_calls BOOLEAN NOT NULL CHECK (acknowledged_no_provider_calls)"));
+  assert.ok(migration.includes("acknowledged_no_github_writes BOOLEAN NOT NULL CHECK (acknowledged_no_github_writes)"));
+  assert.ok(migration.includes("status IN ('admitted','revoked','expired')"));
+  assert.ok(migration.includes("CREATE TABLE task_execution_admission_outbox"));
+  assert.ok(migration.includes("event_type TEXT NOT NULL CHECK (event_type='execution.admitted')"));
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
 });
