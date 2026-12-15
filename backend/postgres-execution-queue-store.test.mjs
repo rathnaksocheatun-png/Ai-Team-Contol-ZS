@@ -10,3 +10,14 @@ test("owner cancellation distinguishes queued and running states",async()=>{cons
 test("finish applies retry cap and backoff, and honors cancellation",async()=>{const f=poolFixture();const store=new PostgresExecutionQueueStore({pool:f.pool,async verifyExecutionConfirmation(){return true;}});await store.finish({runId:"r",workerId:"w",success:false,failureCode:"worker_failed"});assert.match(f.calls[0].sql,/attempt_count<\$4/);assert.match(f.calls[0].sql,/interval '10 seconds'/);assert.match(f.calls[0].sql,/status='cancelling' THEN 'cancelled'/);});
 
 test("finish is fenced by the live queue lease and cannot accept stale worker completion",async()=>{const f=poolFixture();const store=new PostgresExecutionQueueStore({pool:f.pool,async verifyExecutionConfirmation(){return true;}});await store.finish({runId:"r",workerId:"old-worker",success:true});assert.ok(f.calls[0].sql.includes("AND lease_expires_at>now()"));});
+ 
+test("successful run completion requires at least one durable stage and every stage completed",async()=>{
+ const f=poolFixture();
+ const store=new PostgresExecutionQueueStore({pool:f.pool,async verifyExecutionConfirmation(){return true;}});
+ await store.finish({runId:"r",workerId:"w",success:true});
+ const sql=f.calls[0].sql;
+ assert.ok(sql.includes("NOT $3 OR (EXISTS (SELECT 1 FROM task_execution_stages"));
+ assert.ok(sql.includes("AND NOT EXISTS (SELECT 1 FROM task_execution_stages"));
+ assert.ok(sql.includes("s.status<>'completed'"));
+ assert.ok(sql.includes("s.user_id=task_execution_runs.user_id"));
+});
