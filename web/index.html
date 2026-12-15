@@ -206,7 +206,8 @@
         </section>
         <div class="provider-generation">
           <div class="section-heading"><div><p class="eyebrow">MANUAL PROVIDER SELECTION</p><h3>Test a selected AI provider</h3></div></div>
-          <label>Provider for this request<select id="provider-generate-select" disabled><option value="">No ready profile in selected mode</option></select></label>
+          <label>Provider for this request<select id="provider-generate-select" disabled><option value="">No ready Free tier profile available</option></select></label>
+          <label class="approval-check"><input id="provider-generation-ack" type="checkbox"><span><strong>I understand Free tier may still incur charges.</strong><small>Paid API test requests remain blocked until trusted server-side adult approval is configured.</small></span></label>
           <label>Test prompt<textarea id="provider-test-prompt" rows="3" maxlength="2000" placeholder="Enter a short test prompt…" disabled></textarea></label>
           <button id="provider-generate-button" class="primary" type="button" disabled>Send test request</button>
           <div id="provider-generation-result" class="provider-result" role="status" aria-live="polite">No provider request has been sent.</div>
