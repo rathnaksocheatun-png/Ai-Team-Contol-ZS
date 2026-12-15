@@ -22,14 +22,14 @@ async function lockRunAndAuthorization(client,{runId,workerId,allowedStatuses}) 
  const run=runResult.rows[0];
  if(!run)return null;
  const authResult=await client.query(
-  `SELECT id,status,plan_sha256,assignment_sha256,expires_at
+  `SELECT id,status,plan_sha256,assignment_sha256,expires_at,(expires_at>now()) AS unexpired
    FROM task_execution_authorizations
    WHERE execution_run_id=$1 AND user_id=$2
    FOR UPDATE`,
   [run.id,run.user_id]
  );
  const auth=authResult.rows[0];
- const valid=Boolean(auth&&auth.status==="admitted"&&new Date(auth.expires_at).getTime()>Date.now()&&
+ const valid=Boolean(auth&&auth.status==="admitted"&&auth.unexpired===true&&
   String(auth.plan_sha256).trim()===String(run.plan_sha256).trim()&&
   auth.assignment_sha256===digestAssignments(run.assignments));
  return {run,auth,valid};
@@ -66,7 +66,7 @@ export class PostgresExecutionQueueStore {
     const run=candidateResult.rows[0];
     if(!run)break;
     const authResult=await client.query(
-     `SELECT id,status,plan_sha256,assignment_sha256,expires_at
+     `SELECT id,status,plan_sha256,assignment_sha256,expires_at,(expires_at>now()) AS unexpired
       FROM task_execution_authorizations
       WHERE execution_run_id=$1 AND user_id=$2
       FOR UPDATE`,
@@ -142,7 +142,7 @@ export class PostgresExecutionQueueStore {
  async cancellationRequested({runId,workerId}) {
   const r=await this.pool.query(
    `SELECT r.status,a.status AS authorization_status,a.expires_at AS authorization_expires_at,
-     a.plan_sha256 AS authorization_plan_sha256,a.assignment_sha256 AS authorization_assignment_sha256,
+     a.plan_sha256 AS authorization_plan_sha256,a.assignment_sha256 AS authorization_assignment_sha256,\n     (a.expires_at>now()) AS authorization_live,
      r.plan_sha256,r.assignments
     FROM task_execution_runs r
     LEFT JOIN task_execution_authorizations a
@@ -154,7 +154,7 @@ export class PostgresExecutionQueueStore {
   if(!row)return true;
   if(row.status==="cancelling")return true;
   return row.authorization_status!=="admitted"||
-   new Date(row.authorization_expires_at).getTime()<=Date.now()||
+   row.authorization_live!==true||
    String(row.authorization_plan_sha256||"").trim()!==String(row.plan_sha256).trim()||
    row.authorization_assignment_sha256!==digestAssignments(row.assignments);
  }
