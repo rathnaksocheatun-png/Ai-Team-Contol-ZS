@@ -49,7 +49,7 @@ test("outbox consumer applies assignment and audit exactly once in one transacti
 test("replaying a processed outbox event is idempotent and performs no provider mutation",async()=>{
  const calls=[];
  const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,status:"processed"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.processOutboxEvent({eventId:event.id});
  assert.equal(result.status,"already_processed");
@@ -82,7 +82,7 @@ test("pending outbox event is cancelled instead of switching provider after run 
 test("replaying a cancelled outbox event remains cancelled",async()=>{
  const calls=[];
  const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,status:"cancelled"};
- const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};return{rows:[]};},release(){}};
  const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.processOutboxEvent({eventId:event.id});
  assert.equal(result.status,"already_cancelled");
