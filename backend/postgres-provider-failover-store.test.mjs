@@ -27,7 +27,7 @@ test("checkpoint identifiers must be UUIDs before opening a transaction",async()
 
 test("outbox consumer applies assignment and audit exactly once in one transaction",async()=>{
  const calls=[];
- const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",failed_stage_id:"plan-failed-attempt",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:1,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-event-0001",status:"pending",approval_id:approvalId,approved_plan_sha256:planDigest,evidence_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",evidence_provider_id:"openai",evidence_profile_id:profile,evidence_billing_mode:"free_tier",evidence_category:"rate_limited",evidence_http_status:429,evidence_observed_at:"2026-12-15T00:00:00Z"};
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",failed_stage_id:"plan-failed-attempt",failed_attempt_id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:1,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-event-0001",status:"pending",approval_id:approvalId,approved_plan_sha256:planDigest,evidence_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",evidence_provider_id:"openai",evidence_profile_id:profile,evidence_billing_mode:"free_tier",evidence_category:"rate_limited",evidence_http_status:429,evidence_observed_at:"2026-12-15T00:00:00Z"};
  const c={async query(sql,params){
   calls.push({sql,params});
   if(sql.includes("FROM task_provider_failover_outbox"))return{rows:[event]};
@@ -36,6 +36,7 @@ test("outbox consumer applies assignment and audit exactly once in one transacti
   if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};
   if(sql.includes("SELECT provider_profile_id FROM task_execution_stages")&&sql.includes("status='completed'"))return{rows:[{provider_profile_id:profile}]};
   if(sql.includes("SELECT provider_profile_id FROM task_execution_stages")&&sql.includes("status='failed'"))return{rows:[{provider_profile_id:profile}]};
+  if(sql.includes("FROM task_execution_stage_attempts"))return{rows:[{id:event.failed_attempt_id,provider_profile_id:profile,billing_mode:"free_tier",failure_category:"rate_limited",failure_evidence_id:event.evidence_id}]};
   if(sql.includes("SELECT id,provider_id FROM provider_profiles"))return{rows:[{id:backup,provider_id:"anthropic"}]};
   if(sql.includes("UPDATE task_provider_assignments"))return{rows:[{...row,active_profile_id:backup,version:2}]};
   if(sql.includes("UPDATE task_provider_failover_outbox"))return{rows:[{id:event.id}]};
