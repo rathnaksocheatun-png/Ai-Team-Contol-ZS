@@ -21,7 +21,7 @@ const scopes = ["contents:write", "pull_requests:write"];
 const store = new PostgresGithubWriteApprovalStore({ pool });
 
 function approvalInput({ id = randomUUID(), expiresAt = new Date(Date.now() + 60_000).toISOString() } = {}) {
-  const createdAt = new Date(Date.now() - 1_000).toISOString();
+  const createdAt = new Date(Date.now() - 60_000).toISOString();
   return {
     id, userId: ownerId, accountId, repositoryId: "repo-ci-approval",
     baseRef: "main", baseSha: "a".repeat(40),
