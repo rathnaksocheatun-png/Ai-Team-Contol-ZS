@@ -363,3 +363,15 @@ test("claimStageAttempt cannot bypass an earlier incomplete logical stage",async
  assert.ok(calls.some(x=>x.sql.includes("sequence_no<$3")));
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
 });
+
+
+test("stage store rejects adapter evidence without a trusted orchestrator binding",async()=>{
+ const evidence=await trustedEvidence();
+ let connected=false;
+ const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;return{async query(){return{rows:[]};},release(){}};},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.failStageWithProviderEvidence({
+  executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,
+  failoverIntent:{evidence,nextProfileId:backupProfile,reason:"rate_limited",correlationId:"unbound-failure-0001",expectedAssignmentVersion:1}
+ }),/trusted orchestrator execution binding/);
+ assert.equal(connected,false);
+});
