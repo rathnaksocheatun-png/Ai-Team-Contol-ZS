@@ -8,7 +8,7 @@ const other = "22222222-2222-4222-8222-222222222222";
 const bytes = new TextEncoder().encode("%PDF-1.7\n" + "file-body-".repeat(8) + "\n%%EOF");
 const sha = "sha256:" + createHash("sha256").update(bytes).digest("hex");
 
-function fixture({ storageFailure = false, metadataFailure = false } = {}) {
+function fixture({ storageFailure = false, metadataFailure = false, featureAllowed = true } = {}) {
   const rows = new Map();
   let next = 0;
   const quarantineRepository = {
@@ -42,7 +42,7 @@ function fixture({ storageFailure = false, metadataFailure = false } = {}) {
       return { stored: true, ownerUserId: input.ownerUserId, fileId: input.fileId, sha256: input.expectedSha256, byteLength: input.bytes.byteLength, encrypted: true, storageKey: "opaque-storage-key", keyVersion: "key-v1", algorithm: "AEAD" };
     }
   };
-  return { api: createOfficeFileUploadApi({ quarantineRepository, storage, featureAccess: async ({userId,featureKey}) => userId === ownerUserId && featureKey === "design_slide" }), rows };
+  return { api: createOfficeFileUploadApi({ quarantineRepository, storage, featureAccess: async ({featureKey}) => featureAllowed && featureKey === "design_slide" }), rows };
 }
 
 test("requires authenticated identity and ignores any client-supplied owner", async () => {
@@ -94,4 +94,11 @@ test("marks an already-written object for reconciliation when metadata commit fa
   const { api, rows } = fixture({ metadataFailure: true });
   await assert.rejects(api.upload({ auth: { userId: owner }, sourceType: "pdf", expectedSha256: sha, bytes }), { code: "office_upload_storage_failed" });
   assert.equal([...rows.values()][0].storageStatus, "reconciliation_required");
+});
+
+test("blocks Design Slide uploads and metadata when paid entitlement is missing", async () => {
+ const {api,rows}=fixture({featureAllowed:false});
+ await assert.rejects(api.upload({auth:{userId:owner},sourceType:"pdf",expectedSha256:sha,bytes}),{code:"subscription_required",statusCode:403});
+ assert.equal(rows.size,0);
+ await assert.rejects(api.getMetadata({auth:{userId:owner},fileId:"file-1"}),{code:"subscription_required",statusCode:403});
 });
