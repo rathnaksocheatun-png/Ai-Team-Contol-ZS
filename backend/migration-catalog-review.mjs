@@ -46,7 +46,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
     { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" },
     { file: "024_approved_plan_failover_binding.sql", prior: "023_provider_failover_evidence.sql", object: "task_provider_failover_outbox" },
-    { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" }
+    { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" },
+    { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_execution_stage_attempts" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -73,7 +74,10 @@ export function reviewMigrationCatalog(migrations) {
     { file: "024_approved_plan_failover_binding.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES task_approvals (id) ON DELETE RESTRICT" },
     { file: "024_approved_plan_failover_binding.sql", fragment: "ADD COLUMN approved_plan_sha256 CHAR(64)" },
     { file: "025_failover_failed_stage_binding.sql", fragment: "ADD COLUMN failed_stage_id TEXT" },
-    { file: "025_failover_failed_stage_binding.sql", fragment: "FOREIGN KEY (execution_run_id, user_id, failed_stage_id) REFERENCES task_execution_stages (execution_run_id, user_id, stage_id) ON DELETE CASCADE" }
+    { file: "025_failover_failed_stage_binding.sql", fragment: "FOREIGN KEY (execution_run_id, user_id, failed_stage_id) REFERENCES task_execution_stages (execution_run_id, user_id, stage_id) ON DELETE CASCADE" },
+    { file: "026_durable_stage_attempt_ledger.sql", fragment: "CREATE TABLE task_execution_stage_attempts" },
+    { file: "026_durable_stage_attempt_ledger.sql", fragment: "ADD COLUMN failed_attempt_id UUID" },
+    { file: "026_durable_stage_attempt_ledger.sql", fragment: "CREATE TRIGGER task_execution_stage_attempt_terminal_guard" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
