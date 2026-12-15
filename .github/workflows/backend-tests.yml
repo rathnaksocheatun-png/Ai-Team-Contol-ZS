@@ -83,3 +83,6 @@ jobs:
       - name: Verify trusted provider failure boundary and failover through actual stores
         working-directory: backend
         run: node postgres-integration/actual-failure-boundary.mjs
+      - name: Verify Train AI Admin and per-user row-level privacy isolation
+        working-directory: backend
+        run: node postgres-integration/actual-train-ai-rls.mjs
