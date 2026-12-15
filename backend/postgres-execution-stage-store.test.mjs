@@ -164,6 +164,54 @@ test("claimStageAttempt creates a bounded initial provider attempt from the expl
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
 
+test("provider failover budget is enforced independently of the total attempt limit",async()=>{
+ const calls=[];
+ const stage={...base,status:"failed",attempt_count:1,max_attempts:5,max_provider_failovers:1,provider_failover_count:1,worker_id:null,lease_token:null,lease_expires_at:null};
+ const previous={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,status:"failed",provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[]};
+  if(sql.includes("ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE"))return{rows:[previous]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-failover-budget-0001"}),/separate provider failover budget/);
+ assert.equal(calls.some(x=>x.sql.includes("SELECT id FROM task_provider_failover_outbox")),false);
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
+
+test("lease reclaim does not consume the separate provider failover budget",async()=>{
+ const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+ const leaseUntil="2026-12-15T12:01:00Z";
+ const calls=[];
+ const stage={...base,status:"running",attempt_count:1,max_attempts:5,max_provider_failovers:1,provider_failover_count:0};
+ const previous={id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,status:"abandoned",provider_profile_id:profile};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("FOR UPDATE"))return{rows:[stage]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2"))return{rows:[]};
+  if(sql.includes("ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE"))return{rows:[previous]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("SELECT id,billing_mode FROM provider_profiles"))return{rows:[{id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("INSERT INTO task_execution_stage_attempts"))return{rows:[{id:attemptId,lease_expires_at:leaseUntil}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='running'"))return{rows:[{...stage,attempt_count:2,provider_failover_count:0}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-b",idempotencyKey:"attempt-lease-reclaim-budget-01"});
+ assert.equal(result.attemptKind,"lease_reclaim");
+ assert.equal(result.attemptNumber,2);
+ const update=calls.find(x=>x.sql.includes("UPDATE task_execution_stages SET status='running'"));
+ assert.ok(update.sql.includes("CASE WHEN $9='provider_failover' THEN 1 ELSE 0 END"));
+ assert.equal(update.params[8],"lease_reclaim");
+});
+
 test("claimStageAttempt only retries a failed attempt after its failover outbox is processed",async()=>{
  const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
  const previousId="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
