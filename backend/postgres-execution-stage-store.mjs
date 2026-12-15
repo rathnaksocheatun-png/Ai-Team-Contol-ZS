@@ -180,6 +180,33 @@ export class PostgresExecutionStageStore {
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
+
+ async failStageAttempt({executionRunId,userId,stageId,attemptId,workerId,leaseToken,failureCategory="provider_error"}) {
+  const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId),stageIdValue=text(stageId,"stageId");
+  const attempt=uuid(attemptId,"attemptId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
+  if(!new Set(["provider_error","worker_lease_expired"]).has(failureCategory))throw new TypeError("Only non-failover terminal failure categories are accepted.");
+  const c=await this.pool.connect();
+  try{
+   await c.query("BEGIN");
+   const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 AND status='running' AND expires_at>now() FOR UPDATE",[run,owner]);
+   if(!runRow.rows?.length)throw new Error("Run is not active or has expired; cancellation prevents attempt failure recording.");
+   const stageResult=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() FOR UPDATE",[run,owner,stageIdValue,worker,token]);
+   const stage=stageResult.rows?.[0];
+   if(!stage)throw new Error("Logical stage lease is stale, expired, cancelled, or owned by another worker.");
+   const attemptResult=await c.query("SELECT * FROM task_execution_stage_attempts WHERE id=$1 AND execution_run_id=$2 AND user_id=$3 AND stage_id=$4 AND status='running' AND worker_id=$5 AND lease_token=$6 AND lease_expires_at>now() FOR UPDATE",[attempt,run,owner,stageIdValue,worker,token]);
+   const current=attemptResult.rows?.[0];
+   if(!current||current.provider_profile_id!==stage.provider_profile_id)throw new Error("Durable provider attempt lease is stale, expired, superseded, or mismatched.");
+   const assignment=await c.query("SELECT active_profile_id,billing_mode FROM task_provider_assignments WHERE execution_run_id=$1 AND user_id=$2 AND role=$3 FOR UPDATE",[run,owner,stage.role]);
+   if(!assignment.rows?.length||assignment.rows[0].active_profile_id!==current.provider_profile_id||assignment.rows[0].billing_mode!==current.billing_mode)throw new Error("Provider assignment changed before this attempt failure could be recorded.");
+   const failedAttempt=await c.query("UPDATE task_execution_stage_attempts SET status='failed',failure_category=$2,worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,finished_at=now(),updated_at=now() WHERE id=$1 AND status='running' RETURNING id,attempt_number",[attempt,failureCategory]);
+   if(!failedAttempt.rows?.length)throw new Error("Provider attempt changed before failure could be recorded.");
+   const failedStage=await c.query("UPDATE task_execution_stages SET status='failed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() RETURNING stage_id",[run,owner,stageIdValue,worker,token]);
+   if(!failedStage.rows?.length)throw new Error("Logical stage lease changed before failure could be recorded.");
+   await c.query("COMMIT");
+   return Object.freeze({attempt:Object.freeze({id:attempt,status:"failed",attemptNumber:failedAttempt.rows[0].attempt_number,failureCategory}),stageId:stageIdValue,status:"failed"});
+  }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
+ }
+
  async completeStage() {
   throw new Error("Legacy stage completion is disabled; use completeStageAttempt so attempt result and logical checkpoint commit atomically.");
  }
