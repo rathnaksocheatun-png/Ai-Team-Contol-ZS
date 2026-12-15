@@ -107,13 +107,13 @@ byId("github-refresh-button").addEventListener("click",loadAccounts);
 accountSelect.addEventListener("change",async()=>{clearSourcePreview("GitHub account changed. Select source files again.");selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
 repositorySelect.addEventListener("change",()=>{clearSourcePreview("GitHub repository changed. Select source files again.");const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
 const sourceRef=byId("source-context-ref"),sourcePaths=byId("source-context-paths"),sourceAck=byId("source-context-preview-ack"),sourceShareAck=byId("source-context-share-ack"),sourcePreviewButton=byId("source-context-preview-button"),sourceClearButton=byId("source-context-clear-button"),sourceStatus=byId("source-context-status"),sourceResult=byId("source-context-result"),sourceFiles=byId("source-context-files");
-let approvedSourcePreview=null;
+let approvedSourcePreview=null,sourcePreviewRequest=0;
 function resetSourceShareConsent(){if(approvedSourcePreview){sourceShareAck.checked=false;sourceStatus.textContent="Task details or planner changed. Confirm source sharing again if you want to include this preview.";}}
 byId("task").addEventListener("input",resetSourceShareConsent);
 byId("build-project-type").addEventListener("change",resetSourceShareConsent);
 byId("provider-profile-select").addEventListener("change",resetSourceShareConsent);
 function clearSourcePreview(message="Source preview cleared."){
- approvedSourcePreview=null;sourceFiles.replaceChildren();sourceResult.hidden=true;sourceStatus.textContent=message;sourceAck.checked=false;sourceShareAck.checked=false;sourceShareAck.disabled=true;updateSourcePreviewButton();
+ sourcePreviewRequest++;approvedSourcePreview=null;sourceFiles.replaceChildren();sourceResult.hidden=true;sourceStatus.textContent=message;sourceAck.checked=false;sourceShareAck.checked=false;sourceShareAck.disabled=true;updateSourcePreviewButton();
 }
 function updateSourcePreviewButton(){
  const paths=sourcePaths.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -128,9 +128,11 @@ sourcePreviewButton.addEventListener("click",async()=>{
  if(!/^[a-f0-9]{40,64}$/i.test(sourceRef.value.trim())){sourceStatus.textContent="Enter a valid immutable commit SHA (40–64 hexadecimal characters).";return;}
  if(!paths.length||paths.length>12){sourceStatus.textContent="Select between 1 and 12 file paths.";return;}
  if(!sourceAck.checked){sourceStatus.textContent="Confirm that you approve a private read-only preview.";return;}
+ const requestId=++sourcePreviewRequest,requestAccountId=selectedAccountId,requestRepositoryId=selectedRepositoryId,requestRepository=selectedRepository,requestRef=sourceRef.value.trim();
  sourcePreviewButton.disabled=true;sourceStatus.textContent="Reading the selected files from the chosen GitHub installation…";sourceResult.hidden=true;approvedSourcePreview=null;sourceFiles.replaceChildren();
  try{
-  const result=await githubSourceContextApi.preview({accountId:selectedAccountId,repositoryId:selectedRepositoryId,repositoryFullName:selectedRepository,ref:sourceRef.value.trim(),selectedPaths:paths});
+  const result=await githubSourceContextApi.preview({accountId:requestAccountId,repositoryId:requestRepositoryId,repositoryFullName:requestRepository,ref:requestRef,selectedPaths:paths});
+  if(requestId!==sourcePreviewRequest)return;
   approvedSourcePreview=result.context;
   byId("source-context-meta").textContent=result.context.files.length+" file(s) · "+result.context.totalBytes+" bytes · commit "+result.context.ref.slice(0,12);
   byId("source-context-digest").textContent="Context SHA-256: "+result.context.contextDigest;
@@ -142,8 +144,8 @@ sourcePreviewButton.addEventListener("click",async()=>{
   }
   sourceResult.hidden=false;sourceShareAck.disabled=false;sourceStatus.textContent="Preview ready. Review the selected source below. It has not been shared with an AI provider.";
   addActivity("Read-only source preview prepared for "+selectedRepository+" ("+result.context.files.length+" file(s)); no provider request or GitHub write occurred.");
- }catch(error){clearSourcePreview(error.message);}
- finally{updateSourcePreviewButton();}
+ }catch(error){if(requestId===sourcePreviewRequest)clearSourcePreview(error.message);}
+ finally{if(requestId===sourcePreviewRequest)updateSourcePreviewButton();}
 });
 
 byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);clearSourcePreview("GitHub account disconnected.");githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
