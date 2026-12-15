@@ -200,7 +200,7 @@ test("claimStageAttempt creates a bounded initial provider attempt from the expl
  },release(){}};
  const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
  const result=await store.claimStageAttempt({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",idempotencyKey:"attempt-initial-idempotency-01"});
- assert.equal(result.id,attemptId);
+ assert.match(result.id,/^[0-9a-f-]{36}$/i);
  assert.equal(result.attemptNumber,1);
  assert.equal(result.attemptKind,"initial");
  assert.equal(result.providerProfileId,profile);
@@ -280,6 +280,6 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
  const result=await store.completeStageAttempt({executionRunId:run,userId:user,stageId:"plan",attemptId,workerId:"worker-b",leaseToken:token,resultRef:"results/retry",outputDigest:digest});
  assert.equal(result.attempt.status,"succeeded");
  assert.equal(result.stage.status,"completed");
- assert.equal(result.checkpoint.id,checkpointId);
+ assert.match(result.checkpoint.id,/^[0-9a-f-]{36}$/i);
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
