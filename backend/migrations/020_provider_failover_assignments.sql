@@ -14,6 +14,7 @@ CREATE TABLE task_provider_assignments (
   version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (execution_run_id, role),
+  UNIQUE (execution_run_id, user_id, role),
   FOREIGN KEY (execution_run_id, user_id) REFERENCES task_execution_runs(id,user_id) ON DELETE CASCADE,
   FOREIGN KEY (preferred_profile_id, user_id) REFERENCES provider_profiles(id,user_id) ON DELETE RESTRICT,
   FOREIGN KEY (active_profile_id, user_id) REFERENCES provider_profiles(id,user_id) ON DELETE RESTRICT
