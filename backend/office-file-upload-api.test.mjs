@@ -34,7 +34,7 @@ function fixture({ storageFailure = false } = {}) {
   const storage = {
     async put(input) {
       if (storageFailure) throw Error("secret provider failure detail");
-      return { stored: true, ownerUserId: input.ownerUserId, fileId: input.fileId, sha256: input.expectedSha256, byteLength: input.bytes.byteLength, encrypted: true, keyVersion: "key-v1", algorithm: "AEAD" };
+      return { stored: true, ownerUserId: input.ownerUserId, fileId: input.fileId, sha256: input.expectedSha256, byteLength: input.bytes.byteLength, encrypted: true, storageKey: "opaque-storage-key", keyVersion: "key-v1", algorithm: "AEAD" };
     }
   };
   return { api: createOfficeFileUploadApi({ quarantineRepository, storage }), rows };
