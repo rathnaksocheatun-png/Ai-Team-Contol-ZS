@@ -4,9 +4,11 @@ function body(request){if(!request?.body||typeof request.body!=="object"||Array.
 function fail(error){if(error?.statusCode===401)return{status:401,body:{error:"unauthorized"}};if(error?.statusCode===404)return{status:404,body:{error:"not_found"}};if(error?.statusCode===403)return{status:403,body:{error:"forbidden"}};if(error instanceof TypeError||error?.statusCode===400)return{status:400,body:{error:"invalid_request"}};if(error?.code==="provider_not_ready")return{status:409,body:{error:"provider_not_ready"}};if(error?.code==="github_account_not_found")return{status:404,body:{error:"github_account_not_found"}};return{status:409,body:{error:"task_request_rejected"}};}
 async function run(fn){try{return await fn();}catch(error){return fail(error);}}
 function publicTask(task){return{id:task.id,githubAccountId:task.githubAccountId,repositoryId:task.repositoryId,repositoryFullName:task.repositoryFullName,projectType:task.projectType,taskDescription:task.taskDescription,plan:task.plan,planDigest:task.planDigest,status:task.status,createdAt:task.createdAt,approvedAt:task.approvedAt};}
-export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess}){
+export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess,authorizePaidPlanning=null}){
  if(!taskStore||!accountStore||!accountApi||!profileStore||!gateway)throw new TypeError("Task, GitHub, provider stores and gateway are required.");
- const requireBuild=async userId=>{if(typeof featureAccess!=="function")return;let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(new Error("Build subscription is required."),{statusCode:403});};
+ if(typeof featureAccess!=="function")throw new TypeError("A trusted Build entitlement checker is required.");
+ if(authorizePaidPlanning!==null&&typeof authorizePaidPlanning!=="function")throw new TypeError("Paid planning authorization must be a trusted server-side function.");
+ const requireBuild=async userId=>{let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(new Error("Build subscription is required."),{statusCode:403});};
  return Object.freeze({
   list:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const tasks=await taskStore.listForUser(userId);return{status:200,body:{tasks:tasks.map(publicTask)}};}),
   get:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const task=await taskStore.getForUser(userId,request.params.taskId);return task?{status:200,body:{task:publicTask(task)}}:{status:404,body:{error:"not_found"}};}),
@@ -25,6 +27,18 @@ export function createTaskApi({taskStore,accountStore,accountApi,profileStore,ga
    const profiles=await profileStore.list(userId);
    const profile=profiles.find(item=>item.id===input.providerProfileId);
    if(!profile||!profile.enabled||profile.status!=="ready"){const e=new Error("Provider is not ready.");e.code="provider_not_ready";throw e;}
+   const billingMode=String(profile.billingMode??"unknown");
+   if(input.billingMode!==billingMode)throw new TypeError("Confirm the selected provider billing mode before planning.");
+   if(billingMode==="free_tier"){
+    if(input.acknowledgedFreeTierRisk!==true)throw new TypeError("Acknowledge that free-tier usage may still incur provider charges.");
+   }else if(billingMode==="paid"){
+    if(input.acknowledgedPaidUsage!==true)throw new TypeError("Explicit paid-usage acknowledgement is required.");
+    let authorized=false;
+    try{authorized=typeof authorizePaidPlanning==="function"&&await authorizePaidPlanning({userId,profileId:profile.id,providerId:profile.providerId})===true;}catch{}
+    if(!authorized)throw Object.assign(new Error("Paid planning requires trusted server-side adult approval."),{statusCode:403});
+   }else{
+    throw Object.assign(new Error("Provider billing mode must be explicitly classified as Free tier or Paid."),{statusCode:409,code:"provider_billing_mode_unclassified"});
+   }
    const prompt=[
     "You are the task planner for AI Team Control Center.",
     "Create a clear, actionable implementation plan only. Do not execute code, access GitHub, create branches, change files, merge, or deploy.",
