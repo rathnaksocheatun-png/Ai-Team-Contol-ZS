@@ -8,7 +8,7 @@ const other = "22222222-2222-4222-8222-222222222222";
 const bytes = new TextEncoder().encode("%PDF-1.7\n" + "file-body-".repeat(8) + "\n%%EOF");
 const sha = "sha256:" + createHash("sha256").update(bytes).digest("hex");
 
-function fixture({ storageFailure = false } = {}) {
+function fixture({ storageFailure = false, metadataFailure = false } = {}) {
   const rows = new Map();
   let next = 0;
   const quarantineRepository = {
@@ -18,6 +18,7 @@ function fixture({ storageFailure = false } = {}) {
       return row;
     },
     async markStored({ ownerUserId, fileId }) {
+      if (metadataFailure) throw Error("database unavailable after object write");
       const row = rows.get(fileId);
       if (!row || row.ownerUserId !== ownerUserId) throw Error("owner mismatch");
       row.storageStatus = "stored_private_encrypted";
@@ -87,4 +88,10 @@ test("storage failure returns a sanitized error and marks reservation failed", a
 test("contract remains disabled until real route and persistence are wired", () => {
   assert.equal(OFFICE_FILE_UPLOAD_API_CONTRACT.enabled, false);
   assert.equal(OFFICE_FILE_UPLOAD_API_CONTRACT.parserAccess, false);
+});
+
+test("marks an already-written object for reconciliation when metadata commit fails", async () => {
+  const { api, rows } = fixture({ metadataFailure: true });
+  await assert.rejects(api.upload({ auth: { userId: owner }, sourceType: "pdf", expectedSha256: sha, bytes }), { code: "office_upload_storage_failed" });
+  assert.equal([...rows.values()][0].storageStatus, "reconciliation_required");
 });
