@@ -11,10 +11,11 @@ const copy=bytes=>new Uint8Array(bytes);
 const validId=(v)=>typeof v==="string"&&UUID.test(v);
 const validText=(v,max=128)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 
-function validate({driver,envelopeCrypto,metadataStore,maxBytes}){
+function validate({driver,envelopeCrypto,metadataStore,cleanupQueue,maxBytes}){
  if(!driver||driver.privateBucket!==true||!["putPrivate","getPrivate","deletePrivate"].every(k=>typeof driver[k]==="function"))fail("execution_artifact_private_driver_required");
  if(!envelopeCrypto||typeof envelopeCrypto.encrypt!=="function"||typeof envelopeCrypto.decrypt!=="function"||!validText(envelopeCrypto.activeKeyVersion,128))fail("execution_artifact_envelope_crypto_required");
  if(!metadataStore||!["put","get"].every(k=>typeof metadataStore[k]==="function"))fail("execution_artifact_metadata_store_required");
+ if(!cleanupQueue||typeof cleanupQueue.enqueue!=="function")fail("execution_artifact_cleanup_queue_required");
  if(!Number.isSafeInteger(maxBytes)||maxBytes<1024||maxBytes>MAX_BYTES)fail("execution_artifact_size_limit_invalid");
 }
 
@@ -45,7 +46,15 @@ export function createEncryptedExecutionArtifactStore({driver,envelopeCrypto,met
   const record=Object.freeze({artifactId,userId,executionRunId,stageId,attemptId,providerProfileId,providerId,model,billingMode,
    objectKey,sha256:digest,byteLength:bytes.byteLength,keyVersion:encrypted.keyVersion,algorithm:encrypted.algorithm});
   try{await metadataStore.put(record);}
-  catch(error){try{await driver.deletePrivate({objectKey});}catch{}throw error;}
+  catch(error){
+   let deleted=false;
+   try{const result=await driver.deletePrivate({objectKey});deleted=result?.deleted===true;}catch{}
+   if(!deleted){
+    try{await cleanupQueue.enqueue({userId,executionRunId,artifactId,objectKey,reason:"metadata_persist_failed"});}
+    catch{fail("execution_artifact_orphan_cleanup_unqueued");}
+   }
+   throw error;
+  }
   return Object.freeze({resultRef:artifactId,outputDigest:digest,byteLength:bytes.byteLength});
  }
  async function get({userId,artifactId}){
