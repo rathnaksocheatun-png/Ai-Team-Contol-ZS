@@ -124,3 +124,15 @@ test("outbox consumer rejects expired or changed approval binding before assignm
  assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
  assert.equal(calls.at(-1).sql,"ROLLBACK");
 });
+ 
+test("pending outbox recovery lists only owner-scoped events in creation order with a hard cap",async()=>{
+ const calls=[];
+ const pool={async query(sql,params){calls.push({sql,params});return{rows:[{id:"99999999-9999-4999-8999-999999999999",role:"planner",stage_id:"build",created_at:"2026-12-15T00:00:00Z"}]};}};
+ const store=new PostgresProviderFailoverStore({pool});
+ const events=await store.listPendingOutboxForRun(user,run,500);
+ assert.equal(events.length,1);
+ assert.equal(events[0].eventId,"99999999-9999-4999-8999-999999999999");
+ assert.ok(calls[0].sql.includes("status='pending'"));
+ assert.ok(calls[0].sql.includes("ORDER BY created_at,id"));
+ assert.deepEqual(calls[0].params,[user,run,32]);
+});
