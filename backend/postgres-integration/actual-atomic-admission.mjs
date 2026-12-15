@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { PostgresExecutionAdmissionStore } from "../postgres-execution-admission-store.mjs";
 import { PostgresExecutionConfirmationStore } from "../postgres-execution-confirmation-store.mjs";
+import { createExecutionConfirmationApi } from "../execution-confirmation-api.mjs";
 
 const { Pool } = pg;
 const pool = new Pool({
@@ -23,6 +24,17 @@ const assignments = { planner: "ci-profile", reviewer: "ci-reviewer" };
 const assignmentDigest = createHash("sha256").update(JSON.stringify(assignments)).digest("hex");
 const confirmationStore = new PostgresExecutionConfirmationStore({ pool });
 const admissionStore = new PostgresExecutionAdmissionStore({ pool });
+const api = createExecutionConfirmationApi({
+  runStore: { async getForUser(userId, runId) {
+    const result = await pool.query("SELECT id,user_id,plan_sha256,assignments,status,expires_at FROM task_execution_runs WHERE id=$1 AND user_id=$2",[runId,userId]);
+    const row = result.rows[0];
+    return row ? { id:row.id,userId:row.user_id,planDigest:String(row.plan_sha256).trim(),assignments:row.assignments,status:row.status,expiresAt:row.expires_at } : null;
+  }},
+  confirmationService: { async issue() { throw new Error("Challenge issue is not part of this confirm-only test."); } },
+  admissionStore,
+  featureAccess: async ({userId,featureKey}) => userId===ownerId && featureKey==="build",
+  now: () => Date.now()
+});
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 
@@ -80,12 +92,12 @@ try {
   // Row locking means one complete transaction wins; the other observes queued.
   const runId = await createPendingRun();
   const input = await issueChallenge(runId,"ci-atomic-admission-concurrent-token");
-  const attempts = await Promise.allSettled([
-    admissionStore.admit(input),
-    admissionStore.admit(input)
+  const rawToken = "ci-atomic-admission-concurrent-token";
+  const attempts = await Promise.all([
+    api.confirm({auth:{userId:ownerId},params:{runId},body:{challenge:rawToken,planDigest,acknowledgedNoProviderCalls:true,acknowledgedNoGithubWrites:true}}),
+    api.confirm({auth:{userId:ownerId},params:{runId},body:{challenge:rawToken,planDigest,acknowledgedNoProviderCalls:true,acknowledgedNoGithubWrites:true}})
   ]);
-  assert.equal(attempts.filter(x=>x.status==="fulfilled").length,1);
-  assert.equal(attempts.filter(x=>x.status==="rejected").length,1);
+  assert.deepEqual(attempts.map(x=>x.status).sort(),[202,409]);
 
   const state = await pool.query(
     `SELECT r.status,
@@ -110,7 +122,8 @@ try {
      WHERE id=$1 AND user_id=$2 AND status='awaiting_execution_confirmation'`,
     [cancelledRunId,ownerId]
   );
-  await assert.rejects(admissionStore.admit(cancelledInput),/Run is unavailable/);
+  const cancelledResult = await api.confirm({auth:{userId:ownerId},params:{runId:cancelledRunId},body:{challenge:"ci-atomic-admission-cancel-token",planDigest,acknowledgedNoProviderCalls:true,acknowledgedNoGithubWrites:true}});
+  assert.equal(cancelledResult.status,409);
   const cancelledState = await pool.query(
     `SELECT r.status,
        (SELECT count(*)::int FROM task_execution_authorizations a WHERE a.execution_run_id=r.id) AS auth_count,
