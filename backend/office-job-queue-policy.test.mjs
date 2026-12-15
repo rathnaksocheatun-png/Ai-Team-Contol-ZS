@@ -57,7 +57,7 @@ test("claims only due jobs and increments attempt count with bounded lease", () 
   assert.equal(value.leaseGeneration, 1);
   assert.equal(value.leaseOwner, "worker-1");
   assert.throws(() => transitionOfficeJob(job(), "claim", {
-    workerId: "worker-1", leaseMilliseconds: 30_000, now: "2026-12-15T00:00:01.000Z"
+    workerId: "worker-1", leaseMilliseconds: 30_000, now: "2026-12-14T23:59:59.000Z"
   }), { code: "office_job_not_claimable" });
 });
 
