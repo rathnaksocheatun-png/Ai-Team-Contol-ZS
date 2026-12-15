@@ -31,7 +31,7 @@ try {
     store.claimStageAttempt({
       executionRunId: runId, userId, stageId,
       workerId: "ci-attempt-worker-a",
-      idempotencyKey: firstKey, leaseMs: 30000
+      idempotencyKey: firstKey, leaseMs: 3000
     })
   ]);
   assert.equal(first.id, replay.id);
