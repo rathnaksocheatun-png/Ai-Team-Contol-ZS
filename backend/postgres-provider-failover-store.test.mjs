@@ -127,7 +127,7 @@ test("outbox consumer rejects expired or changed approval binding before assignm
  
 test("pending outbox recovery lists only owner-scoped events in creation order with a hard cap",async()=>{
  const calls=[];
- const pool={async query(sql,params){calls.push({sql,params});return{rows:[{id:"99999999-9999-4999-8999-999999999999",role:"planner",stage_id:"build",created_at:"2026-12-15T00:00:00Z"}]};}};
+ const pool={async query(sql,params){calls.push({sql,params});return{rows:[{id:"99999999-9999-4999-8999-999999999999",role:"planner",stage_id:"build",created_at:"2026-12-15T00:00:00Z"}]};},async connect(){throw new Error("not used");}};
  const store=new PostgresProviderFailoverStore({pool});
  const events=await store.listPendingOutboxForRun(user,run,500);
  assert.equal(events.length,1);
