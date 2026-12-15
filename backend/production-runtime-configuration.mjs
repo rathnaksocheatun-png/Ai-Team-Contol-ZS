@@ -46,6 +46,18 @@ function validVaultKey(value) {
   }
 }
 
+function validOptionalBoundedInteger(env, name, minimum, maximum) {
+  // Runtime defaults only when the variable is nullish. An explicitly supplied
+  // empty, non-string, malformed, unsafe, or out-of-range value is rejected.
+  if (env?.[name] == null) return true;
+  const raw = env[name];
+  if (typeof raw !== "string") return false;
+  const value = raw.trim();
+  if (!/^[0-9]+$/.test(value)) return false;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= minimum && parsed <= maximum;
+}
+
 /**
  * Static preflight for the exact production-runtime environment contract.
  * It never returns or logs configured values and performs no network/database
@@ -66,6 +78,8 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.trim().length < 16 || env.OIDC_CLIENT_SECRET.trim().length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && (env.ADMIN_OIDC_SUBJECT !== env.ADMIN_OIDC_SUBJECT.trim() || env.ADMIN_OIDC_SUBJECT.length > 255)) invalid.push("ADMIN_OIDC_SUBJECT");
+  if (!validOptionalBoundedInteger(env, "PORT", 1, 65535)) invalid.push("PORT");
+  if (!validOptionalBoundedInteger(env, "SESSION_LIFETIME_SECONDS", 300, 86400)) invalid.push("SESSION_LIFETIME_SECONDS");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
   return Object.freeze({

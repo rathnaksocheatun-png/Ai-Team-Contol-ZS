@@ -151,3 +151,41 @@ test("preflight matches runtime trimming rules for OIDC secrets and admin subjec
  env.ADMIN_OIDC_SUBJECT = "admin-subject";
  assert.ok(!inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
 });
+
+
+test("preflight applies runtime defaults when optional limits are absent or null", () => {
+  const env = validEnv();
+  assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);
+  assert.deepEqual(inspectProductionRuntimeConfiguration({
+    ...env, PORT: null, SESSION_LIFETIME_SECONDS: null
+  }).invalid, []);
+});
+
+test("preflight accepts optional runtime limit boundaries and trimmed decimal strings", () => {
+  const env = validEnv();
+  for (const [PORT, SESSION_LIFETIME_SECONDS] of [
+    ["1", "300"],
+    ["65535", "86400"],
+    [" 3000 ", " 43200 "]
+  ]) {
+    const report = inspectProductionRuntimeConfiguration({ ...env, PORT, SESSION_LIFETIME_SECONDS });
+    assert.equal(report.invalid.includes("PORT"), false);
+    assert.equal(report.invalid.includes("SESSION_LIFETIME_SECONDS"), false);
+  }
+});
+
+test("preflight rejects malformed, empty, non-string, unsafe, and out-of-range runtime limits", () => {
+  const env = validEnv();
+  for (const PORT of ["", "3456oops", "3.5", "0", "65536", "9".repeat(400), 3000]) {
+    assert.ok(
+      inspectProductionRuntimeConfiguration({ ...env, PORT }).invalid.includes("PORT"),
+      "PORT should be rejected: " + String(PORT)
+    );
+  }
+  for (const SESSION_LIFETIME_SECONDS of ["", "3600seconds", "300.5", "299", "86401", "9".repeat(400), 43200]) {
+    assert.ok(
+      inspectProductionRuntimeConfiguration({ ...env, SESSION_LIFETIME_SECONDS }).invalid.includes("SESSION_LIFETIME_SECONDS"),
+      "SESSION_LIFETIME_SECONDS should be rejected: " + String(SESSION_LIFETIME_SECONDS)
+    );
+  }
+});
