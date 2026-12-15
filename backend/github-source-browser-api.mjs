@@ -7,8 +7,8 @@ const SAFE_SEGMENT = /^[A-Za-z0-9_.@+-]{1,180}$/;
 
 function reject(status, error) { return { status, body: { error } }; }
 function safePath(value) {
-  if (typeof value !== "string" || value.length > 1024 || value.startsWith("/") || value.includes("\\\\") ||
-      /[\\u0000-\\u001f\\u007f]/.test(value)) return false;
+  if (typeof value !== "string" || value.length > 1024 || value.startsWith("/") || value.includes("\\") ||
+      /[\u0000-\u001f\u007f]/.test(value)) return false;
   if (!value) return true;
   const parts = value.split("/");
   return parts.every(part => part && part !== "." && part !== ".." && SAFE_SEGMENT.test(part) && !SECRET_DIRECTORY.test(part));
