@@ -18,6 +18,7 @@ export class PostgresSubscriptionEntitlementStore{
  }
  async applyVerifiedPaymentEvent(event={}){
   const provider=required(event.provider,64),eventId=required(event.eventId),checkoutId=required(event.providerCheckoutId),eventType=required(event.eventType,64);
+  if(!/^[a-z0-9_-]{2,64}$/.test(provider))throw invalid();
   if(!["payment.succeeded","payment.refunded","payment.chargeback"].includes(eventType)||!Number.isInteger(event.amountMinor)||!["USD"].includes(event.currency))throw invalid();
   const client=await this.pool.connect();let began=false;
   try{
@@ -38,7 +39,7 @@ export class PostgresSubscriptionEntitlementStore{
     await client.query("COMMIT");began=false;return Object.freeze({duplicate:false,granted:false,reason:"intent_not_payable"});
    }
    await client.query("UPDATE subscription_checkout_intents SET status=$2,closed_at=now() WHERE id=$1",[intent.id,eventType==="payment.refunded"?"refunded":"chargeback"]);
-   await client.query("UPDATE user_feature_entitlements SET status='revoked',updated_at=now() WHERE user_id=$1",[intent.user_id]);
+   if(intent.status==="paid")await client.query("UPDATE user_feature_entitlements SET status='revoked',updated_at=now() WHERE user_id=$1",[intent.user_id]);
    await client.query("COMMIT");began=false;return Object.freeze({duplicate:false,granted:false,reason:"payment_reversed"});
   }catch(error){if(began)try{await client.query("ROLLBACK");}catch{}throw error;}finally{client.release();}
  }
