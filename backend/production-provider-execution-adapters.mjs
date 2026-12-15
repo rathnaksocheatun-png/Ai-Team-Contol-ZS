@@ -19,6 +19,7 @@ export function createProductionProviderExecutionAdapters({
  if(!gateway||typeof gateway.generate!=="function")throw new TypeError("A trusted provider gateway is required.");
  if(Boolean(artifactDriver)!==Boolean(artifactEnvelopeCrypto))throw new TypeError("Private artifact driver and envelope crypto must be supplied together.");
  if(!artifactDriver||!artifactEnvelopeCrypto)throw new Error("Private encrypted execution artifact storage is not configured.");
+ if(!artifactCleanupQueue||typeof artifactCleanupQueue.enqueue!=="function")throw new Error("Durable execution artifact cleanup queue is not configured.");
  const stageStore=new PostgresExecutionStageStore({pool});
  const failoverStore=new PostgresProviderFailoverStore({pool});
  const metadataStore=new PostgresExecutionArtifactMetadataStore({pool});
