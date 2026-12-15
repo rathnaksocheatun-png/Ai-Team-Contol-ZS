@@ -74,7 +74,7 @@ jobs:
       - name: Verify atomic authorization, entitlement, queue transition, and outbox admission on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-atomic-admission.mjs
-      - name: Test actual PostgreSQL confirmation replay, owner binding, queue admission race, and atomicity gap
+      - name: Test actual PostgreSQL confirmation replay and owner binding; atomic admission is covered by its dedicated integration test
         working-directory: backend
         run: node postgres-integration/actual-authorization-concurrency.mjs
       - name: Race duplicate outbox delivery through the actual store implementation
