@@ -3,9 +3,11 @@ export function createWholeRunWorkerHandler({ orchestrator } = {}) {
  if(!orchestrator||typeof orchestrator.execute!=="function")throw new TypeError("A bounded whole-run orchestrator is required.");
  return async ({run,signal}) => {
   const result=await orchestrator.execute({run,signal});
-  if(!result||result.status!=="success"||!Number.isInteger(result.completedStageCount)||
+  if(!result||result.status!=="success"||result.executionRunId!==run?.id||!Number.isInteger(result.completedStageCount)||
      result.completedStageCount<1||!Array.isArray(result.completedStageIds)||
-     result.completedStageIds.length!==result.completedStageCount) {
+     result.completedStageIds.length!==result.completedStageCount||
+     result.completedStageIds.some(id=>typeof id!=="string"||!id.trim())||
+     new Set(result.completedStageIds).size!==result.completedStageIds.length) {
    throw new Error("Whole-run orchestrator did not return a validated all-stages-completed result.");
   }
   return result;
