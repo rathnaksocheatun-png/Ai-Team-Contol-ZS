@@ -25,3 +25,49 @@ jobs:
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ai_team_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_team_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: ai_team_ci
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply every migration to disposable PostgreSQL
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          for migration in migrations/*.sql; do
+            echo "Applying $migration"
+            psql -X --set ON_ERROR_STOP=1 --file "$migration"
+          done
+      - name: Verify owner, approval, checkpoint, and outbox constraints
+        working-directory: backend
+        run: psql -X --set ON_ERROR_STOP=1 --file postgres-integration/seed-and-verify.sql
+      - name: Race duplicate outbox delivery using independent PostgreSQL sessions
+        working-directory: backend
+        run: bash postgres-integration/concurrent-outbox-race.sh
