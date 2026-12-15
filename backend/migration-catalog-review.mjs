@@ -40,7 +40,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "015_provider_secret_cleanup_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "017_shared_ai_learning_memory.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
-    { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" }
+    { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -53,7 +54,11 @@ export function reviewMigrationCatalog(migrations) {
     { file: "018_office_processing_jobs.sql", fragment: "UNIQUE (owner_user_id, idempotency_key)" },
     { file: "018_office_processing_jobs.sql", fragment: "CHECK (status <> 'succeeded' OR result_digest IS NOT NULL)" },
     { file: "018_office_processing_jobs.sql", fragment: "CHECK ((status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL))" },
-    { file: "019_office_file_quarantine.sql", fragment: "UNIQUE(owner_user_id,file_id)" }
+    { file: "019_office_file_quarantine.sql", fragment: "UNIQUE(owner_user_id,file_id)" },
+    { file: "021_execution_stage_ledger.sql", fragment: "UNIQUE (execution_run_id, stage_id)" },
+    { file: "021_execution_stage_ledger.sql", fragment: "UNIQUE (user_id, idempotency_key)" },
+    { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (execution_run_id, user_id) REFERENCES task_execution_runs (id, user_id) ON DELETE CASCADE" },
+    { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (provider_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
