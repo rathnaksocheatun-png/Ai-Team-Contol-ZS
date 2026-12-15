@@ -286,6 +286,55 @@ export class PostgresExecutionStageStore {
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
+ async getProviderFailureBindingContext({executionRunId,userId,stageId,attemptId,workerId,leaseToken}) {
+  const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId),stage=text(stageId,"stageId");
+  const attempt=uuid(attemptId,"attemptId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
+  const result=await this.pool.query(`
+   SELECT r.task_id,r.plan_sha256,
+    a.id AS approval_id,a.plan_sha256 AS approved_plan_sha256,
+    s.stage_id,s.role,s.sequence_no,s.provider_profile_id,
+    sa.id AS attempt_id,sa.billing_mode,
+    pp.provider_id,pa.version AS assignment_version,
+    cp.stage_id AS checkpoint_stage_id,cp.checkpoint_id
+   FROM task_execution_runs r
+   JOIN tasks t ON t.id=r.task_id AND t.user_id=r.user_id
+   JOIN task_approvals a ON a.task_id=t.id AND a.user_id=t.user_id
+   JOIN task_execution_stages s ON s.execution_run_id=r.id AND s.user_id=r.user_id AND s.stage_id=$3
+   JOIN task_execution_stage_attempts sa ON sa.execution_run_id=r.id AND sa.user_id=r.user_id AND sa.stage_id=s.stage_id
+   JOIN provider_profiles pp ON pp.id=sa.provider_profile_id AND pp.user_id=r.user_id
+   JOIN task_provider_assignments pa ON pa.execution_run_id=r.id AND pa.user_id=r.user_id AND pa.role=s.role
+   LEFT JOIN LATERAL (
+    SELECT prior.stage_id,prior.checkpoint_id
+    FROM task_execution_stages prior
+    WHERE prior.execution_run_id=r.id AND prior.user_id=r.user_id
+     AND prior.role=s.role AND prior.provider_profile_id=s.provider_profile_id
+     AND prior.status='completed' AND prior.checkpoint_id IS NOT NULL
+     AND prior.sequence_no<s.sequence_no
+    ORDER BY prior.sequence_no DESC LIMIT 1
+   ) cp ON TRUE
+   WHERE r.id=$1 AND r.user_id=$2 AND r.status='running' AND r.expires_at>now()
+    AND a.invalidated_at IS NULL AND a.expires_at>now()
+    AND a.github_account_id=r.github_account_id AND a.repository_id=r.repository_id
+    AND a.plan_sha256=r.plan_sha256 AND t.plan_sha256=r.plan_sha256
+    AND t.status IN ('approved','queued','running')
+    AND s.status='running' AND s.worker_id=$5 AND s.lease_token=$6 AND s.lease_expires_at>now()
+    AND sa.id=$4 AND sa.status='running' AND sa.worker_id=$5 AND sa.lease_token=$6 AND sa.lease_expires_at>now()
+    AND sa.provider_profile_id=s.provider_profile_id
+    AND pp.enabled=true AND pp.status='ready'
+    AND pa.active_profile_id=sa.provider_profile_id AND pa.billing_mode=sa.billing_mode
+   LIMIT 1
+  `,[run,owner,stage,attempt,worker,token]);
+  const row=result.rows?.[0];
+  if(!row)throw new Error("No active owner-scoped approved stage attempt and provider assignment match the failure context.");
+  return Object.freeze({
+   userId:owner,executionRunId:run,taskId:row.task_id,planDigest:row.approved_plan_sha256,
+   approvalId:row.approval_id,stageId:row.stage_id,role:row.role,sequenceNo:row.sequence_no,
+   attemptId:row.attempt_id,providerProfileId:row.provider_profile_id,providerId:row.provider_id,
+   billingMode:row.billing_mode,assignmentVersion:row.assignment_version,
+   checkpoint:row.checkpoint_id?Object.freeze({stageId:row.checkpoint_stage_id,id:row.checkpoint_id}):null
+  });
+ }
+
  async listForRun({executionRunId,userId}) {
   const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
   const r=await this.pool.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 ORDER BY sequence_no LIMIT 32",[run,owner]);
