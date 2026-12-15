@@ -114,7 +114,7 @@ let sourceBrowserFolder="",sourceBrowserRequest=0,selectedSourceFiles=new Map();
 function selectedSourcePaths(){return [...selectedSourceFiles.keys()];}
 function updateSourceSelectionSummary(){
  const paths=selectedSourcePaths(),total=[...selectedSourceFiles.values()].reduce((sum,item)=>sum+item.size,0);
- sourcePaths.value=paths.join("\\n");sourceBrowserSelectionCount.textContent=paths.length+" / 12 files selected";
+ sourcePaths.value=paths.join("\n");sourceBrowserSelectionCount.textContent=paths.length+" / 12 files selected";
  sourceBrowserSelectionSize.textContent=total.toLocaleString()+" bytes selected · 128 KiB maximum";
  sourceBrowserSelectionSize.dataset.overLimit=String(total>128*1024);updateSourcePreviewButton();
 }
@@ -159,7 +159,7 @@ function updateSourcePreviewButton(){
 sourceAck.addEventListener("change",()=>{if(!sourceAck.checked)clearSourcePreview("Preview consent withdrawn; selected content was cleared.");else updateSourcePreviewButton();});
 sourceClearButton.addEventListener("click",()=>clearSourcePreview());
 sourcePreviewButton.addEventListener("click",async()=>{
- const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ const paths=selectedSourcePaths();
  if(!selectedAccountId||!selectedRepositoryId||!selectedRepository){sourceStatus.textContent="Choose a GitHub account and repository first.";return;}
  if(!/^[a-f0-9]{40,64}$/i.test(sourceRef.value.trim())){sourceStatus.textContent="Enter a valid immutable commit SHA (40–64 hexadecimal characters).";return;}
  if(!paths.length||paths.length>12){sourceStatus.textContent="Select between 1 and 12 file paths.";return;}
