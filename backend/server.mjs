@@ -145,7 +145,7 @@ async function dispatchAdminCleanupRoute(request,response,{operations,authentica
 
 async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authenticate,allowedOrigin,isSecureRequest}){
  const url=new URL(request.url,"http://localhost");
- if(url.pathname!=="/api/subscriptions/me")return false;
+ if(!["/api/subscription/status","/api/subscriptions/me"].includes(url.pathname))return false;
  if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
  if(!subscriptionApi||typeof authenticate!=="function"){sendJson(response,503,{error:"subscription_unavailable"});return true;}
  if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
@@ -171,7 +171,7 @@ export function createBackendServer(options={}){
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
-  if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
+  if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionEntitlementApi??options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
