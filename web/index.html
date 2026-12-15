@@ -16,7 +16,7 @@
       <p class="nav-label">WORKSPACE</p>
       <a class="nav-item active" href="#overview">◫ <span>Overview</span></a>
       <a class="nav-item" href="#design-slide">✧ <span>Design Slide</span></a>
-      <a class="nav-item" href="#trend-ai">◉ <span>Trend AI</span></a>
+      <a class="nav-item" href="#train-ai">◉ <span>Train AI</span></a>
       <a class="nav-item" href="#new-task">＋ <span>New task</span></a>
       <a class="nav-item" href="#team">◎ <span>AI team</span></a>
       <a class="nav-item" href="#providers">⌘ <span>Providers</span></a>
@@ -66,29 +66,57 @@
         </div>
         <div class="design-slide-lock" role="note"><strong>Content-preservation rule</strong><p>Before a redesigned file can be exported, the system must compare the original and new presentation to verify slide order, text, tables, chart data, notes, links, and media. If content is missing or cannot be checked, export must be blocked. Your original presentation must always remain recoverable.</p></div>
       </section>
-      <section class="panel trend-ai-panel" id="trend-ai">
-        <div class="section-heading"><div><p class="eyebrow">KNOWLEDGE LAB / ADMIN TRAINING</p><h2>◉ Trend AI</h2></div><span class="step-number">ADMIN CURATED</span></div>
-        <p class="muted">Admin បង្ហាត់ AI ដោយប្រើឯកសារ រូបភាព និងវីដេអូគំរូ។ AI រៀនពីចំណេះដឹងដែលបានពិនិត្យ និងអនុម័ត មិនមែនបណ្តុះបណ្តាល Model ដោយស្វ័យប្រវត្តិទេ។</p>
+      <section class="panel trend-ai-panel" id="train-ai">
+        <div class="section-heading"><div><p class="eyebrow">PRIVATE KNOWLEDGE LAB</p><h2>◉ Train AI</h2></div><span class="step-number">PRIVATE WORKSPACE</span></div>
+        <p class="muted">បង្រៀន AI តាមគំរូ និងចំណង់ចំណូលចិត្តរបស់អ្នក។ Training របស់ Admin និង User នីមួយៗត្រូវបានបំបែកដោយឡែក មិនមាន Training Gallery សាធារណៈទេ។</p>
+
         <div class="trend-ai-admin" id="trend-ai-admin" hidden>
-          <div class="trend-ai-admin-head"><strong>ADMIN TRAINING STUDIO</strong><span class="admin-only-tag">ADMIN ONLY</span></div>
-          <label>បញ្ចូលឯកសារ ឬ Media សម្រាប់បង្ហាត់ AI
-            <input id="trend-ai-training-files" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.csv,image/*,video/*">
-            <span class="field-hint">PDF, Word, PowerPoint, Text, CSV, រូបភាព និងវីដេអូ។ ឯកសារនឹងមិនត្រូវបាន Upload ក្នុង Preview នេះទេ។</span>
+          <div class="trend-ai-admin-head"><strong>ADMIN PRIVATE TRAINING</strong><span class="admin-only-tag">ADMIN ONLY</span></div>
+          <p class="muted">ឯកសារ Prompt អត្ថបទ រូបភាព និងវីដេអូរបស់ Admin ត្រូវបានកំណត់ជា Admin-only។ មិនបង្ហាញដល់សមាជិក ឬ User ណាមួយទេ។</p>
+          <label>ឯកសារសម្រាប់ Admin Training
+            <input id="trend-ai-training-files" type="file" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.csv,image/*,video/*" disabled>
           </label>
           <label>Admin Training Instructions
-            <textarea id="trend-ai-admin-instructions" rows="5" maxlength="5000" placeholder="សរសេរគោលការណ៍ របៀបធ្វើ ឬចំណុចដែល AI ត្រូវរៀន..."></textarea>
-            <span class="field-hint">អត្ថបទ និង Prompt នេះអាចមើលឃើញតែ Admin ប៉ុណ្ណោះ។</span>
+            <textarea id="trend-ai-admin-instructions" rows="4" maxlength="5000" disabled placeholder="បញ្ចូលគោលការណ៍ និងចំណេះដឹងផ្ទៃក្នុង..."></textarea>
           </label>
-          <div class="trend-ai-admin-actions"><button id="trend-ai-submit-training" class="primary" type="button" disabled>Submit training for review</button><span id="trend-ai-admin-status" class="status">Admin verification and secure processing are not configured.</span></div>
+          <div class="trend-ai-admin-actions"><button id="trend-ai-submit-training" class="primary" type="button" disabled>Save private Admin training</button><span id="trend-ai-admin-status" class="status">Locked until server-side Admin authorization and secure storage are configured.</span></div>
         </div>
-        <div class="trend-ai-member-view">
-          <div class="trend-ai-gallery-head"><div><strong>Training Gallery</strong><span>Approved visual examples</span></div><span class="visual-only-tag">VISUAL ONLY</span></div>
-          <div id="trend-ai-media-gallery" class="trend-ai-media-gallery">
-            <div class="trend-ai-empty"><span aria-hidden="true">▧</span><strong>No approved media yet</strong><small>Admin-approved images and videos will appear here.</small></div>
+
+        <div class="personal-training-panel" id="personal-training-panel">
+          <div class="trend-ai-admin-head"><strong>MY PERSONAL TRAINING</strong><span class="visual-only-tag">ONLY ME</span></div>
+          <p class="muted">ជ្រើសរើសប្រភេទដែលអ្នកចង់បង្រៀន AI ហើយផ្ដល់គំរូដោយដៃ។ អ្នកដទៃ—including Admin—មិនអាចមើល Training ឯកជនរបស់អ្នកបានទេ។</p>
+          <div class="form-grid">
+            <label for="personal-training-category">ប្រភេទ Training
+              <select id="personal-training-category" disabled>
+                <option value="design_ux_ui">Design / UX/UI Style</option>
+                <option value="website_app_bot">Website / App / Bot Examples</option>
+                <option value="programming_code">Programming / Code Patterns</option>
+                <option value="writing_content">Writing / Content Style</option>
+                <option value="business_workflow">Business Workflow</option>
+                <option value="image_video_reference">Image / Video References</option>
+                <option value="custom">Custom Training</option>
+              </select>
+            </label>
+            <label for="personal-training-mode">របៀបដែល AI គួររៀន
+              <select id="personal-training-mode" disabled>
+                <option value="similar_to_example">បង្កើតអ្វីដែលស្រដៀងនឹងគំរូ</option>
+                <option value="follow_example">ធ្វើតាមគំរូឱ្យបានជិតបំផុត</option>
+                <option value="learn_preferences">រៀនពីចំណង់ចំណូលចិត្តរបស់ខ្ញុំ</option>
+                <option value="custom_instructions">បង្ហាត់តាមការណែនាំផ្ទាល់ខ្លួន</option>
+              </select>
+            </label>
           </div>
-          <p class="trend-ai-privacy-note">សមាជិកអាចមើលបានតែរូបភាព និងវីដេអូដែល Admin អនុញ្ញាត។ Prompt, អត្ថបទបង្ហាត់, ឯកសារដើម និងកំណត់ត្រាផ្ទៃក្នុង មិនត្រូវបានបង្ហាញឡើយ។</p>
+          <label for="personal-training-files">បញ្ចូលគំរូ (ជាជម្រើស)
+            <input id="personal-training-files" type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,image/*,video/*" disabled>
+            <span class="field-hint">អាចជ្រើសឯកសារ រូបភាព ឬវីដេអូដែលអ្នកមានសិទ្ធិប្រើ។ ឯកសារនឹងនៅលើឧបករណ៍នេះក្នុង Preview។</span>
+          </label>
+          <label for="personal-training-instructions">ពិពណ៌នាអំពីលទ្ធផលដែលអ្នកចង់បាន
+            <textarea id="personal-training-instructions" rows="4" maxlength="5000" disabled placeholder="ឧទាហរណ៍៖ សូមរៀនពី Layout ពណ៌ និងរចនាប័ទ្មក្នុងគំរូ ហើយបង្កើតលទ្ធផលថ្មីដែលមានអារម្មណ៍ស្រដៀងគ្នា..."></textarea>
+          </label>
+          <div class="trend-ai-admin-actions"><button id="personal-training-save" class="primary" type="button" disabled>Save my private training</button><span id="personal-training-status" class="status">Private Training preview — secure owner-only storage is not enabled yet.</span></div>
+          <div class="trend-ai-privacy-note"><strong>🔒 Private by design</strong><p>Training របស់អ្នកអាចមើល និងគ្រប់គ្រងបានតែដោយគណនីអ្នក។ ប្រព័ន្ធត្រូវពិនិត្យសិទ្ធិនៅ Backend រាល់ពេលអាន ឬកែប្រែ។ មិនចែករំលែកទៅ Admin ឬ User ផ្សេងទេ។</p></div>
         </div>
-        <div class="trend-ai-memory-note"><strong>AI Learning &amp; Memory</strong><p>AI ទាំង ៥ នឹងប្រើចំណេះដឹងរួមដែលបានអនុម័ត ដើម្បីចងចាំបញ្ហា មូលហេតុ ដំណោះស្រាយ និងមេរៀនពីការងារមុនៗ។ អាចកែតម្រូវ និងដកចេញបានដោយ Admin។ មិនរក្សាទុក API keys ឬ private chain-of-thought ទេ។</p></div>
+        <div class="trend-ai-memory-note"><strong>How Train AI works</strong><p>មុខងារនេះរៀបចំចំណេះដឹង និងឯកសារយោងឯកជនសម្រាប់ជួយ AI ក្នុងការងាររបស់អ្នក។ វាមិនមានន័យថាបានបណ្ដុះបណ្ដាល ឬកែប្រែម៉ូដែលដើមរបស់ Provider ទេ។</p></div>
       </section>
       <section class="stats-grid" aria-label="Workspace summary">
         <article class="stat-card"><span class="stat-label">AI PROVIDERS</span><strong>5</strong><small>Not connected</small></article>
