@@ -82,7 +82,7 @@ test("metadata lookup is owner-scoped and does not return bytes", async () => {
 test("storage failure returns a sanitized error and marks reservation failed", async () => {
   const { api, rows } = fixture({ storageFailure: true });
   await assert.rejects(api.upload({ auth: { userId: owner }, sourceType: "pdf", expectedSha256: sha, bytes }), { code: "office_upload_storage_failed" });
-  assert.equal([...rows.values()][0].storageStatus, "write_failed");
+  assert.equal([...rows.values()][0].storageStatus, "reconciliation_required");
 });
 
 test("contract remains disabled until real route and persistence are wired", () => {
