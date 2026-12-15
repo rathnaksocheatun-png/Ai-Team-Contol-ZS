@@ -103,7 +103,7 @@ export class PostgresExecutionStageStore {
    let outboxEvent=null;
    if(intent){
     const completed=updated.rows[0];
-    await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[intent.id,run,owner,completed.role,stage,intent.expectedVersion,intent.nextProfileId,intent.reason,intent.correlationId]);
+    await c.query("INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[intent.id,run,owner,completed.role,stage,checkpointId,intent.expectedVersion,intent.nextProfileId,intent.reason,intent.correlationId]);
     outboxEvent=Object.freeze({id:intent.id,status:"pending",correlationId:intent.correlationId});
    }
    await c.query("COMMIT");
