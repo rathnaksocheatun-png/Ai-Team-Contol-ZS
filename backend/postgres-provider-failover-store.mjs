@@ -30,7 +30,7 @@ export class PostgresProviderFailoverStore {
   async switchAtCheckpoint({executionRunId,userId,role,nextProfileId,reason,correlationId,expectedVersion,checkpointId}){
     const run=id(executionRunId,"executionRunId"),owner=id(userId,"userId"),next=id(nextProfileId,"nextProfileId");
     if(!ROLES.has(role)||!new Set(["rate_limited","quota_exceeded"]).has(reason))throw new TypeError("Only a temporary provider limit can trigger failover.");
-    const correlation=short(correlationId,"correlationId"),checkpoint=short(checkpointId,"checkpointId");
+    const correlation=short(correlationId,"correlationId"),checkpoint=id(checkpointId,"checkpointId");
     if(!Number.isSafeInteger(expectedVersion)||expectedVersion<1)throw new TypeError("expectedVersion is invalid.");
     return this.#change({run,owner,role,next,reason,correlation,expectedVersion,checkpoint,recovery:false});
   }
@@ -38,7 +38,7 @@ export class PostgresProviderFailoverStore {
   async restorePreferredAtCheckpoint({executionRunId,userId,role,correlationId,expectedVersion,checkpointId}){
     const run=id(executionRunId,"executionRunId"),owner=id(userId,"userId");
     if(!ROLES.has(role))throw new TypeError("Role is invalid.");
-    return this.#change({run,owner,role,next:null,reason:"recovered",correlation:short(correlationId,"correlationId"),expectedVersion,checkpoint:short(checkpointId,"checkpointId"),recovery:true});
+    return this.#change({run,owner,role,next:null,reason:"recovered",correlation:short(correlationId,"correlationId"),expectedVersion,checkpoint:id(checkpointId,"checkpointId"),recovery:true});
   }
 
   async #change({run,owner,role,next,reason,correlation,expectedVersion,checkpoint,recovery}){
@@ -53,6 +53,8 @@ export class PostgresProviderFailoverStore {
       if(!a)throw new Error("Provider assignment not found.");
       if(a.version!==expectedVersion)throw new Error("Provider assignment version conflict.");
       if(a.active_profile_id!==a.preferred_profile_id&&!recovery)throw new Error("A temporary substitute is already active for this role.");
+      const verifiedCheckpoint=await c.query("SELECT stage_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND checkpoint_id=$3 AND status='completed' LIMIT 1",[run,owner,checkpoint]);
+      if(!verifiedCheckpoint.rows?.length)throw new Error("Checkpoint is not backed by a completed owner-scoped execution stage.");
       if(recovery&&a.active_profile_id===a.preferred_profile_id)throw new Error("Preferred provider is already restored.");
       const target= recovery ? a.preferred_profile_id : next;
       const candidate=await c.query("SELECT id,provider_id FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready' AND billing_mode=$3",[target,owner,a.billing_mode]);
