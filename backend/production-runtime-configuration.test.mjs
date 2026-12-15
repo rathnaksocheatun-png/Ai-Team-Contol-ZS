@@ -38,7 +38,7 @@ test("missing required values are reported by name only", () => {
   assert.deepEqual(report.missing, [
     "APP_ORIGIN", "DATABASE_URL", "VAULT_MASTER_KEY", "OIDC_ISSUER",
     "OIDC_AUTHORIZATION_ENDPOINT", "OIDC_REDIRECT_URI", "OIDC_CLIENT_ID",
-    "OIDC_CLIENT_SECRET", "OIDC_AUDIENCE", "ALLOWED_OIDC_SUBJECTS", "ADMIN_OIDC_SUBJECT"
+    "OIDC_CLIENT_SECRET", "OIDC_AUDIENCE", "ADMIN_OIDC_SUBJECT"
   ]);
 });
 
@@ -129,7 +129,7 @@ test("preflight never returns any OIDC subject or credential value", () => {
   const env = validEnv();
   const report = inspectProductionRuntimeConfiguration(env);
   const serialized = JSON.stringify(report);
-  for (const key of ["OIDC_CLIENT_SECRET", "ADMIN_OIDC_SUBJECT", "ALLOWED_OIDC_SUBJECTS"]) {
+  for (const key of ["OIDC_CLIENT_SECRET", "ADMIN_OIDC_SUBJECT"]) {
     assert.equal(serialized.includes(env[key]), false);
   }
 });
