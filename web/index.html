@@ -165,10 +165,11 @@
           </div>
           <div class="source-browser-navigation">
             <button id="source-browser-up" class="secondary" type="button" disabled>↑ Up</button>
-            <span id="source-browser-path" aria-live="polite">/</span>
+            <div id="source-browser-breadcrumbs" class="source-browser-breadcrumbs" role="navigation" aria-label="Repository folder path" aria-live="polite"><span>/</span></div>
           </div>
           <div id="source-browser-list" class="source-browser-list"><p class="muted">Select an account and repository, then browse its folders.</p></div>
           <div class="source-browser-selection"><strong id="source-browser-selection-count">0 / 12 files selected</strong><span id="source-browser-selection-size">0 bytes selected · 128 KiB maximum</span></div>
+          <div id="source-browser-selected-list" class="source-browser-selected-list" aria-label="Selected source files"><p class="muted">No files selected.</p></div>
           <textarea id="source-context-paths" hidden aria-hidden="true"></textarea>
           <label class="wide-field">Pinned commit SHA
             <input id="source-context-ref" autocomplete="off" spellcheck="false" maxlength="64" readonly placeholder="Resolved from selected repository default branch">
