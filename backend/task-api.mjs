@@ -6,6 +6,7 @@ async function run(fn){try{return await fn();}catch(error){return fail(error);}}
 function publicTask(task){return{id:task.id,githubAccountId:task.githubAccountId,repositoryId:task.repositoryId,repositoryFullName:task.repositoryFullName,plan:task.plan,planDigest:task.planDigest,status:task.status,createdAt:task.createdAt,approvedAt:task.approvedAt};}
 export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess}){
  if(!taskStore||!accountStore||!accountApi||!profileStore||!gateway)throw new TypeError("Task, GitHub, provider stores and gateway are required.");
+ const requireBuild=async userId=>{if(typeof featureAccess!=="function")return;let allowed=false;try{allowed=await featureAccess({userId,featureKey:"build"})===true;}catch{}if(!allowed)throw Object.assign(new Error("Build subscription is required."),{statusCode:403});};
  return Object.freeze({
   list:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const tasks=await taskStore.listForUser(userId);return{status:200,body:{tasks:tasks.map(publicTask)}};}),
   get:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const task=await taskStore.getForUser(userId,request.params.taskId);return task?{status:200,body:{task:publicTask(task)}}:{status:404,body:{error:"not_found"}};}),
