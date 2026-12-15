@@ -28,13 +28,13 @@ export function createGitHubSourceContextApi({accountStore,accountApi,createInst
    if(typeof accountId!=="string"||!accountId.trim()||accountId.length>128||typeof repositoryId!=="string"||!repositoryId.trim()||repositoryId.length>128)return reject(400,"invalid_request");
    if(!input||typeof input!=="object"||Array.isArray(input))return reject(400,"invalid_request");
    if(typeof input.repositoryFullName!=="string"||!input.repositoryFullName.trim()||input.repositoryFullName.length>255||typeof input.ref!=="string"||!SHA.test(input.ref)||!Array.isArray(input.selectedPaths)||input.acknowledgedSourceSharing!==true)return reject(400,"invalid_request");
+   const selectedPaths=validateRepositorySourceSelection(input.selectedPaths);
    const account=await accountStore.getForUser(userId,accountId);if(!account||account.revokedAt)return reject(404,"not_found");
    const listed=await accountApi.listRepositories({auth:{userId},params:{accountId}});
    if(listed.status!==200)return listed.status===404?reject(404,"not_found"):reject(403,"forbidden");
    const repo=(listed.body?.repositories??[]).find(item=>item.id===repositoryId&&item.fullName===input.repositoryFullName);if(!repo)return reject(403,"repository_not_authorized");
    const [owner,name]=repo.fullName.split("/");const client=await createInstallationClient({userId,account});
    if(!client||typeof client.getRepositoryContent!=="function")return reject(503,"source_reader_unavailable");
-   const selectedPaths=validateRepositorySourceSelection(input.selectedPaths);
    const files=[];let totalBytes=0;
    for(const path of input.selectedPaths){const result=await client.getRepositoryContent({owner,repo:name,path,ref:input.ref});const item=result?.data??result;const content=decodeGitHubFile(item);totalBytes+=content.length;if(totalBytes>SOURCE_CONTEXT_LIMITS.maxTotalBytes)return reject(413,"source_context_total_size_rejected");files.push({path:item.path??path,type:item.type,isSymlink:item.type==="symlink",isSubmodule:item.type==="submodule",content});}
    const context=buildApprovedRepositorySourceContext({userId,githubAccountId:accountId,repositoryId,repositoryFullName:repo.fullName,ref:input.ref,selectedPaths,files,acknowledgedSourceSharing:true});
