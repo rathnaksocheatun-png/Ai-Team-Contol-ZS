@@ -53,7 +53,7 @@ export class PostgresProviderFailoverStore {
       if(!a)throw new Error("Provider assignment not found.");
       if(a.version!==expectedVersion)throw new Error("Provider assignment version conflict.");
       if(a.active_profile_id!==a.preferred_profile_id&&!recovery)throw new Error("A temporary substitute is already active for this role.");
-      const verifiedCheckpoint=await c.query("SELECT stage_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND checkpoint_id=$3 AND status='completed' LIMIT 1",[run,owner,checkpoint]);
+      const verifiedCheckpoint=await c.query("SELECT stage_id FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND checkpoint_id=$3 AND role=$4 AND status='completed' LIMIT 1",[run,owner,checkpoint,role]);
       if(!verifiedCheckpoint.rows?.length)throw new Error("Checkpoint is not backed by a completed owner-scoped execution stage.");
       if(recovery&&a.active_profile_id===a.preferred_profile_id)throw new Error("Preferred provider is already restored.");
       const target= recovery ? a.preferred_profile_id : next;
