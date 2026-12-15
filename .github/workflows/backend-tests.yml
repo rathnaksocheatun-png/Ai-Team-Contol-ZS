@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "web/**"
       - ".github/workflows/backend-tests.yml"
       - ".github/workflows/railway-staging.yml"
   workflow_dispatch:
@@ -22,6 +23,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Check Build frontend JavaScript syntax
+        run: |
+          node --check web/app.js
+          node --check web/github-source-context-client.mjs
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
