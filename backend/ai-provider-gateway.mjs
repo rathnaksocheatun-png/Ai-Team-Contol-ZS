@@ -1,5 +1,6 @@
 import { selectProviderProfile, createGenerationRequest } from "./ai-provider-domain.mjs";
 import { ProviderRequestError } from "./ai-provider-adapters.mjs";
+import { createProviderFailureEvidence } from "./provider-failure-evidence.mjs";
 import { createAIProviderPrompt } from "./ai-provider-prompts.mjs";
 import { validateAIProviderOutput } from "./ai-provider-output-validator.mjs";
 
@@ -55,6 +56,21 @@ export class AIProviderGateway {
         throw new ProviderRequestError("timeout");
       }
       if (controller.signal.aborted) throw new ProviderRequestError("cancelled");
+      const failureEvidence = createProviderFailureEvidence(error, {
+        userId,
+        profileId: profile.id,
+        providerId: profile.providerId,
+        role,
+        billingMode: profile.billingMode
+      });
+      if (failureEvidence) {
+        Object.defineProperty(error, "failureEvidence", {
+          value: failureEvidence,
+          enumerable: false,
+          configurable: false,
+          writable: false
+        });
+      }
       throw error;
     } finally {
       clearTimeout(timer);
