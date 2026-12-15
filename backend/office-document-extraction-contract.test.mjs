@@ -23,7 +23,7 @@ test("normalizes DOCX paragraphs and table cells with source mapping", () => {
   assert.equal(result.sourceType, "docx");
   assert.equal(result.records.length, 5);
   assert.equal(result.records[0].text, "Heading and body text");
-  assert.deepEqual(result.records[2].sourceLocation, { blockIndex: 1, blockType: "table", rowIndex: 0, columnIndex: 0 });
+  assert.deepEqual(result.records[1].sourceLocation, { blockIndex: 1, blockType: "table", rowIndex: 0, columnIndex: 0 });
   assert.equal(result.reviewStatus, "pending_admin_review");
 });
 
