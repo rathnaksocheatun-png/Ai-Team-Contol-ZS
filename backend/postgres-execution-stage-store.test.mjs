@@ -263,6 +263,63 @@ test("claimStageAttempt refuses failed-stage retry until outbox processing is du
  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_stage_attempts")),false);
 });
 
+test("renewStageAttemptLease atomically extends the attempt and stage using database time",async()=>{
+ const attemptId="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+ const nextExpiry="2099-01-01T00:02:00.000Z";
+ const calls=[];
+ const stage={...base,status:"running",worker_id:"worker-a",lease_token:token,lease_expires_at:"2099-01-01T00:01:00.000Z"};
+ const attempt={id:attemptId,provider_profile_id:profile,billing_mode:"free_tier",status:"running",worker_id:"worker-a",lease_token:token};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status,expires_at FROM task_execution_runs"))return{rows:[{status:"running",expires_at:"2099-01-01T01:00:00.000Z"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[stage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[attempt]};
+  if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:profile,billing_mode:"free_tier"}]};
+  if(sql.includes("UPDATE task_execution_stage_attempts SET lease_expires_at"))return{rows:[{lease_expires_at:nextExpiry}]};
+  if(sql.includes("UPDATE task_execution_stages SET lease_expires_at"))return{rows:[{id:base.id}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.renewStageAttemptLease({executionRunId:run,userId:user,stageId:"plan",attemptId,workerId:"worker-a",leaseToken:token,leaseMs:30000});
+ assert.equal(result.attemptId,attemptId);
+ assert.equal(result.leaseExpiresAt,new Date(nextExpiry).toISOString());
+ const attemptUpdate=calls.find(x=>x.sql.includes("UPDATE task_execution_stage_attempts SET lease_expires_at"));
+ const stageUpdate=calls.find(x=>x.sql.includes("UPDATE task_execution_stages SET lease_expires_at"));
+ assert.ok(attemptUpdate.sql.includes("LEAST(now()+"));
+ assert.ok(attemptUpdate.sql.includes("lease_expires_at>now()"));
+ assert.ok(stageUpdate.sql.includes("lease_expires_at>now()"));
+ assert.ok(stageUpdate.sql.includes("EXISTS (SELECT 1 FROM task_execution_stage_attempts"));
+ assert.equal(stageUpdate.params[5],attemptId);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+
+test("renewStageAttemptLease rejects cancellation before touching stage or attempt",async()=>{
+ const calls=[];
+ const c={async query(sql,params=[]){calls.push({sql,params});if(sql.includes("SELECT status,expires_at FROM task_execution_runs"))return{rows:[]};return{rows:[]};},release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.renewStageAttemptLease({executionRunId:run,userId:user,stageId:"plan",attemptId:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",workerId:"worker-a",leaseToken:token}),/cancellation prevents lease renewal/);
+ assert.equal(calls.some(x=>x.sql.includes("task_execution_stages")),false);
+ assert.equal(calls.some(x=>x.sql.includes("task_execution_stage_attempts")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
+
+test("renewStageAttemptLease rejects expired or mismatched attempts without extending either lease",async()=>{
+ const calls=[];
+ const stage={...base,status:"running",worker_id:"worker-a",lease_token:token,lease_expires_at:"2099-01-01T00:01:00.000Z"};
+ const c={async query(sql,params=[]){
+  calls.push({sql,params});
+  if(sql.includes("SELECT status,expires_at FROM task_execution_runs"))return{rows:[{status:"running",expires_at:"2099-01-01T01:00:00.000Z"}]};
+  if(sql.includes("SELECT * FROM task_execution_stages"))return{rows:[stage]};
+  if(sql.includes("SELECT * FROM task_execution_stage_attempts"))return{rows:[]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresExecutionStageStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.renewStageAttemptLease({executionRunId:run,userId:user,stageId:"plan",attemptId:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",workerId:"worker-a",leaseToken:token}),/Provider attempt lease is stale/);
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_execution_stage_attempts")),false);
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_execution_stages")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
+
 test("completeStageAttempt commits attempt result and logical-stage checkpoint together",async()=>{
  const attemptId="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
  const checkpointId="ffffffff-ffff-4fff-8fff-ffffffffffff";
