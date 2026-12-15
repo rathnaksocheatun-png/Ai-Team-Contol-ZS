@@ -87,8 +87,62 @@ try {
     nextProfileId: backupProfileId,
     correlationId: "ci-failure-boundary-0001"
   });
-
   const stages = new PostgresExecutionStageStore({ pool });
+  const makeIntent = overrides => createOrchestratorBoundProviderFailureIntent({
+    evidence,
+    userId,
+    taskId: row.task_id,
+    executionRunId,
+    planDigest: row.plan_sha256,
+    stageId: row.stage_id,
+    attemptId: row.attempt_id,
+    checkpointId: row.checkpoint_id,
+    role: row.role,
+    providerProfileId: row.provider_profile_id,
+    providerId: row.provider_id,
+    billingMode: row.billing_mode,
+    assignmentVersion: row.version,
+    nextProfileId: backupProfileId,
+    correlationId: "ci-failure-boundary-0001",
+    ...overrides
+  });
+  const failWith = failoverIntent => stages.failStageWithProviderEvidence({
+    executionRunId,userId,stageId:failedStageId,workerId:"ci-provider-failure-worker",leaseToken,failoverIntent
+  });
+  const assertNoFailureMutation = async () => {
+    const state = await pool.query(
+      "SELECT s.status AS stage_status,a.status AS attempt_status,(SELECT count(*)::int FROM task_provider_failover_outbox WHERE execution_run_id=$1 AND user_id=$2) AS outbox_count FROM task_execution_stages s JOIN task_execution_stage_attempts a ON a.execution_run_id=s.execution_run_id AND a.user_id=s.user_id AND a.stage_id=s.stage_id WHERE s.execution_run_id=$1 AND s.user_id=$2 AND s.stage_id=$3",
+      [executionRunId,userId,failedStageId]
+    );
+    assert.equal(state.rows[0].stage_status,"running");
+    assert.equal(state.rows[0].attempt_status,"running");
+    assert.equal(state.rows[0].outbox_count,0);
+  };
+
+  await assert.rejects(
+    () => failWith(makeIntent({planDigest:"f".repeat(64)})),
+    /does not match the active approved task plan/
+  );
+  await assertNoFailureMutation();
+
+  await assert.rejects(
+    () => failWith(makeIntent({attemptId:"dddddddd-dddd-4ddd-8ddd-ddddddddddde"})),
+    /does not match the current durable attempt/
+  );
+  await assertNoFailureMutation();
+
+  await assert.rejects(
+    () => failWith(makeIntent({checkpointId:"77777777-7777-4777-8777-777777777778"})),
+    /does not match the prior safe checkpoint/
+  );
+  await assertNoFailureMutation();
+
+  await assert.rejects(
+    () => failWith(makeIntent({assignmentVersion:2})),
+    /current active assignment version/
+  );
+  await assertNoFailureMutation();
+
   const failover = new PostgresProviderFailoverStore({ pool });
   const recorded = await stages.failStageWithProviderEvidence({
     executionRunId,
