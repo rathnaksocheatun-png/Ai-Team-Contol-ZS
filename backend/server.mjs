@@ -98,6 +98,26 @@ async function dispatchTaskRoute(request,response,{taskApi,authenticate,allowedO
 }
 
 
+const SOURCE_CONTEXT_PATH=/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})\\/repositories\\/([A-Za-z0-9_-]{1,128})\\/source-context\\/preview$/;
+async function dispatchSourceContextRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(SOURCE_CONTEXT_PATH);
+ if(!match)return false;
+ if(request.method!=="POST"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"POST"});return true;}
+ if(!api||typeof api.preview!=="function"||typeof authenticate!=="function"){sendJson(response,503,{error:"source_context_unavailable"});return true;}
+ if(!browserOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+  const body=await readJsonBody(request);
+  const result=await api.preview({auth:request.auth,params:{accountId:match[1],repositoryId:match[2]},body});
+  if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
+  sendJson(response,result.status,result.body);
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
+ return true;
+}
+
 const ADMIN_CLEANUP_BASE="/api/admin/provider-secret-cleanup/dead-letter";
 const ADMIN_CLEANUP_JOB_PATH=/^\/api\/admin\/provider-secret-cleanup\/dead-letter\/([0-9a-f-]{36})\/retry$/i;
 const ADMIN_MEMBERS_PATH="/api/admin/members";
@@ -220,6 +240,7 @@ export function createBackendServer(options={}){
   if(await dispatchOfficeFileRoute(request,response,{api:options.officeFileUploadApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionEntitlementApi??options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
+  if(await dispatchSourceContextRoute(request,response,{api:options.githubSourceContextApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   return sendJson(response,404,{error:"not_found"});
