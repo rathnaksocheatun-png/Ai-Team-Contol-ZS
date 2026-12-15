@@ -16,3 +16,21 @@ test("exposes only read-only repository content access using an immutable commit
  await assert.rejects(()=>client.getRepositoryContent({owner:"owner",repo:"repo",path:"src/a.mjs",ref:"main"}),/invalid/);
 });
 test("requires configured app identity and maintained SDK factories",()=>{assert.throws(()=>createGitHubAppRuntimeAdapter({}),/slug/);assert.throws(()=>createGitHubAppRuntimeAdapter({appSlug:"app"}),/SDK client factories/);});
+
+test("exposes bounded read-only branch resolution and directory listing at immutable commits", async () => {
+ const calls=[];
+ const adapter=createGitHubAppRuntimeAdapter({appSlug:"sample-app",async createAppClient(){return{async getInstallation(){return{data:{id:1,account:{id:2,login:"owner",type:"User"}}};}};},async createInstallationClient(){return{
+  rest:{repos:{
+   async getBranch(args){calls.push(["branch",args]);return{data:{commit:{sha:"b".repeat(40)}}};},
+   async getContent(args){calls.push(["directory",args]);return{data:[{type:"dir",path:"src/components"},{type:"file",path:"src/app.mjs"}]};}
+  }},
+  async listRepositories(){return{data:[]};}
+ };}});
+ const client=await adapter.createInstallationClient({installationId:"77"});
+ const branch=await client.getRepositoryBranch({owner:"owner",repo:"repo",branch:"main"});
+ assert.equal(branch.data.commit.sha,"b".repeat(40));
+ const directory=await client.getRepositoryDirectory({owner:"owner",repo:"repo",path:"src",ref:"b".repeat(40)});
+ assert.equal(directory.data.length,2);
+ assert.deepEqual(calls,[["branch",{owner:"owner",repo:"repo",branch:"main"}],["directory",{owner:"owner",repo:"repo",path:"src",ref:"b".repeat(40)}]]);
+ await assert.rejects(()=>client.getRepositoryDirectory({owner:"owner",repo:"repo",path:"../private",ref:"b".repeat(40)}),/invalid/);
+});
