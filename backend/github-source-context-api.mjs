@@ -14,7 +14,7 @@ function decodeGitHubFile(item){
 function safeFailure(error){
  if(error?.code==="invalid_source_selection")return reject(400,"invalid_source_selection");
  if(error?.code==="source_file_not_regular")return reject(400,"source_file_not_regular");
- if(error?.code==="source_file_size_rejected")return reject(413,"source_file_size_rejected");
+ if(error?.code==="source_file_size_rejected"||error?.code==="source_context_total_size_rejected")return reject(413,error.code);
  if(error?.code==="source_file_encoding_rejected")return reject(400,"source_file_encoding_rejected");
  if(error?.statusCode===401)return reject(401,"unauthorized");if(error?.statusCode===404)return reject(404,"not_found");if(error?.statusCode===403)return reject(403,"forbidden");
  return reject(503,"source_context_unavailable");
