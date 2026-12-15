@@ -71,6 +71,9 @@ jobs:
       - name: Install pinned PostgreSQL Node.js client for integration tests
         working-directory: backend
         run: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
+      - name: Test actual PostgreSQL confirmation replay, owner binding, queue admission race, and atomicity gap
+        working-directory: backend
+        run: node postgres-integration/actual-authorization-concurrency.mjs
       - name: Race duplicate outbox delivery through the actual store implementation
         working-directory: backend
         run: node postgres-integration/actual-store-race.mjs
