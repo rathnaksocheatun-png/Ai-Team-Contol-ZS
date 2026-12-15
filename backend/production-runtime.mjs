@@ -31,6 +31,7 @@ import { PostgresExecutionConfirmationStore } from "./postgres-execution-confirm
 import { createExecutionConfirmationService } from "./execution-confirmation-service.mjs";
 import { createExecutionConfirmationApi } from "./execution-confirmation-api.mjs";
 import { PostgresExecutionQueueStore } from "./postgres-execution-queue-store.mjs";
+import { PostgresExecutionAdmissionStore } from "./postgres-execution-admission-store.mjs";
 import { createExecutionWorkerRuntime, createWholeRunWorkerHandler } from "./execution-worker-runtime.mjs";
 import { PostgresProviderSecretCleanupQueue } from "./postgres-provider-secret-cleanup-queue.mjs";
 import { ProviderSecretCleanupOperations } from "./provider-secret-cleanup-operations.mjs";
@@ -158,8 +159,9 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway, featureAccess });
     executionRunStore = new PostgresExecutionRunStore({ pool });
     executionConfirmationStore = new PostgresExecutionConfirmationStore({ pool });
+    const executionAdmissionStore = new PostgresExecutionAdmissionStore({ pool });
     const confirmationService = createExecutionConfirmationService({ store: executionConfirmationStore });
-    executionQueueStore = new PostgresExecutionQueueStore({ pool, verifyExecutionConfirmation: async () => false });
+    executionQueueStore = new PostgresExecutionQueueStore({ pool });
     const configuredOrchestrator = wholeRunOrchestrator ??
       (providerExecutionAdapters ? providerExecutionAdapters.createOrchestrator({ queueStore: executionQueueStore }) : null);
     const executionHandler = configuredOrchestrator
@@ -167,7 +169,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
       : async () => { throw new Error("execution_handler_not_configured"); };
     executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: executionHandler });
     const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore, featureAccess });
-    const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService, featureAccess });
+    const confirmationApi = createExecutionConfirmationApi({ runStore: executionRunStore, confirmationService, admissionStore: executionAdmissionStore, featureAccess });
     executionApi = Object.freeze({ ...preflightApi, ...confirmationApi });
   }
   const privateMemberDashboard = new PrivateMemberDashboard({ pool, issuer: config.oidcIssuer, adminSubject: config.adminOidcSubject, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
