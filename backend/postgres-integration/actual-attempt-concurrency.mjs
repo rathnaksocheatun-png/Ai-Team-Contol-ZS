@@ -26,7 +26,7 @@ try {
     store.claimStageAttempt({
       executionRunId: runId, userId, stageId,
       workerId: "ci-attempt-worker-a",
-      idempotencyKey: firstKey, leaseMs: 30000
+      idempotencyKey: firstKey, leaseMs: 1000
     }),
     store.claimStageAttempt({
       executionRunId: runId, userId, stageId,
@@ -58,11 +58,9 @@ try {
     /unexpired lease/
   );
 
-  const expired = await pool.query(
-    "UPDATE task_execution_stage_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=$1 AND status='running' RETURNING id",
-    [first.id]
-  );
-  assert.equal(expired.rowCount, 1);
+  // Let PostgreSQL's real lease clock expire naturally; terminal guards must
+  // never be bypassed merely to manufacture an expired attempt in a test.
+  await new Promise(resolve => setTimeout(resolve, 1200));
   await pool.query(
     "UPDATE task_execution_stages SET lease_expires_at=now()-interval '1 second' WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running'",
     [runId, userId, stageId]
