@@ -93,6 +93,9 @@ export class PostgresProviderFailoverStore {
         return Object.freeze({eventId:event,status:"cancelled"});
       }
       if(runState.rows[0].status!=="running")throw new Error("Execution run is not active for failover outbox processing.");
+      if(!e.approval_id||typeof e.approved_plan_sha256!=="string"||!/^[a-f0-9]{64}$/.test(e.approved_plan_sha256))throw new Error("Failover outbox event is missing its approved task plan binding.");
+      const approval=await c.query("SELECT a.id FROM task_execution_runs r JOIN tasks t ON t.id=r.task_id AND t.user_id=r.user_id JOIN task_approvals a ON a.task_id=t.id AND a.user_id=t.user_id WHERE r.id=$1 AND r.user_id=$2 AND a.id=$3 AND a.plan_sha256=$4 AND r.plan_sha256=$4 AND t.plan_sha256=$4 AND a.invalidated_at IS NULL AND a.expires_at>now() AND a.github_account_id=r.github_account_id AND a.repository_id=r.repository_id AND t.status IN ('approved','queued','running') FOR UPDATE OF r,t,a",[e.execution_run_id,e.user_id,e.approval_id,e.approved_plan_sha256]);
+      if(!approval.rows?.length)throw new Error("Approved task plan binding is expired, invalidated, changed, or mismatched.");
       const current=await c.query("SELECT a.*,p.provider_id AS active_provider_id,preferred.provider_id AS preferred_provider_id FROM task_provider_assignments a JOIN provider_profiles p ON p.id=a.active_profile_id AND p.user_id=a.user_id JOIN provider_profiles preferred ON preferred.id=a.preferred_profile_id AND preferred.user_id=a.user_id WHERE a.execution_run_id=$1 AND a.user_id=$2 AND a.role=$3 FOR UPDATE OF a",[e.execution_run_id,e.user_id,e.role]);
       const a=current.rows?.[0];
       if(!a)throw new Error("Provider assignment for failover outbox event was not found.");
