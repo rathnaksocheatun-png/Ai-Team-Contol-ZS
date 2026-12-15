@@ -110,7 +110,27 @@ byId("approve-plan-button").addEventListener("click",async()=>{if(!currentTask)r
 byId("start").addEventListener("click",()=>{byId("task").focus();statusEl.textContent="Write the task, select a verified AI provider, then create a draft plan for review.";});
 byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jobs are started in Phase 27. Draft plans remain saved until cancelled in a later phase.";addActivity("No background job was running.");});
 const authStatus=byId("auth-status"),loginButton=byId("login-button"),logoutButton=byId("logout-button");
-async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();loadAdminCleanup();loadAdminMembers();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
+function applyPaidFeatureState(feature,enabled){
+ const nav=byId(feature==="build"?"nav-build":"nav-design-slide");
+ if(nav){nav.classList.toggle("nav-locked",!enabled);nav.href=enabled?(feature==="build"?"#build":"#design-slide"):"#paid-access";nav.setAttribute("aria-label",feature==="build"?"Build": "Design Slide");const badge=nav.querySelector(".nav-lock");if(badge)badge.textContent=enabled?"ACTIVE":"LOCKED";}
+ for(const panel of document.querySelectorAll('[data-paid-feature="'+feature+'"]')){panel.classList.toggle("subscription-locked",!enabled);const overlay=panel.querySelector(".subscription-overlay");if(overlay)overlay.hidden=enabled;}
+}
+async function loadSubscriptionStatus(){
+ try{
+  const response=await fetch("/api/subscription/status",{credentials:"same-origin",headers:{Accept:"application/json"}});
+  if(!response.ok)throw Error("Subscription status unavailable.");
+  const result=await response.json();
+  const features=result?.features;
+  if(!features||typeof features.build!=="boolean"||typeof features.designSlide!=="boolean")throw Error("Subscription response invalid.");
+  applyPaidFeatureState("build",features.build);
+  applyPaidFeatureState("design_slide",features.designSlide);
+  const preview=byId("paid-access");if(preview){const status=preview.querySelector(".step-number");if(status)status.textContent="VERIFIED ENTITLEMENTS";}
+ }catch{
+  applyPaidFeatureState("build",false);
+  applyPaidFeatureState("design_slide",false);
+ }
+}
+async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();loadAdminCleanup();loadAdminMembers();loadSubscriptionStatus();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
 logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const headers=await csrfHeaders();const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
 
