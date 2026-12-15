@@ -72,6 +72,16 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM task_provider_failover_outbox WHERE id='a0000000-0000-4000-8000-000000000001' AND approval_id='40000000-0000-4000-8000-000000000001') THEN
     RAISE EXCEPTION 'approved-plan failover outbox fixture was not persisted';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM task_provider_failover_outbox WHERE id='a0000000-0000-4000-8000-000000000001' AND failed_attempt_id='80000000-0000-4000-8000-000000000006') THEN
+    RAISE EXCEPTION 'failed attempt binding was not persisted';
+  END IF;
+  BEGIN
+    UPDATE task_execution_stage_attempts SET status='running',finished_at=NULL
+      WHERE id='80000000-0000-4000-8000-000000000006';
+    RAISE EXCEPTION 'terminal attempt mutation unexpectedly succeeded';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'terminal attempt mutation unexpectedly succeeded' THEN RAISE; END IF;
+  END;
   IF (SELECT count(*) FROM task_execution_stages WHERE status='completed' AND checkpoint_id IS NOT NULL) <> 1 THEN
     RAISE EXCEPTION 'stage checkpoint invariant failed';
   END IF;
