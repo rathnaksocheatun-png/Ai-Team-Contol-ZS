@@ -61,7 +61,7 @@ export class PostgresExecutionQueueStore {
    failure_code=CASE WHEN status='running' AND NOT $3 THEN $5 ELSE NULL END,
    next_attempt_at=CASE WHEN status='running' AND NOT $3 AND attempt_count<$4 AND expires_at>now() THEN now()+interval '10 seconds' ELSE next_attempt_at END,
    worker_id=NULL,lease_expires_at=NULL,updated_at=now()
-   WHERE id=$1 AND worker_id=$2 AND status IN ('running','cancelling') AND lease_expires_at>now() RETURNING id,status,attempt_count,failure_code,next_attempt_at`,
+   WHERE id=$1 AND worker_id=$2 AND status IN ('running','cancelling') AND lease_expires_at>now()\n     AND (NOT $3 OR (EXISTS (SELECT 1 FROM task_execution_stages s WHERE s.execution_run_id=task_execution_runs.id AND s.user_id=task_execution_runs.user_id)\n       AND NOT EXISTS (SELECT 1 FROM task_execution_stages s WHERE s.execution_run_id=task_execution_runs.id AND s.user_id=task_execution_runs.user_id AND s.status<>'completed')))\n   RETURNING id,status,attempt_count,failure_code,next_attempt_at`,
    [runId,workerId,success,MAX_ATTEMPTS,failureCode]);
   return r.rows[0]?Object.freeze({...r.rows[0]}):null;
  }
