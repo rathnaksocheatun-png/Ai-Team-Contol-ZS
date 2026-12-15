@@ -10,7 +10,7 @@ const specUrl = new URL("./DESIGN_SLIDE_FEATURE_SPEC_PHASE67.md", import.meta.ur
 
 test("Design Slide is exposed as one workspace navigation tab", async () => {
   const html = await readFile(htmlUrl, "utf8");
-  assert.match(html, /href="#design-slide"[^>]*>[\s\S]*?Design Slide/);
+  assert.match(html, /id="nav-design-slide"[^>]*href="#paid-access"[^>]*data-paid-feature="design_slide"[^>]*>[\s\S]*?Design Slide/);
   assert.match(html, /<section[^>]+id="design-slide"/);
   assert.match(html, /id="design-slide-prompt"/);
   assert.match(html, /id="design-slide-animation"/);
