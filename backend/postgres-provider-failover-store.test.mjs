@@ -23,3 +23,46 @@ test("checkpoint identifiers must be UUIDs before opening a transaction",async()
  await assert.rejects(()=>s.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"request-invalid",expectedVersion:1,checkpointId:"caller-string"}),/checkpointId must be a UUID/);
  assert.equal(connected,false);
 });
+
+test("outbox consumer applies assignment and audit exactly once in one transaction",async()=>{
+ const calls=[];
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:1,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-event-0001",status:"pending"};
+ const c={async query(sql,params){
+  calls.push({sql,params});
+  if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};
+  if(sql.includes("SELECT 1 FROM task_execution_stages"))return{rows:[{ok:1}]};
+  if(sql.includes("SELECT id,provider_id FROM provider_profiles"))return{rows:[{id:backup,provider_id:"anthropic"}]};
+  if(sql.includes("UPDATE task_provider_assignments"))return{rows:[{...row,active_profile_id:backup,version:2}]};
+  if(sql.includes("UPDATE task_provider_failover_outbox"))return{rows:[{id:event.id}]};
+  return{rows:[]};
+ },release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.processOutboxEvent({eventId:event.id});
+ assert.equal(result.status,"processed");
+ assert.equal(result.assignment.version,2);
+ assert.ok(calls.some(x=>x.sql.includes("INSERT INTO provider_failover_events")));
+ assert.ok(calls.some(x=>x.sql.includes("status='processed'")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+test("replaying a processed outbox event is idempotent and performs no provider mutation",async()=>{
+ const calls=[];
+ const event={id:"99999999-9999-4999-8999-999999999999",status:"processed"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};return{rows:[]};},release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ const result=await store.processOutboxEvent({eventId:event.id});
+ assert.equal(result.status,"already_processed");
+ assert.equal(calls.length,3);
+ assert.equal(calls.at(-1).sql,"COMMIT");
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+});
+test("outbox event with stale assignment version rolls back without marking processed",async()=>{
+ const calls=[];
+ const event={id:"99999999-9999-4999-8999-999999999999",execution_run_id:run,user_id:user,role:"planner",stage_id:"plan",checkpoint_id:"66666666-6666-4666-8666-666666666666",expected_assignment_version:7,next_profile_id:backup,reason_code:"rate_limited",correlation_id:"outbox-stale-0001",status:"pending"};
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT * FROM task_provider_failover_outbox"))return{rows:[event]};if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};return{rows:[]};},release(){}};
+ const store=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>store.processOutboxEvent({eventId:event.id}),/version conflict/);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_failover_outbox SET status='processed'")),false);
+});
