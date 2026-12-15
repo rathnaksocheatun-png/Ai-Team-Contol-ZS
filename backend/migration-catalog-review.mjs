@@ -42,7 +42,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "018_office_processing_jobs.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "019_office_file_quarantine.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "021_execution_stage_ledger.sql", prior: "020_provider_failover_assignments.sql", object: "task_provider_assignments" },
-    { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" }
+    { file: "022_provider_failover_outbox.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
+    { file: "023_provider_failover_evidence.sql", prior: "022_provider_failover_outbox.sql", object: "task_provider_failover_outbox" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -63,7 +64,9 @@ export function reviewMigrationCatalog(migrations) {
     { file: "022_provider_failover_outbox.sql", fragment: "UNIQUE (execution_run_id, role, correlation_id)" },
     { file: "022_provider_failover_outbox.sql", fragment: "UNIQUE (checkpoint_id, execution_run_id, user_id, stage_id, role)" },
     { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (checkpoint_id, execution_run_id, user_id, stage_id, role) REFERENCES task_execution_stages (checkpoint_id, execution_run_id, user_id, stage_id, role) ON DELETE CASCADE" },
-    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (next_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" }
+    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (next_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
+    { file: "023_provider_failover_evidence.sql", fragment: "FOREIGN KEY (evidence_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
+    { file: "023_provider_failover_evidence.sql", fragment: "evidence_category = reason_code" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
