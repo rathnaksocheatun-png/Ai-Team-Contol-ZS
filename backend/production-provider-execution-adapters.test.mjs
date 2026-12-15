@@ -17,7 +17,8 @@ function deps(overrides={}){
 }
 test("production execution composition builds trusted adapters but never activates a worker",()=>{
  const bundle=createProductionProviderExecutionAdapters(deps());
- assert.equal(bundle.workerActivation,"disabled");\n assert.equal(typeof bundle.loadContext,"function");
+ assert.equal(bundle.workerActivation,"disabled");
+ assert.equal(typeof bundle.loadContext,"function");
  assert.equal(typeof bundle.executeAttempt,"function");
  assert.equal(typeof bundle.stageStore.claimStageAttempt,"function");
  assert.equal(typeof bundle.failoverStore.processOutboxEvent,"function");
