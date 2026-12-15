@@ -84,12 +84,22 @@ try {
   assert.equal(before.rows[0].result_ref, null);
   assert.equal(before.rows[0].output_digest, null);
 
+  const attemptState = await pool.query(
+    "SELECT status,failure_category,failure_evidence_id,checkpoint_id FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3",
+    [executionRunId, userId, failedStageId]
+  );
+  assert.equal(attemptState.rows[0].status, "failed");
+  assert.equal(attemptState.rows[0].failure_category, "rate_limited");
+  assert.ok(attemptState.rows[0].failure_evidence_id);
+  assert.equal(attemptState.rows[0].checkpoint_id, null);
+
   const outbox = await pool.query(
-    "SELECT stage_id,failed_stage_id,status FROM task_provider_failover_outbox WHERE id=$1",
+    "SELECT stage_id,failed_stage_id,failed_attempt_id,status FROM task_provider_failover_outbox WHERE id=$1",
     [recorded.outboxEvent.id]
   );
   assert.equal(outbox.rows[0].stage_id, "prior-safe-checkpoint");
   assert.equal(outbox.rows[0].failed_stage_id, failedStageId);
+  assert.ok(outbox.rows[0].failed_attempt_id);
   assert.equal(outbox.rows[0].status, "pending");
 
   const consumed = await failover.processOutboxEvent({ eventId: recorded.outboxEvent.id });
