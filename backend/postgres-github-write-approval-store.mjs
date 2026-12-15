@@ -20,7 +20,12 @@ export class PostgresGithubWriteApprovalStore{
  async consumeOnce(v={}){
   const id=req(v.approvalId,"approval id"),userId=req(v.ownerId,"owner id"),accountId=req(v.accountId,"account id"),repositoryId=req(v.repositoryId,"repository id"),baseRef=req(v.baseRef,"base ref",/^.{1,255}$/),baseSha=dig(v.baseSha,"base SHA",COMMIT),planDigest=dig(v.planDigest,"plan digest"),manifestDigest=dig(v.manifestDigest,"manifest digest"),now=date(v.consumedAt??this.now(),"consumption time"),c=await this.pool.connect();
   try{await c.query("BEGIN");const r=await c.query("SELECT * FROM github_write_approvals WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,userId]),x=r.rows[0];
-   if(!x||x.status!=="approved"||new Date(x.expires_at)<=now||x.revoked_at||x.github_account_id!==accountId||x.repository_id!==repositoryId||x.base_ref!==baseRef||String(x.base_sha).trim().toLowerCase()!==baseSha||String(x.plan_sha256).trim().toLowerCase()!==planDigest||String(x.manifest_sha256).trim().toLowerCase()!==manifestDigest||!Array.isArray(x.scopes)||SCOPES.some(s=>!x.scopes.includes(s))){await c.query("ROLLBACK");return false;}
+   if(x&&x.status==="approved"&&new Date(x.expires_at)<=now){
+    await c.query("UPDATE github_write_approvals SET status='expired',updated_at=$2 WHERE id=$1 AND status='approved'",[id,now.toISOString()]);
+    await c.query("INSERT INTO github_write_approval_events(approval_id,user_id,event_type,safe_metadata,created_at) VALUES($1,$2,'expired','{}'::jsonb,$3)",[id,userId,now.toISOString()]);
+    await c.query("COMMIT");return false;
+   }
+   if(!x||x.status!=="approved"||x.revoked_at||x.github_account_id!==accountId||x.repository_id!==repositoryId||x.base_ref!==baseRef||String(x.base_sha).trim().toLowerCase()!==baseSha||String(x.plan_sha256).trim().toLowerCase()!==planDigest||String(x.manifest_sha256).trim().toLowerCase()!==manifestDigest||!Array.isArray(x.scopes)||SCOPES.some(s=>!x.scopes.includes(s))){await c.query("ROLLBACK");return false;}
    const a=await c.query("SELECT id FROM github_accounts WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL FOR UPDATE",[accountId,userId]);if(a.rowCount!==1){await c.query("ROLLBACK");return false;}
    const u=await c.query("UPDATE github_write_approvals SET status='consumed',consumed_at=$2,updated_at=$2 WHERE id=$1 AND status='approved' RETURNING id",[id,now.toISOString()]);if(u.rowCount!==1){await c.query("ROLLBACK");return false;}
    await c.query("INSERT INTO github_write_approval_events(approval_id,user_id,event_type,safe_metadata,created_at) VALUES($1,$2,'consumed',$3::jsonb,$4)",[id,userId,JSON.stringify({accountId,repositoryId,baseSha,planDigest,manifestDigest}),now.toISOString()]);await c.query("COMMIT");return true;
