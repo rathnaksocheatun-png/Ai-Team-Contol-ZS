@@ -62,4 +62,35 @@ Migration proposal `026_durable_stage_attempt_ledger.sql` has been added:
 - Updated migration catalog review to include migration 026.
 - Disposable PostgreSQL seed now includes failed and running attempt fixtures and checks terminal-attempt immutability.
 
-The durable ledger is a schema foundation only. Full retry creation, provider assignment selection at claim time, retry-budget accounting, and actual concurrent retry tests remain unimplemented. Do not enable the worker or connect the orchestrator until those are complete and exact-head CI passes.
+The durable ledger and single-failover retry path are now implemented and tested, but broader retry-budget accounting, lease-reclaim races, repeated failover policy, orchestrator wiring, and worker activation remain incomplete. Do not enable the worker or connect the orchestrator until the remaining gates are complete and exact-head CI passes.
+
+
+## Retry lifecycle implementation
+
+- Added `PostgresExecutionStageStore.claimStageAttempt`.
+  - Locks the run and logical stage.
+  - Creates a server-generated attempt ID and fresh lease token.
+  - Selects the current owner-scoped active provider assignment and requires its profile to be ready in the exact explicit billing mode.
+  - Creates attempt 1 as `initial`.
+  - Allows a failed provider attempt to retry only after the linked outbox event is durably `processed`; the retry is a new attempt with `attempt_kind='provider_failover'` and `retry_of_attempt_id` pointing to the failed attempt.
+  - Enforces the stage's bounded `max_attempts` budget and a fresh idempotency key.
+  - Updates the logical stage to running with the selected active profile and new lease.
+- Added `completeStageAttempt`.
+  - Locks run, logical stage and attempt.
+  - Requires the attempt lease and current provider assignment to match.
+  - Commits attempt success and logical-stage result/checkpoint in one transaction.
+- Updated `failStageWithProviderEvidence` to require a matching running durable attempt, transition that attempt to failed, and bind the outbox event to its exact attempt ID.
+- Updated outbox consumption to verify the terminal failed attempt, failure evidence ID/category, provider profile and billing mode independently of the prior safe checkpoint.
+- Added unit coverage for initial claim, retry only after processed outbox, rejection before outbox processing, and successful attempt completion.
+- Extended the real PostgreSQL 16 integration test to execute the actual failure → outbox failover → new attempt on substitute provider → successful completion path.
+
+## Verified CI
+
+On exact PR head `50da7efe0b3a15345f031325c5d96ff14985ed3b`:
+- Backend unit tests: 604 passed, 0 failed.
+- Fresh disposable PostgreSQL 16 migrations 001–026: passed.
+- Actual Node.js failover outbox concurrency, stage cancellation race, and trusted failure → failover → retry → completion integration: passed.
+- CodeQL: pending at the time of this update.
+- Dependency Review: GitHub API returned `Forbidden`; repository owner/admin must investigate. The workflow remains enabled.
+
+Remaining work includes lease-reclaim and cancellation-vs-retry concurrency through actual store methods, stale idempotency/replay tests, retry budget across multiple failure classes, and the trusted orchestrator boundary. This does not authorize worker activation, live provider calls, persistent database migrations, PR merge, or deployment.
