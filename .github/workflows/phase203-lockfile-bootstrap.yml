@@ -3,7 +3,7 @@ name: Phase 203 Lockfile Bootstrap
 on:
   pull_request:
     branches:
-      - phase-203-deterministic-dependency-lockfile
+      - phase-202-deterministic-dependency-controls
     paths:
       - "backend/package.json"
       - ".github/workflows/phase203-lockfile-bootstrap.yml"
