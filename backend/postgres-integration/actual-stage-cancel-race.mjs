@@ -45,6 +45,7 @@ try {
   const cancellation = await pool.connect();
   let completion;
   let retry;
+  let heartbeat;
   try {
     await cancellation.query("BEGIN");
     await cancellation.query(
@@ -76,6 +77,15 @@ try {
       idempotencyKey: "ci-cancel-race-retry-0002",
       leaseMs: 30000
     }).then(value => ({ value }), error => ({ error }));
+    heartbeat = store.renewStageAttemptLease({
+      executionRunId: runId,
+      userId,
+      stageId: "cancel-race",
+      attemptId: claimed.id,
+      workerId: "ci-cancel-race-worker",
+      leaseToken: claimed.leaseToken,
+      leaseMs: 30000
+    }).then(value => ({ value }), error => ({ error }));
 
     await cancellation.query("SELECT pg_sleep(0.2)");
     await cancellation.query("COMMIT");
@@ -88,6 +98,9 @@ try {
 
   const completionResult = await completion;
   const retryResult = await retry;
+  const heartbeatResult = await heartbeat;
+  assert.ok(heartbeatResult.error, "heartbeat must be fenced by cancellation");
+  assert.match(heartbeatResult.error.message, /cancellation prevents lease renewal/);
   assert.ok(completionResult.error, "completion must be fenced by cancellation");
   assert.match(completionResult.error.message, /Run is not active/);
   assert.ok(retryResult.error, "lease reclaim must be fenced by cancellation");
