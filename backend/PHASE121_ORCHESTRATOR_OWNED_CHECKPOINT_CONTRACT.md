@@ -6,12 +6,13 @@
 
 This document defines the minimum trusted boundary required before the durable provider-failover store can be connected to provider execution. It does not implement a stage runner, call a provider, enable a worker, apply a migration, or authorize GitHub writes.
 
-## Exact reviewed source state
+## Reviewed source and validation state
 
-- Pull request: #38, open and Draft; not merged.
-- Head: `da6a70cc0ceddee20dd940caf3f41e8ba971b02c`.
-- Base: `phase-35-worker-runtime-integration`.
-- Exact-head CI: Backend Tests passed; CodeQL passed; Dependency Review failed with GitHub API `Forbidden`.
+- Source baseline inspected before this document: `da6a70cc0ceddee20dd940caf3f41e8ba971b02c`.
+- This Phase 121 document was committed as `fb30e6354ec01c4dcb1a0bbc814bfad5aaa6340b`.
+- On the inspected baseline only: Backend Tests passed; CodeQL passed; Dependency Review failed with GitHub API `Forbidden`.
+- The new documentation commit requires its own exact-head CI check; prior CI results do not validate it.
+- Pull request #38 remains open, Draft, and unmerged. Its base is `phase-35-worker-runtime-integration`.
 - Repository visibility was previously observed as **public**. The owner should review visibility before placing private project data or secrets in the repository.
 
 ## Current implementation facts
