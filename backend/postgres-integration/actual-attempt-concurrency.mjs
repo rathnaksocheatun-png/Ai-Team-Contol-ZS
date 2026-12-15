@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import pg from "pg";
 import { PostgresExecutionStageStore } from "../postgres-execution-stage-store.mjs";
+import { PostgresExecutionQueueStore } from "../postgres-execution-queue-store.mjs";
 
 const { Pool } = pg;
 const pool = new Pool({
@@ -157,7 +158,24 @@ try {
     [runId,userId]
   );
   assert.equal(failureOutbox.rows[0].count,0);
-  process.stdout.write("Actual PostgreSQL attempt concurrency: idempotent claims, heartbeat, reclaim, stale-worker fencing, completion, and terminal non-failover failure recording passed.\\n");
+
+  // The queue store must reject successful run completion while any durable
+  // stage is failed or otherwise incomplete, even if a handler resolves.
+  await pool.query(
+    "UPDATE task_execution_runs SET worker_id=$2,lease_expires_at=now()+interval '1 minute' WHERE id=$1 AND status='running'",
+    [runId,"ci-run-completion-fence"]
+  );
+  const queueStore = new PostgresExecutionQueueStore({
+    pool,
+    async verifyExecutionConfirmation() { return true; }
+  });
+  const rejectedFinish = await queueStore.finish({
+    runId, workerId: "ci-run-completion-fence", success: true
+  });
+  assert.equal(rejectedFinish, null);
+  const runState = await pool.query("SELECT status FROM task_execution_runs WHERE id=$1",[runId]);
+  assert.equal(runState.rows[0].status,"running");
+  process.stdout.write("Actual PostgreSQL attempt concurrency: idempotent claims, heartbeat, reclaim, stale-worker fencing, terminal failure recording, and whole-run completion barrier passed.\\n");
 } finally {
   await pool.end();
 }
