@@ -45,13 +45,18 @@ VALUES ('80000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-00000000
  'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
  '90000000-0000-4000-8000-000000000001',now());
 
-INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,status,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at,approval_id,approved_plan_sha256)
+INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,status,attempt_count,max_attempts,updated_at)
+VALUES ('80000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000001','plan-failed-attempt',2,'planner',
+ '60000000-0000-4000-8000-000000000001','ci-stage-failed-attempt-0003','failed',1,2,now());
+
+INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,status,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at,approval_id,approved_plan_sha256,failed_stage_id)
 VALUES ('a0000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',
  '10000000-0000-4000-8000-000000000001','planner','plan','90000000-0000-4000-8000-000000000001',1,
  '60000000-0000-4000-8000-000000000002','rate_limited','ci-outbox-correlation-0001','pending',
  'b0000000-0000-4000-8000-000000000001','openai','60000000-0000-4000-8000-000000000001',
  'free_tier','rate_limited',429,now(),'40000000-0000-4000-8000-000000000001',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','plan-failed-attempt');
 
 DO $$
 BEGIN
