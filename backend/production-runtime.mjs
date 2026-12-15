@@ -41,6 +41,7 @@ import { PostgresSubscriptionEntitlementStore } from "./postgres-subscription-en
 import { PostgresOfficeFileQuarantineRepository } from "./postgres-office-file-quarantine-repository.mjs";
 import { createSecureOfficeObjectStorageAdapter } from "./secure-office-object-storage-adapter.mjs";
 import { createOfficeFileUploadApi } from "./office-file-upload-api.mjs";
+import { createProductionProviderExecutionAdapters } from "./production-provider-execution-adapters.mjs";
 
 import { createSubscriptionEntitlementApi } from "./subscription-entitlement-api.mjs";
 
@@ -87,7 +88,7 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, wholeRunOrchestrator = null } = {}) {
+export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
   if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
@@ -112,6 +113,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject })
   });
   const gateway = new AIProviderGateway({ vault, adapters, learningMemoryStore });
+  const providerExecutionAdapters = providerExecutionConfig === null ? null : createProductionProviderExecutionAdapters({ pool, profileStore, gateway, ...providerExecutionConfig });
   const modelCatalog = new AIProviderModelCatalog({ fetchImpl });
   const providerManagementApi = createProviderManagementApi({ credentialService, profileStore, gateway });
   const providerVerificationApi = createProviderVerificationApi({ profileStore, vault, modelCatalog });
@@ -158,8 +160,10 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     executionConfirmationStore = new PostgresExecutionConfirmationStore({ pool });
     const confirmationService = createExecutionConfirmationService({ store: executionConfirmationStore });
     executionQueueStore = new PostgresExecutionQueueStore({ pool, verifyExecutionConfirmation: async () => false });
-    const executionHandler = wholeRunOrchestrator
-      ? createWholeRunWorkerHandler({ orchestrator: wholeRunOrchestrator })
+    const configuredOrchestrator = wholeRunOrchestrator ??
+      (providerExecutionAdapters ? providerExecutionAdapters.createOrchestrator({ queueStore: executionQueueStore }) : null);
+    const executionHandler = configuredOrchestrator
+      ? createWholeRunWorkerHandler({ orchestrator: configuredOrchestrator })
       : async () => { throw new Error("execution_handler_not_configured"); };
     executionWorker = createExecutionWorkerRuntime({ queueStore: executionQueueStore, enabled: false, handler: executionHandler });
     const preflightApi = createExecutionPreflightApi({ taskStore, runStore: executionRunStore, accountStore: githubAccountStore, accountApi, profileStore, featureAccess });
@@ -180,7 +184,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     server,
     listen() { server.listen(config.port, config.host); return server; },
     async close() { await executionWorker?.shutdown(); return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
-    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerSecretCleanupQueue, subscriptionStore, subscriptionApi, officeFileQuarantineRepository, officeStorage }),
+    stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerExecutionAdapters, providerSecretCleanupQueue, subscriptionStore, subscriptionApi, officeFileQuarantineRepository, officeStorage }),
     executionWorker,
     security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
   });
