@@ -23,7 +23,7 @@ function hash(bytes) { return "sha256:" + createHash("sha256").update(bytes).dig
  * storage is the Phase 97 private encrypted adapter. No browser-supplied owner,
  * file ID, object key, URL, or storage credential is accepted.
  */
-export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBytes = MAX_BYTES } = {}) {
+export function createOfficeFileUploadApi({ quarantineRepository, storage, featureAccess, maxBytes = MAX_BYTES } = {}) {
   if (!quarantineRepository ||
       typeof quarantineRepository.reserveOwnedFile !== "function" ||
       typeof quarantineRepository.markStored !== "function" ||
