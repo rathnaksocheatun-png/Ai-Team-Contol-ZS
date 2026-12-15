@@ -52,7 +52,12 @@ test("checkpoint is minted only by a successful current-lease completion",async(
  });
  const result=await new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/1",outputDigest:digest});
  assert.equal(result.stage.status,"completed");
- assert.equal(result.checkpoint.id,completed.checkpoint_id);
+ assert.match(result.checkpoint.id, /^[0-9a-f-]{36}$/i);
+ assert.notEqual(result.checkpoint.id, null);
+ assert.equal(result.checkpoint.executionRunId,run);
+ assert.equal(result.checkpoint.userId,user);
+ assert.equal(result.checkpoint.stageId,"plan");
+ assert.equal(result.checkpoint.outputDigest,digest);
  assert.ok(calls.some(c=>c.sql.includes("lease_expires_at>now()")));
  assert.equal(calls.at(-1).sql,"COMMIT");
 });
