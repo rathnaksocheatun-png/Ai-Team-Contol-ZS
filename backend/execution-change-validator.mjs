@@ -9,12 +9,15 @@ const SECRET_PATTERNS=[
 ];
 function reject(reason){throw new Error("Proposed change rejected: "+reason);}
 function safePath(value){
- if(typeof value!=="string"||!value||value.length>240||value.includes("\0")||value.includes("\\")||value.startsWith("/")||/^[A-Za-z]:/.test(value))reject("invalid file path");
+ if(typeof value!=="string"||!value||value.length>240||value.includes("\0")||value.includes("\\")||value.startsWith("/")||/^[A-Za-z]:/.test(value)||/[\u0000-\u001f\u007f]/.test(value))reject("invalid file path");
  const parts=value.split("/");
- if(parts.some(p=>!p||p==="."||p===".."))reject("path traversal or empty path segment");
+ if(parts.some(p=>!p||p==="."||p===".."||p.endsWith(".")||p.endsWith(" ")))reject("path traversal or invalid path segment");
+ if(parts.some(p=>/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(p)))reject("platform-reserved file name");
  const path=parts.join("/");
- if(parts[0]===".git"||parts[0]===".github"||/(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?)(?:\/|$)/i.test(path)||/(^|\/)(?:id_rsa|id_ed25519|.*\.(?:pem|key|p12|pfx))$/i.test(path))reject("protected configuration or credential path");
- if(/(^|\/)(?:node_modules|vendor|dist|build)\//.test(path))reject("generated or dependency directory");
+ // Git metadata and workflow definitions are blocked at every depth, not just at repository root.
+ if(parts.some(p=>/^\.git$/i.test(p)||/^\.github$/i.test(p))||/(^|\/)\.gitmodules$/i.test(path))reject("repository metadata or workflow path");
+ if(/(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?)(?:\/|$)/i.test(path)||/(^|\/)(?:id_rsa|id_ed25519|.*\.(?:pem|key|p12|pfx))$/i.test(path))reject("protected configuration or credential path");
+ if(/(^|\/)(?:node_modules|vendor|dist|build)\//i.test(path))reject("generated or dependency directory");
  return path;
 }
 export function validateProposedChanges(changes){
