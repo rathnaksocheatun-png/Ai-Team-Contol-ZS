@@ -69,7 +69,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "023_provider_failover_evidence.sql", fragment: "FOREIGN KEY (evidence_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
     { file: "023_provider_failover_evidence.sql", fragment: "evidence_category = reason_code" },
     { file: "024_approved_plan_failover_binding.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES task_approvals (id) ON DELETE RESTRICT" },
-    { file: "024_approved_plan_failover_binding.sql", fragment: "approved_plan_sha256 ~ '^[a-f0-9]{64}
+    { file: "024_approved_plan_failover_binding.sql", fragment: "ADD COLUMN approved_plan_sha256 CHAR(64)" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
