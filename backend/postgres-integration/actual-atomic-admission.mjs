@@ -71,6 +71,27 @@ async function createPendingRun() {
   return runId;
 }
 
+async function createQueuedRunWithAuthorization({authorizationPlan=planDigest,authorizationAssignment=assignmentDigest,authorizationStatus="admitted",expired=false}={}) {
+  const runId = await createPendingRun();
+  await pool.query(
+    "UPDATE task_execution_runs SET status='queued' WHERE id=$1 AND user_id=$2",
+    [runId, ownerId]
+  );
+  const authId = randomUUID();
+  await pool.query(
+    `INSERT INTO task_execution_authorizations
+      (id,execution_run_id,user_id,plan_sha256,assignment_sha256,challenge_sha256,
+       policy_version,acknowledged_no_provider_calls,acknowledged_no_github_writes,
+       entitlement_checked_at,created_at,expires_at,status)
+     VALUES ($1,$2,$3,$4,$5,$6,'phase171.ci',true,true,
+       CASE WHEN $8 THEN now()-interval '2 minutes' ELSE now() END,
+       CASE WHEN $8 THEN now()-interval '2 minutes' ELSE now() END,
+       CASE WHEN $8 THEN now()-interval '1 minute' ELSE now()+interval '5 minutes' END,$7)`,
+    [authId,runId,ownerId,authorizationPlan,authorizationAssignment,"f".repeat(64),authorizationStatus,expired]
+  );
+  return runId;
+}
+
 async function issueChallenge(runId, token) {
   const createdAt = new Date();
   await confirmationStore.create({
@@ -148,6 +169,23 @@ try {
   );
   assert.equal(missingAuthorizationState.rows[0].status, "failed");
   assert.equal(missingAuthorizationState.rows[0].failure_code, "execution_authorization_invalid");
+
+  // Real PostgreSQL digest and expiry mismatches are rejected before a lease.
+  for (const invalid of [
+    { authorizationPlan: "f".repeat(64) },
+    { authorizationAssignment: "a".repeat(64) },
+    { expired: true }
+  ]) {
+    const invalidRunId = await createQueuedRunWithAuthorization(invalid);
+    assert.equal(await queueStore.claimNext({ workerId: "ci-worker-invalid-auth" }), null);
+    const invalidState = await pool.query(
+      "SELECT status,failure_code FROM task_execution_runs WHERE id=$1 AND user_id=$2",
+      [invalidRunId, ownerId]
+    );
+    assert.equal(invalidState.rows[0].status, "failed");
+    assert.equal(invalidState.rows[0].failure_code, "execution_authorization_invalid");
+  }
+
 
 
   // Cancellation that commits first must reject admission without consuming
