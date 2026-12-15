@@ -23,7 +23,7 @@ export function createProductionProviderExecutionAdapters({
  const failoverStore=new PostgresProviderFailoverStore({pool});
  const metadataStore=new PostgresExecutionArtifactMetadataStore({pool});
  const artifactStore=createEncryptedExecutionArtifactStore({
-  driver:artifactDriver,envelopeCrypto:artifactEnvelopeCrypto,metadataStore,maxBytes:maxArtifactBytes
+  driver:artifactDriver,envelopeCrypto:artifactEnvelopeCrypto,metadataStore,cleanupQueue:artifactCleanupQueue,maxBytes:maxArtifactBytes
  });
  const executeAttempt=createProviderStageExecutionAdapter({
   profileStore,gateway,artifactStore,stageStore,buildPrompt,selectBackupProfile
