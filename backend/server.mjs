@@ -250,7 +250,7 @@ async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authe
 
 
 const GITHUB_APPROVALS_PATH="/api/github/write-approvals";
-const GITHUB_APPROVAL_PATH=/^\\/api\\/github\\/write-approvals\\/([A-Za-z0-9._:-]{1,128})$/;
+const GITHUB_APPROVAL_PATH=/^\/api\/github\/write-approvals\/([A-Za-z0-9._:-]{1,128})$/;
 async function dispatchGithubApprovalRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
  const url=new URL(request.url,"http://localhost"),match=url.pathname.match(GITHUB_APPROVAL_PATH),collection=url.pathname===GITHUB_APPROVALS_PATH;
  if(!collection&&!match)return false;
