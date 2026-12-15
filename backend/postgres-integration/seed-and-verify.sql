@@ -101,3 +101,27 @@ INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_
 VALUES ('80000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002',
  '10000000-0000-4000-8000-000000000001','cancel-race',1,'planner',
  '60000000-0000-4000-8000-000000000001','ci-stage-cancel-race-0002',2);
+
+
+-- Third run exercises the correct failure boundary: prior completed checkpoint
+-- plus a distinct currently leased provider-attempt stage.
+INSERT INTO task_execution_runs(id,task_id,user_id,github_account_id,repository_id,repository_full_name,plan_sha256,assignments,status,expires_at,started_at)
+SELECT '70000000-0000-4000-8000-000000000003',task_id,user_id,github_account_id,repository_id,repository_full_name,plan_sha256,assignments,'running',now()+interval '1 hour',now()
+FROM task_execution_runs WHERE id='70000000-0000-4000-8000-000000000001';
+
+INSERT INTO task_provider_assignments(execution_run_id,user_id,role,preferred_profile_id,active_profile_id,billing_mode,version)
+VALUES ('70000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','planner',
+ '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','free_tier',1);
+
+INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,status,attempt_count,max_attempts,result_ref,output_digest,checkpoint_id,completed_at,updated_at)
+VALUES ('80000000-0000-4000-8000-000000000004','70000000-0000-4000-8000-000000000003',
+ '10000000-0000-4000-8000-000000000001','prior-safe-checkpoint',1,'planner',
+ '60000000-0000-4000-8000-000000000001','ci-prior-safe-checkpoint-0004','completed',1,2,
+ 'ci://prior-safe/result','dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+ '90000000-0000-4000-8000-000000000004',now(),now());
+
+INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,status,attempt_count,max_attempts,worker_id,lease_token,lease_expires_at,started_at,updated_at)
+VALUES ('80000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000003',
+ '10000000-0000-4000-8000-000000000001','provider-failure-attempt',2,'planner',
+ '60000000-0000-4000-8000-000000000001','ci-provider-failure-attempt-0005','running',1,2,
+ 'ci-provider-failure-worker','90000000-0000-4000-8000-000000000005',now()+interval '1 minute',now(),now());
