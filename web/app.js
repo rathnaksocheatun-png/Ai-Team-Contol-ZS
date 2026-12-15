@@ -120,7 +120,7 @@ function updateSourcePreviewButton(){
  sourcePreviewButton.disabled=!selectedAccountId||!selectedRepositoryId||!sourceRef.value.trim()||!paths.length||paths.length>12||!sourceAck.checked;
 }
 for(const control of [sourceRef,sourcePaths])control.addEventListener("input",()=>{clearSourcePreview("Source selection changed. Preview it again before review.");});
-sourceAck.addEventListener("change",updateSourcePreviewButton);
+sourceAck.addEventListener("change",()=>{if(!sourceAck.checked)clearSourcePreview("Preview consent withdrawn; selected content was cleared.");else updateSourcePreviewButton();});
 sourceClearButton.addEventListener("click",()=>clearSourcePreview());
 sourcePreviewButton.addEventListener("click",async()=>{
  const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
