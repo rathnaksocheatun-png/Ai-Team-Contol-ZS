@@ -14,9 +14,10 @@ function safePath(value) {
   return parts.every(part => part && part !== "." && part !== ".." && SAFE_SEGMENT.test(part) && !SECRET_DIRECTORY.test(part));
 }
 function statusFor(error) {
-  if (error?.statusCode === 401) return reject(401, "unauthorized");
-  if (error?.statusCode === 403) return reject(403, "forbidden");
-  if (error?.statusCode === 404) return reject(404, "not_found");
+  const status = error?.statusCode ?? error?.status;
+  if (status === 401) return reject(401, "unauthorized");
+  if (status === 403) return reject(403, "forbidden");
+  if (status === 404) return reject(404, "not_found");
   return reject(503, "source_browser_unavailable");
 }
 function normalizeEntry(item, parent) {
