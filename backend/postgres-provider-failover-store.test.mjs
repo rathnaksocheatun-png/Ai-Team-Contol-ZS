@@ -7,3 +7,19 @@ test("initial assignment requires owned active run and ready same-mode profile",
 test("switch is transactional, same-mode, versioned and audit logged",async()=>{const calls=[];const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};if(sql.includes("SELECT stage_id FROM task_execution_stages"))return{rows:[{stage_id:"plan"}]};if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};if(sql.includes("SELECT id,provider_id FROM provider_profiles"))return{rows:[{id:backup,provider_id:"anthropic"}]};if(sql.includes("UPDATE task_provider_assignments"))return{rows:[{...row,version:2}]};return{rows:[]};},release(){}};const s=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});const saved=await s.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"request-1",expectedVersion:1,checkpointId:"66666666-6666-4666-8666-666666666666"});assert.equal(saved.version,2);assert.ok(calls.some(x=>x.sql.includes("SELECT status FROM task_execution_runs")));assert.ok(calls.some(x=>x.sql.includes("INSERT INTO provider_failover_events")));assert.equal(calls.at(-1).sql,"COMMIT");});
 test("rejects billing/authentication failures before connecting",async()=>{let connected=false;const s=new PostgresProviderFailoverStore({pool:{async connect(){connected=true;},async query(){}}});await assert.rejects(()=>s.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"billing_error",correlationId:"x",expectedVersion:1,checkpointId:"s"}),/temporary provider limit/);assert.equal(connected,false);});
 test("owner-scoped reads and event history are bounded",async()=>{const calls=[];const s=new PostgresProviderFailoverStore({pool:{async connect(){throw Error("unused");},async query(sql,params){calls.push({sql,params});return{rows:[]};}}});assert.deepEqual(await s.getForRun(user,run),[]);assert.deepEqual(await s.listEventsForRun(user,run,999),[]);assert.ok(calls.every(x=>x.sql.includes("WHERE user_id=$1 AND execution_run_id=$2")));assert.equal(calls[1].params[2],100);});
+
+test("failover rejects a caller-supplied checkpoint that is not a durable completed stage",async()=>{
+ const calls=[];
+ const c={async query(sql,params){calls.push({sql,params});if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};if(sql.includes("SELECT a.*"))return{rows:[{...row,active_profile_id:profile,version:1,active_provider_id:"openai",preferred_provider_id:"openai"}]};if(sql.includes("SELECT stage_id FROM task_execution_stages"))return{rows:[]};return{rows:[]};},release(){}};
+ const s=new PostgresProviderFailoverStore({pool:{async connect(){return c;},async query(){return{rows:[]};}}});
+ await assert.rejects(()=>s.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"request-unverified",expectedVersion:1,checkpointId:"66666666-6666-4666-8666-666666666666"}),/not backed by a completed/);
+ assert.ok(calls.some(x=>x.sql.includes("checkpoint_id=$3")&&x.sql.includes("status='completed'")));
+ assert.equal(calls.some(x=>x.sql.includes("UPDATE task_provider_assignments")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
+test("checkpoint identifiers must be UUIDs before opening a transaction",async()=>{
+ let connected=false;
+ const s=new PostgresProviderFailoverStore({pool:{async connect(){connected=true;},async query(){}}});
+ await assert.rejects(()=>s.switchAtCheckpoint({executionRunId:run,userId:user,role:"planner",nextProfileId:backup,reason:"rate_limited",correlationId:"request-invalid",expectedVersion:1,checkpointId:"caller-string"}),/checkpointId must be a UUID/);
+ assert.equal(connected,false);
+});
