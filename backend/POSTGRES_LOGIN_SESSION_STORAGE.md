@@ -9,3 +9,7 @@
 
 ## Integration boundary
 These adapters are not yet wired into the production runtime or HTTP login routes. A real deployment still needs reviewed database migrations, a real PostgreSQL pool, secure cookie adapters, configured OIDC client/authorization endpoint, code-exchange client, and maintained ID-token signature verifier. No identity provider or secrets were configured. No migrations were applied, no live sessions were issued, and no deployment was performed.
+
+ 
+## Migration 012
+`012_session_csrf_tokens.sql` adds a nullable hash column to the existing app session table. Existing sessions receive no CSRF token until a valid session requests one. Apply this migration only through the separately reviewed migration manager process after a database owner approves it.

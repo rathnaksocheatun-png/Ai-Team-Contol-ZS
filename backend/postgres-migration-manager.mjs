@@ -16,6 +16,10 @@ function normalizeMigrations(migrations) {
     if (seen.has(item.version)) throw new TypeError("Duplicate migration version.");
     seen.add(item.version);
   }
+  for (let index = 0; index < sorted.length; index++) {
+    const expected = String(index + 1).padStart(3, "0");
+    if (sorted[index].version.slice(0, 3) !== expected) throw new TypeError("Migration catalog must be complete and sequential from 001.");
+  }
   return sorted.map(item => Object.freeze({ version: item.version, sql: item.sql, checksum: createHash("sha256").update(item.sql, "utf8").digest("hex") }));
 }
 

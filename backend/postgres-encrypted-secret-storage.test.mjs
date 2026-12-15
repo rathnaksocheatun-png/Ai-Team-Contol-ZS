@@ -22,12 +22,17 @@ test("reads a secret record by opaque reference and maps database fields", async
 });
 test("deletes by parameterized opaque reference", async () => {
   const store = new PostgresEncryptedSecretStorage({ pool: { async query(sql, values) {
-    assert.match(sql, /DELETE FROM encrypted_provider_secrets/); assert.deepEqual(values, [ref]); return { rows: [{ secret_ref: ref }] };
+    assert.match(sql, /DELETE FROM encrypted_provider_secrets/); assert.deepEqual(values, [ref, owner, "openai"]); return { rows: [{ secret_ref: ref }] };
   } } });
-  assert.equal(await store.delete(ref), true);
+  assert.equal(await store.delete(ref,{userId:owner,providerId:"openai"}), true);
 });
 test("rejects malformed references and plaintext-shaped records", async () => {
   const store = new PostgresEncryptedSecretStorage({ pool: { async query() { throw Error("should not run"); } } });
   await assert.rejects(() => store.get("not-a-uuid"), /UUID/);
   await assert.rejects(() => store.put(ref, { ...record, ciphertext: undefined }), /invalid/);
+});
+
+test("accepts xAI encrypted secret records without storing plaintext", async () => {
+  const store = new PostgresEncryptedSecretStorage({ pool: { async query(sql, values) { assert.match(sql, /INSERT INTO encrypted_provider_secrets/); assert.equal(values[2], "xai"); return { rows: [] }; } } });
+  await store.put(ref, { ...record, providerId: "xai" });
 });

@@ -1,7 +1,39 @@
 import test from "node:test";import assert from "node:assert/strict";import {validateProductionConfig,createProductionRuntime} from "./production-runtime.mjs";
-const key=Buffer.alloc(32,7).toString("base64");const env={APP_ORIGIN:"https://app.example.test",OIDC_ISSUER:"https://identity.example.test",OIDC_AUTHORIZATION_ENDPOINT:"https://identity.example.test/authorize",OIDC_REDIRECT_URI:"https://api.example.test/auth/callback",OIDC_CLIENT_ID:"client-id",OIDC_AUDIENCE:"ai-team-control-center",DATABASE_URL:"postgresql://user:password@localhost:5432/app",VAULT_MASTER_KEY:key,PORT:"3456"};
-test("validates production configuration and canonicalizes issuer",()=>{const c=validateProductionConfig(env);assert.equal(c.appOrigin,env.APP_ORIGIN);assert.equal(c.oidcIssuer,"https://identity.example.test/");assert.equal(c.port,3456);assert.equal(c.vaultMasterKey,key);assert.throws(()=>validateProductionConfig({...env,APP_ORIGIN:"http://app.example.test"}),/HTTPS/);assert.throws(()=>validateProductionConfig({...env,VAULT_MASTER_KEY:"bad"}),/VAULT_MASTER_KEY/);assert.throws(()=>validateProductionConfig({...env,DATABASE_URL:"https://db.example.test"}),/PostgreSQL/);assert.throws(()=>validateProductionConfig({...env,OIDC_REDIRECT_URI:"http://api.example.test/callback"}),/HTTPS/);});
-test("fails closed without database, OIDC adapters, or TLS verifier",()=>{assert.throws(()=>createProductionRuntime({env}),/PostgreSQL pool/);const pool={async query(){return {rows:[]};}};assert.throws(()=>createProductionRuntime({env,pool}),/OIDC authorization-code exchange/);assert.throws(()=>createProductionRuntime({env,pool,exchangeOidcCode:async()=>({}),verifyOidcIdToken:async()=>({})}),/TLS transport verifier/);});
-test("composes production login, cookie, session, and provider boundaries",()=>{const pool={async query(){return {rows:[]};}};const runtime=createProductionRuntime({env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})});assert.equal(typeof runtime.server.listen,"function");assert.equal(typeof runtime.stores.sessionService.verify,"function");assert.equal(typeof runtime.stores.transactionStore.consume,"function");assert.equal(runtime.security.oidcIssuer,"https://identity.example.test/");assert.equal("vaultMasterKey" in runtime.security,false);assert.equal("databaseUrl" in runtime.security,false);});
+const makePool=()=>({async query(){return {rows:[]};},async connect(){return {async query(){return {rows:[]};},release(){}};}});
+const key=Buffer.alloc(32,7).toString("base64");const env={NODE_ENV:"production",OIDC_CLIENT_SECRET:"example-client-secret-long-enough",APP_ORIGIN:"https://app.example.test",OIDC_ISSUER:"https://identity.example.test",OIDC_AUTHORIZATION_ENDPOINT:"https://identity.example.test/authorize",OIDC_REDIRECT_URI:"https://api.example.test/auth/callback",OIDC_CLIENT_ID:"client-id",OIDC_AUDIENCE:"ai-team-control-center",ADMIN_OIDC_SUBJECT:"single-admin-subject",DATABASE_URL:"postgresql://user:password@localhost:5432/app",VAULT_MASTER_KEY:key,PORT:"3456"};
+test("validates production configuration and canonicalizes issuer",()=>{const c=validateProductionConfig(env);assert.equal(c.appOrigin,env.APP_ORIGIN);assert.equal(c.oidcIssuer,"https://identity.example.test/");assert.equal(c.port,3456);assert.equal(c.host,"0.0.0.0");assert.equal(validateProductionConfig({...env,HOST:"127.0.0.1"}).host,"127.0.0.1");assert.equal(c.vaultMasterKey,key);assert.throws(()=>validateProductionConfig({...env,APP_ORIGIN:"http://app.example.test"}),/HTTPS/);assert.throws(()=>validateProductionConfig({...env,VAULT_MASTER_KEY:"bad"}),/VAULT_MASTER_KEY/);assert.throws(()=>validateProductionConfig({...env,DATABASE_URL:"https://db.example.test"}),/PostgreSQL/);assert.throws(()=>validateProductionConfig({...env,OIDC_REDIRECT_URI:"http://api.example.test/callback"}),/HTTPS/);});
+test("fails closed without database, OIDC adapters, or TLS verifier",()=>{assert.throws(()=>createProductionRuntime({env}),/PostgreSQL pool/);const pool=makePool();assert.throws(()=>createProductionRuntime({env,pool}),/OIDC authorization-code exchange/);assert.throws(()=>createProductionRuntime({env,pool,exchangeOidcCode:async()=>({}),verifyOidcIdToken:async()=>({})}),/TLS transport verifier/);});
+test("composes production login, cookie, session, and provider boundaries",()=>{const pool=makePool();const runtime=createProductionRuntime({env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})});assert.equal(typeof runtime.server.listen,"function");assert.equal(typeof runtime.stores.sessionService.verify,"function");assert.equal(typeof runtime.stores.transactionStore.consume,"function");assert.equal(runtime.security.oidcIssuer,"https://identity.example.test/");assert.ok(runtime.stores.subscriptionStore);assert.equal(runtime.providerExecutionAdapters,null);assert.equal("vaultMasterKey" in runtime.security,false);assert.equal("databaseUrl" in runtime.security,false);});
 
-test("requires shared authentication rate limiter in production",()=>{const pool={async query(){return{rows:[]};}};assert.throws(()=>createProductionRuntime({env,pool,exchangeOidcCode:async()=>({}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true}),/shared authentication rate limiter/);});
+test("requires shared authentication rate limiter in production",()=>{const pool=makePool();assert.throws(()=>createProductionRuntime({env,pool,exchangeOidcCode:async()=>({}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true}),/shared authentication rate limiter/);});
+
+test("single admin activation is opt-in and never accepts a caller-provided authorizer", () => {
+ const pool=makePool();
+ const base={env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})};
+ const enabled=createProductionRuntime(base);
+ assert.equal(enabled.security.singleAdminConfigured,true);
+ assert.equal(enabled.security.privateAccessConfigured,true);
+ assert.equal(enabled.security.memberCapacity,"unlimited");
+ assert.ok(enabled.stores.providerSecretCleanupQueue);
+ const alternate=validateProductionConfig({...env,ADMIN_OIDC_SUBJECT:"other-subject"}).identityPolicy;
+ assert.equal(alternate.isAllowed({issuer:"https://identity.example.test/",subject:"member-999"}),true);
+ assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"single-admin-subject"}),false);
+ assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"other-subject"}),true);
+ 
+});
+
+test("production runtime requires production mode and a bounded OIDC client secret", () => {
+ assert.throws(() => validateProductionConfig({...env, NODE_ENV:"development"}), /NODE_ENV/);
+ assert.throws(() => validateProductionConfig({...env, OIDC_CLIENT_SECRET:"short"}), /OIDC_CLIENT_SECRET/);
+ assert.throws(() => validateProductionConfig({...env, OIDC_CLIENT_SECRET:"x".repeat(4097)}), /OIDC_CLIENT_SECRET/);
+ assert.equal(validateProductionConfig({...env, OIDC_CLIENT_SECRET:"a".repeat(32)}).oidcClientId, env.OIDC_CLIENT_ID);
+});
+
+
+test("production runtime requires complete private provider execution configuration and never enables the worker",()=>{
+ const pool=makePool();
+ const base={env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})};
+ assert.throws(()=>createProductionRuntime({...base,providerExecutionConfig:{}}),/Private encrypted execution artifact storage is not configured/);
+ const runtime=createProductionRuntime(base);
+ assert.equal(runtime.providerExecutionAdapters,null);
+});

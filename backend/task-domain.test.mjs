@@ -7,6 +7,8 @@ const input = {
   githubAccountId: "github-account-7",
   repositoryId: "repo-42",
   repositoryFullName: "owner/project",
+  projectType: "website",
+  taskDescription: "Add a secure feature to the existing website.",
   plan: "Implement a small, reviewed feature.",
 };
 
@@ -21,10 +23,12 @@ function approvalFor(task, overrides = {}) {
   };
 }
 
-test("creates a draft task bound to one account, repository, and plan digest", () => {
+test("creates a draft task bound to one account, repository, Build project type, and plan digest", () => {
   const task = createTask(input);
   assert.equal(task.status, "draft");
   assert.equal(task.repositoryFullName, input.repositoryFullName);
+  assert.equal(task.projectType, "website");
+  assert.equal(task.taskDescription,input.taskDescription);
   assert.match(task.planDigest, /^[a-f0-9]{64}$/);
   assert.equal(task.approvedAt, null);
 });
@@ -67,4 +71,23 @@ test("cancellation is represented as a request before terminal cancellation", ()
   const requested = transitionTask(running, "cancel_requested");
   const cancelled = transitionTask(requested, "cancelled");
   assert.equal(cancelled.status, "cancelled");
+});
+
+test("rejects project types outside Website, App, Mini App, and Bot", () => {
+  for (const projectType of ["game_account_store", "design_slide", "unknown"]) assert.throws(() => createTask({ ...input, projectType }), /projectType/);
+});
+
+
+test("task description is required to be non-empty and bounded",()=>{
+ assert.throws(()=>createTask({...input,taskDescription:""}),/taskDescription/);
+ assert.throws(()=>createTask({...input,taskDescription:"x".repeat(6001)}),/taskDescription/);
+});
+
+test("source context digest is bound to the approved plan and cannot be omitted or changed",()=>{
+ const digest="a".repeat(64);
+ const task=createTask({...input,plan:input.plan+"\n\n<!-- SOURCE_CONTEXT_SHA256:"+digest+" -->"});
+ assert.throws(()=>approveTask(task,approvalFor(task)),/Source context digest changed/);
+ assert.throws(()=>approveTask(task,approvalFor(task,{sourceContextDigest:"b".repeat(64)})),/Source context digest changed/);
+ const approved=approveTask(task,approvalFor(task,{sourceContextDigest:digest}));
+ assert.equal(approved.status,"approved");
 });

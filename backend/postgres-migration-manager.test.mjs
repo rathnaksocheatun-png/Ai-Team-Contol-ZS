@@ -57,3 +57,9 @@ test("detects unknown migration records and rejects malformed catalogs", async (
   await assert.rejects(manager.applyPending({ confirm: true }), /Unknown applied migrations/);
   assert.throws(() => createPostgresMigrationManager({ pool, migrations: [{ version: "../unsafe.sql", sql: "SELECT 1" }] }), /Invalid migration/);
 });
+
+test("rejects incomplete or out-of-sequence migration catalogs", () => {
+  const { pool } = fakePool();
+  assert.throws(() => createPostgresMigrationManager({ pool, migrations: [migrations[1]] }), /complete and sequential/);
+  assert.throws(() => createPostgresMigrationManager({ pool, migrations: [{ version: "001_first.sql", sql: "SELECT 1" }, { version: "003_third.sql", sql: "SELECT 3" }] }), /complete and sequential/);
+});

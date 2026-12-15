@@ -3,6 +3,7 @@ const providers = Object.freeze({
   anthropic: { label: "Anthropic Claude" },
   google: { label: "Google Gemini" },
   deepseek: { label: "DeepSeek" },
+  xai: { label: "Grok (xAI)" },
 });
 const states = new Set(["not_configured", "configured_unverified", "ready", "disabled", "error"]);
 function requiredString(value, label, max = 160) {
@@ -36,7 +37,7 @@ export function toPublicProviderProfile(profile) {
   return Object.freeze({
     id: profile.id, providerId: profile.providerId,
     providerLabel: providers[profile.providerId].label,
-    model: profile.model, status: profile.status, enabled: profile.enabled,
+    model: profile.model, billingMode: profile.billingMode ?? "unknown", status: profile.status, enabled: profile.enabled,
   });
 }
 export function selectProviderProfile(profiles, profileId) {
@@ -51,7 +52,9 @@ export function createGenerationRequest(input) {
   const timeoutMs = input.timeoutMs ?? 60000;
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) throw new RangeError("maxOutputTokens must be an integer from 1 to 8192.");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new RangeError("timeoutMs must be an integer from 1000 to 120000.");
-  return Object.freeze({ prompt: input.prompt.trim(), maxOutputTokens, timeoutMs });
+  const systemPrompt = input.systemPrompt ?? null;
+  if (systemPrompt !== null && (typeof systemPrompt !== "string" || !systemPrompt.trim() || systemPrompt.length > 16000)) throw new TypeError("systemPrompt must be non-empty and at most 16000 characters when provided.");
+  return Object.freeze({ prompt: input.prompt.trim(), ...(systemPrompt ? { systemPrompt: systemPrompt.trim() } : {}), maxOutputTokens, timeoutMs });
 }
 export class AIProviderAdapter {
   async generate(_profile, _request, _signal) {

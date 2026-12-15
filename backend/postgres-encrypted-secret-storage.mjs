@@ -7,7 +7,7 @@ const validRecord = value => {
   if (!value || typeof value !== "object" || value.version !== 1 ||
       value.algorithm !== "aes-256-gcm" ||
       typeof value.userId !== "string" || !UUID.test(value.userId) ||
-      !["openai", "anthropic", "google", "deepseek"].includes(value.providerId) ||
+      !["openai", "anthropic", "google", "deepseek", "xai"].includes(value.providerId) ||
       typeof value.iv !== "string" || typeof value.tag !== "string" ||
       typeof value.ciphertext !== "string") throw new TypeError("Encrypted secret record is invalid.");
   return value;
@@ -45,11 +45,15 @@ export class PostgresEncryptedSecretStorage {
     });
   }
 
-  async delete(secretRef) {
+  async delete(secretRef, binding = null) {
     const id = validRef(secretRef);
+    if (!binding || typeof binding.userId !== "string" || !UUID.test(binding.userId) ||
+        !["openai","anthropic","google","deepseek","xai"].includes(binding.providerId)) {
+      throw new TypeError("Owner and provider binding are required for deletion.");
+    }
     const result = await this.pool.query(
-      "DELETE FROM encrypted_provider_secrets WHERE secret_ref=$1 RETURNING secret_ref",
-      [id]
+      "DELETE FROM encrypted_provider_secrets WHERE secret_ref=$1 AND user_id=$2 AND provider_id=$3 RETURNING secret_ref",
+      [id, binding.userId, binding.providerId]
     );
     return Boolean(result.rows?.length);
   }

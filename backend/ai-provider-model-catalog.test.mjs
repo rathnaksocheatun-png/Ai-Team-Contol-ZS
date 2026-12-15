@@ -10,16 +10,20 @@ test("model catalog uses fixed provider endpoints and header credentials", async
     if (url.includes("generativelanguage")) return ok({ models: [{ name: "models/gemini-test" }] });
     if (url.includes("anthropic")) return ok({ data: [{ id: "claude-test" }] });
     if (url.includes("deepseek")) return ok({ data: [{ id: "deepseek-chat" }] });
+    if (url.includes("api.x.ai")) return ok({ data: [{ id: "grok-test" }] });
     return ok({ data: [{ id: "gpt-test" }] });
   }});
   assert.deepEqual(await catalog.listModels("openai", key), ["gpt-test"]);
   assert.deepEqual(await catalog.listModels("anthropic", key), ["claude-test"]);
   assert.deepEqual(await catalog.listModels("google", key), ["gemini-test"]);
   assert.deepEqual(await catalog.listModels("deepseek", key), ["deepseek-chat"]);
+  assert.deepEqual(await catalog.listModels("xai", key), ["grok-test"]);
   assert.equal(calls[0].options.headers.Authorization, "Bearer " + key);
   assert.equal(calls[1].options.headers["x-api-key"], key);
   assert.equal(calls[2].options.headers["x-goog-api-key"], key);
   assert.equal(calls[3].options.headers.Authorization, "Bearer " + key);
+  assert.equal(calls[4].url, "https://api.x.ai/v1/models");
+  assert.equal(calls[4].options.headers.Authorization, "Bearer " + key);
   assert.equal(calls.some(x => x.url.includes(key)), false);
 });
 test("verification requires selected model to be present", async () => {

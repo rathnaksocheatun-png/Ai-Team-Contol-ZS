@@ -1,0 +1,90 @@
+name: Railway Staging Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_deploy:
+        description: "Explicitly approve a staging deployment for this run"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railway-staging
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+  deploy-staging:
+    name: Deploy to Railway staging
+    needs: test
+    if: inputs.confirm_staging_deploy == true && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: railway-staging
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Validate staging deployment configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RAILWAY_TOKEN}" ]]; then
+            echo "::error::Missing RAILWAY_TOKEN in the railway-staging GitHub Environment."
+            exit 1
+          fi
+          if [[ -z "${RAILWAY_SERVICE_ID}" ]]; then
+            echo "::error::Missing RAILWAY_SERVICE_ID in the railway-staging GitHub Environment."
+            exit 1
+          fi
+      - name: Install and verify pinned Railway CLI
+        env:
+          RAILWAY_CLI_VERSION: "5.81.1"
+        run: |
+          set -euo pipefail
+          npm install --global "@railway/cli@${RAILWAY_CLI_VERSION}" --no-audit --no-fund
+          INSTALLED_VERSION="$(npm list --global @railway/cli --depth=0 --json | node -e '
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const parsed = JSON.parse(input);
+              const version = parsed.dependencies?.["@railway/cli"]?.version;
+              if (!version) process.exit(2);
+              process.stdout.write(version);
+            });
+          ')"
+          if [[ "${INSTALLED_VERSION}" != "${RAILWAY_CLI_VERSION}" ]]; then
+            echo "::error::Railway CLI version mismatch."
+            exit 1
+          fi
+          railway --version
+      - name: Deploy backend to Railway staging
+        working-directory: backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+        run: railway up --service "${RAILWAY_SERVICE_ID}" --environment staging --ci

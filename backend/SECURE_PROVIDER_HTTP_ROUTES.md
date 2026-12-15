@@ -18,3 +18,12 @@ Mutating requests require JSON and are limited to 16 KiB. Responses use no-store
 The default \`startBackend()\` injects no provider dependencies, so provider routes return 503. This phase does not implement OAuth/OIDC login, session issuance/cookies, PostgreSQL provisioning or migrations, durable vault storage, KMS/master-key rotation, TLS termination, rate limiting, audit logging, or UI activation. A deployment must inject a real verified-session adapter, durable stores/vault, exact frontend Origin, and trusted secure-transport predicate. Never trust arbitrary forwarded headers to determine TLS.
 
 No real API keys, live provider calls, billing, merge, or deployment are used in this phase.
+
+ 
+## Phase 42 — CSRF and browser request validation
+Cookie-authenticated state-changing browser routes (logout, provider, task, execution) require an injected `verifyCsrfToken({ request, auth })` dependency. Missing, throwing, or non-true verifier results fail closed with 403. The verifier must validate an unpredictable synchronizer token bound to the active server-side session; for logout it must validate the session represented by the request before allowing logout. Use a custom header such as `X-CSRF-Token`, compare secrets safely, rotate tokens with session lifecycle, and never log or return tokens. The default server injects no verifier.
+ 
+Mutations also require exact Origin and reject `Sec-Fetch-Site` values other than `same-origin`. Missing Fetch Metadata is tolerated for compatible clients but never bypasses CSRF verification. Safe GET routes remain read-only. OIDC callback remains protected by OIDC state/nonce validation and is not gated by the application CSRF token.
+
+ 
+The CSRF bootstrap GET permits an exact Origin or same-origin Fetch Metadata when browsers omit Origin on a safe GET. It rejects a supplied mismatched Origin and cross-site Fetch Metadata. State-changing endpoints continue to require exact Origin and the one-time session-bound CSRF verifier.

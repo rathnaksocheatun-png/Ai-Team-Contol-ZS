@@ -23,7 +23,27 @@ export function createGitHubAppRuntimeAdapter({appSlug, createAppClient, createI
       if (typeof installationId !== "string" || !/^\d{1,20}$/.test(installationId)) throw new TypeError("Installation id is invalid.");
       const client = await createInstallationClient({installationId});
       if (!client || typeof client.listRepositories !== "function") throw new Error("GitHub App installation client is unavailable.");
+      const contentApi = client.rest?.repos ?? client.repos ?? null;
+      const gitApi = client.rest?.git ?? client.git ?? null;
+      const getContent = contentApi?.getContent ?? client.getRepositoryContent;
+      const getBranch = contentApi?.getBranch ?? client.getRepositoryBranch;
       return Object.freeze({
+        async getRepositoryContent({owner, repo, path, ref} = {}) {
+          if (typeof getContent !== "function") throw new Error("GitHub App SDK read-only repository contents API is unavailable.");
+          if (typeof owner !== "string" || !/^[A-Za-z0-9_.-]+$/.test(owner) || typeof repo !== "string" || !/^[A-Za-z0-9_.-]+$/.test(repo) || typeof path !== "string" || !path || typeof ref !== "string" || !/^[a-f0-9]{40,64}$/i.test(ref)) throw new TypeError("Repository content request is invalid.");
+          return await getContent.call(contentApi ?? client, {owner, repo, path, ref});
+        },
+        async getRepositoryBranch({owner, repo, branch} = {}) {
+          if (typeof getBranch !== "function") throw new Error("GitHub App SDK read-only branch API is unavailable.");
+          if (typeof owner !== "string" || !/^[A-Za-z0-9_.-]+$/.test(owner) || typeof repo !== "string" || !/^[A-Za-z0-9_.-]+$/.test(repo) || typeof branch !== "string" || !branch.trim() || branch.length > 255 || /[\u0000-\u001f\u007f]/.test(branch)) throw new TypeError("Repository branch request is invalid.");
+          return await getBranch.call(contentApi ?? client, {owner, repo, branch});
+        },
+        async getRepositoryDirectory({owner, repo, path = "", ref} = {}) {
+          if (typeof getContent !== "function") throw new Error("GitHub App SDK read-only repository contents API is unavailable.");
+          if (typeof owner !== "string" || !/^[A-Za-z0-9_.-]+$/.test(owner) || typeof repo !== "string" || !/^[A-Za-z0-9_.-]+$/.test(repo) || typeof path !== "string" || path.length > 1024 || path.startsWith("/") || path.includes("\\") || path.split("/").some(part => part === ".." || part === "." || part === "" && path !== "") || typeof ref !== "string" || !/^[a-f0-9]{40,64}$/i.test(ref)) throw new TypeError("Repository directory request is invalid.");
+          const args = {owner, repo, path, ref};
+          return await getContent.call(contentApi ?? client, args);
+        },
         async listRepositories({perPage = 100} = {}) {
           const result = await client.listRepositories({perPage: Math.min(Math.max(Number(perPage) || 100, 1), 100)});
           const data = result?.data ?? result;

@@ -4,7 +4,9 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "web/**"
       - ".github/workflows/backend-tests.yml"
+      - ".github/workflows/railway-staging.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,11 +15,87 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check Build frontend JavaScript syntax
+        run: |
+          node --check web/app.js
+          node --check web/github-source-context-client.mjs
+          node --check web/github-source-browser-client.mjs
+          node --test web/github-source-context-client.test.mjs web/github-source-browser-client.test.mjs
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ai_team_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_team_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: ai_team_ci
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply every migration to disposable PostgreSQL
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          for migration in migrations/*.sql; do
+            echo "Applying $migration"
+            psql -X --set ON_ERROR_STOP=1 --file "$migration"
+          done
+      - name: Verify owner, approval, checkpoint, and outbox constraints
+        working-directory: backend
+        run: psql -X --set ON_ERROR_STOP=1 --file postgres-integration/seed-and-verify.sql
+      - name: Install pinned PostgreSQL Node.js client for integration tests
+        working-directory: backend
+        run: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
+      - name: Verify HTTP confirmation, atomic authorization, entitlement, worker fences, queue transition, and outbox on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-atomic-admission.mjs
+      - name: Test actual PostgreSQL confirmation replay and owner binding; atomic admission is covered by its dedicated integration test
+        working-directory: backend
+        run: node postgres-integration/actual-authorization-concurrency.mjs
+      - name: Race duplicate outbox delivery through the actual store implementation
+        working-directory: backend
+        run: node postgres-integration/actual-store-race.mjs
+      - name: Race stage completion, heartbeat, and lease reclaim against cancellation through the actual store
+        working-directory: backend
+        run: node postgres-integration/actual-stage-cancel-race.mjs
+      - name: Test actual PostgreSQL attempt idempotency, heartbeat renewal, concurrent claims, and lease reclaim
+        working-directory: backend
+        run: node postgres-integration/actual-attempt-concurrency.mjs
+      - name: Verify trusted provider failure boundary and failover through actual stores
+        working-directory: backend
+        run: node postgres-integration/actual-failure-boundary.mjs
+      - name: Verify Train AI Admin and per-user row-level privacy isolation
+        working-directory: backend
+        run: node postgres-integration/actual-train-ai-rls.mjs

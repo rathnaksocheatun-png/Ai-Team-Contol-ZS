@@ -2,7 +2,8 @@ const PROVIDERS = Object.freeze({
   openai: { url: "https://api.openai.com/v1/models", headers: key => ({ Authorization: "Bearer " + key }) },
   anthropic: { url: "https://api.anthropic.com/v1/models", headers: key => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }) },
   google: { url: "https://generativelanguage.googleapis.com/v1beta/models", headers: key => ({ "x-goog-api-key": key }) },
-  deepseek: { url: "https://api.deepseek.com/models", headers: key => ({ Authorization: "Bearer " + key }) }
+  deepseek: { url: "https://api.deepseek.com/models", headers: key => ({ Authorization: "Bearer " + key }) },
+  xai: { url: "https://api.x.ai/v1/models", headers: key => ({ Authorization: "Bearer " + key }) }
 });
 const MAX_MODELS = 100;
 export class ModelCatalogError extends Error {

@@ -38,3 +38,10 @@ Users may select one provider for the task or choose a provider/model per AI rol
 
 ## Implementation status
 This phase adds a provider-neutral contract and tests only. It does not connect to external AI APIs, collect keys, implement login, encrypt/store secrets, provision a vault, or execute prompts. Do not enter API keys yet. Those steps follow authentication, secure secret storage, and provider-specific adapter implementation and review.
+
+## User-controlled free and paid modes (Phase 37)
+- Each saved provider profile has a declared billing mode: `unknown`, `free_tier`, or `paid`. Existing profiles remain `unknown` until their owner classifies them.
+- A generation request must explicitly choose `free` or `paid`; the selected profile must match that mode.
+- Free-tier labels are user declarations, not proof that a provider will never charge. Provider quota, account billing settings, and free allowances are controlled by each provider and can change. Do not promise unlimited free use.
+- When a provider reports a limit, return same-mode ready alternatives and require the user to choose one. Never silently fail over to a paid provider.
+- Paid mode must be explicitly selected. Paid API credentials and billing require adult review for this teen user's account.

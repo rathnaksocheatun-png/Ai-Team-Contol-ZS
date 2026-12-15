@@ -5,8 +5,11 @@ function makeProfile(overrides = {}) {
   return createProviderProfile({ id: "profile-1", providerId: "openai", model: "model-placeholder", secretRef: "vault://user-1/provider-1", ...overrides });
 }
 test("lists four provider families without credentials", () => {
-  assert.deepEqual(listSupportedProviders().map(x => x.id), ["openai", "anthropic", "google", "deepseek"]);
+  assert.deepEqual(listSupportedProviders().map(x => x.id), ["openai", "anthropic", "google", "deepseek", "xai"]);
   assert.ok(listSupportedProviders().every(x => x.status === "not_configured"));
+});
+test("Grok is listed but remains unconfigured by default", () => {
+  assert.deepEqual(listSupportedProviders().find(x => x.id === "xai"), { id: "xai", label: "Grok (xAI)", status: "not_configured" });
 });
 test("rejects unknown providers and missing secret references", () => {
   assert.throws(() => makeProfile({ providerId: "unknown" }), /Unsupported/);
