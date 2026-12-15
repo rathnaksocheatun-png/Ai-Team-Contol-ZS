@@ -1,6 +1,6 @@
 # Phase 183 — Approved Repository Source Context Boundary
 
-Status: isolated source-context validation primitive and tests added; not yet wired to HTTP routes, GitHub content retrieval, Build planner prompts, or execution approvals.
+Status: read-only GitHub source preview API, route, installation adapter, validation primitive, and tests added. Source is not yet included in Build planner prompts or durable execution approvals.
 
 ## Findings
 
@@ -8,7 +8,7 @@ The existing Build task API verifies the authenticated user's selected GitHub ac
 
 ## Implemented boundary
 
-`approved-repository-source-context.mjs` provides a pure validation and snapshot builder for content fetched by a future trusted GitHub App installation adapter.
+`approved-repository-source-context.mjs` provides a pure validation and snapshot builder. `github-source-context-api.mjs` fetches explicitly selected files through the selected owner-scoped GitHub App installation. The authenticated route is `POST /api/github/accounts/:accountId/repositories/:repositoryId/source-context/preview`.
 
 - Binds the context to authenticated user ID, selected GitHub account ID, repository ID, exact repository full name, and an immutable 40–64 character commit SHA.
 - Requires explicit `acknowledgedSourceSharing: true`; this is a request-level acknowledgement, not a substitute for a separately persisted approval record.
@@ -17,17 +17,19 @@ The existing Build task API verifies the authenticated user's selected GitHub ac
 - Rejects traversal, absolute paths, backslashes, control characters, credential/secret file names, unsupported extensions, symlinks, submodules, binary/NUL-containing data, and invalid UTF-8.
 - Enforces 32 KiB per file and 128 KiB total.
 - Computes SHA-256 for each file and a deterministic context digest over the owner/account/repository/ref and selected file metadata.
-- Freezes the returned context and file list. It does not perform network requests, write to GitHub, persist data, log file contents, or call an AI provider.
+- Rejects unsafe file paths before making any GitHub request and stops fetching as soon as the total byte limit is exceeded. The HTTP route requires same-origin POST, secure transport, authenticated session, CSRF verification, and the shared rate limiter. Responses carry no-store security headers.
+- The GitHub App adapter exposes only a read-only contents lookup for an immutable commit SHA. It does not add a GitHub write operation or change installation permissions.
+- The preview returns selected source content to the authenticated browser for review. It is not persisted, not attached to a task, and not sent to any AI provider.
 
 ## Tests
 
-Regression tests cover acknowledgement, path traversal, absolute paths, duplicate paths, secret paths, unsupported file types, symlinks, submodules, binary content, invalid refs, mismatched files, identity binding, and all size/count limits.
+Regression tests cover acknowledgement, path traversal before network access, absolute paths, duplicate paths, secret paths, unsupported file types, symlinks, submodules, binary and invalid UTF-8 content, invalid refs, mismatched files, owner/account/repository binding, size/count limits, GitHub adapter reads, CSRF/origin enforcement, and rate limiting.
 
 ## Deliberate non-goals / remaining integration work
 
-- No route is exposed yet. The primitive cannot be called by a browser or user until the read-only API and server routing are separately implemented.
-- No GitHub content API is called yet. A future adapter must use the selected installation only and read a single immutable commit snapshot. It must not request write scopes.
-- No source content is sent to any AI provider in this phase. A future prompt integration must require a separate explicit preview-and-approval action, bind the source context digest to the task plan and execution approval, and avoid silently sharing source with multiple providers.
+- The preview route is available only when the GitHub App runtime and read-only contents method are configured. The underlying SDK client must expose `rest.repos.getContent`, `repos.getContent`, or a compatible `getRepositoryContent` method and must be scoped to the selected installation.
+- No source content is sent to any AI provider in this phase. A future Build prompt integration must require a separate explicit preview-and-approval action, persist and bind the source context digest to the task plan and execution approval, and avoid silently sharing source with multiple providers.
+- Secret filtering currently excludes sensitive file paths and binary formats; it does not guarantee detection of secrets embedded inside otherwise allowed source files. Treat preview as user-reviewed source, never as a proven secret-free scan.
 - No database migration, persistent storage, worker activation, provider call, GitHub write, merge, or deployment is included.
 
 ## Release and safety status
