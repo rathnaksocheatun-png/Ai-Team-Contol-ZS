@@ -133,6 +133,7 @@ test("trusted provider failure marks attempt failed and references a prior check
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT r.task_id,r.plan_sha256"))return{rows:[approvalBinding]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[claimed]};
+  if(sql.includes("FROM task_execution_stage_attempts")&&sql.includes("status='running'"))return{rows:[{id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",attempt_number:1,provider_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT provider_id,billing_mode FROM provider_profiles"))return{rows:[{provider_id:"openai",billing_mode:"free_tier"}]};
   if(sql.includes("SELECT version,active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{version:1,active_profile_id:profile,billing_mode:"free_tier"}]};
   if(sql.includes("SELECT stage_id,checkpoint_id FROM task_execution_stages"))return{rows:[{stage_id:"plan-safe-checkpoint",checkpoint_id:"77777777-7777-4777-8777-777777777777"}]};
@@ -149,6 +150,8 @@ test("trusted provider failure marks attempt failed and references a prior check
  assert.equal(outbox.params[4],"plan-safe-checkpoint");
  assert.equal(outbox.params[5],result.checkpoint.id);
  assert.equal(outbox.params[19],"plan");
+ assert.equal(outbox.params[20],"dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+ assert.ok(calls.some(x=>x.sql.includes("UPDATE task_execution_stage_attempts SET status='failed'")));
  assert.ok(outbox.sql.includes("failed_stage_id"));
  assert.ok(calls.some(x=>x.sql.includes("UPDATE task_execution_stages SET status='failed'")));
  assert.ok(!calls.some(x=>x.sql.includes("UPDATE task_execution_stages SET status='completed'")));
