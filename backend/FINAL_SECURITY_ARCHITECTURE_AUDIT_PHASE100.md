@@ -70,7 +70,7 @@ The exact final audit commit must have a fresh successful GitHub Actions run. Ob
 ## CI evidence and corrections
 
 - The first Phase 100 CI run (run 49448976584) executed 573 tests: 565 passed and 8 failed. Failures exposed migration SQL normalization, stable slide-order identity, DOCX table-cell assertion indexing, a not-yet-due queue test, missing text line mapping, CSV assertion handling, and two Phase 99 repository test assertions.
-- Source/tests were corrected for these findings. A fresh CI run on the corrected exact head is required; no passing result is claimed until GitHub Actions reports it.
+- Source/tests were corrected for these findings. A subsequent run (49449306421) executed 573 tests: 570 passed and 3 failed because the upload orchestration referenced an undeclared variable after a successful storage write. That assignment was removed in commit `a5fd2825615f5f1e7934ea0d130ca63808298577`; a fresh CI run on the resulting exact head is required. No passing result is claimed until GitHub Actions reports it.
 
 ## Final disposition
 
