@@ -138,3 +138,17 @@ test("failover intent without adapter-issued evidence is rejected before databas
  await assert.rejects(()=>store.completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/3",outputDigest:digest,failoverIntent:{nextProfileId:"not-a-uuid",reason:"rate_limited",correlationId:"bad-intent-000001",expectedAssignmentVersion:1}}),/trusted provider-adapter evidence/);
  assert.equal(connected,false);
 });
+
+test("evidence profile and billing mismatch rolls back stage completion without an outbox event",async()=>{
+ const evidence=await trustedEvidence();
+ const completed={...base,status:"completed",role:"planner",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/mismatch",output_digest:digest,checkpoint_id:"77777777-7777-4777-8777-777777777777",completed_at:"2026-12-15T11:05:00Z"};
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
+  if(sql.includes("SELECT provider_id,billing_mode FROM provider_profiles"))return{rows:[{provider_id:"openai",billing_mode:"paid"}]};
+  return{rows:[]};
+ });
+ await assert.rejects(()=>new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/mismatch",outputDigest:digest,failoverIntent:{evidence,nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"failover-mismatch-0001",expectedAssignmentVersion:1}}),/does not match the owned source profile and billing mode/);
+ assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox")),false);
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+});
