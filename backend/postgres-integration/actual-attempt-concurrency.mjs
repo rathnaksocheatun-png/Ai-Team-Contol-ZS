@@ -38,6 +38,18 @@ try {
   assert.equal(first.leaseToken, replay.leaseToken);
   assert.equal(first.attemptNumber, 1);
 
+  const renewed = await store.renewStageAttemptLease({
+    executionRunId: runId, userId, stageId, attemptId: first.id,
+    workerId: "ci-attempt-worker-a", leaseToken: first.leaseToken, leaseMs: 3000
+  });
+  assert.ok(new Date(renewed.leaseExpiresAt).getTime() > new Date(first.leaseExpiresAt).getTime());
+  const leaseClocks = await pool.query(
+    "SELECT s.lease_expires_at AS stage_expiry,a.lease_expires_at AS attempt_expiry FROM task_execution_stages s JOIN task_execution_stage_attempts a ON a.execution_run_id=s.execution_run_id AND a.user_id=s.user_id AND a.stage_id=s.stage_id WHERE s.execution_run_id=$1 AND s.user_id=$2 AND s.stage_id=$3 AND a.id=$4",
+    [runId,userId,stageId,first.id]
+  );
+  assert.equal(new Date(leaseClocks.rows[0].stage_expiry).toISOString(),new Date(leaseClocks.rows[0].attempt_expiry).toISOString());
+  assert.equal(new Date(leaseClocks.rows[0].attempt_expiry).toISOString(),renewed.leaseExpiresAt);
+
   // A different worker cannot take over an active attempt using its key.
   await assert.rejects(
     store.claimStageAttempt({
