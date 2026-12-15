@@ -9,7 +9,7 @@ const pool = new Pool({
   user: process.env.PGUSER,
   password: process.env.PGPASSWORD,
   database: process.env.PGDATABASE,
-  max: 4,
+  max: 5,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 5000
 });
@@ -29,10 +29,22 @@ try {
   assert.equal(claimed.status, "running");
   assert.ok(claimed.leaseToken);
 
-  // Hold the run lock while transitioning it to cancelling. completeStage
-  // starts on a separate pool connection and must wait for this transaction.
+  // Expire both durable lease clocks using PostgreSQL time. A reclaim would
+  // succeed if the run remained active, so cancellation is the deciding gate.
+  await pool.query(
+    "UPDATE task_execution_stage_attempts SET lease_expires_at=now()-interval '1 second' WHERE id=$1 AND status='running'",
+    [claimed.id]
+  );
+  await pool.query(
+    "UPDATE task_execution_stages SET lease_expires_at=now()-interval '1 second' WHERE execution_run_id=$1 AND user_id=$2 AND stage_id='cancel-race' AND status='running'",
+    [runId, userId]
+  );
+
+  // Hold the run lock, mark it cancelling, then race both completion and
+  // lease-reclaim against the cancellation transaction on separate connections.
   const cancellation = await pool.connect();
   let completion;
+  let retry;
   try {
     await cancellation.query("BEGIN");
     await cancellation.query(
@@ -54,6 +66,14 @@ try {
       resultRef: "ci://cancel-race/result",
       outputDigest: "c".repeat(64)
     });
+    retry = store.claimStageAttempt({
+      executionRunId: runId,
+      userId,
+      stageId: "cancel-race",
+      workerId: "ci-cancel-retry-worker",
+      idempotencyKey: "ci-cancel-race-retry-0002",
+      leaseMs: 30000
+    });
 
     await cancellation.query("SELECT pg_sleep(0.2)");
     await cancellation.query("COMMIT");
@@ -65,6 +85,7 @@ try {
   }
 
   await assert.rejects(completion, /Run is not active/);
+  await assert.rejects(retry, /Run is not active or has expired for a stage attempt/);
   const cancelled = await store.cancelIncompleteStages({ executionRunId: runId, userId });
   assert.equal(cancelled.cancelledCount, 1);
 
@@ -75,8 +96,8 @@ try {
   assert.equal(stages[0].checkpointId, null);
 
   const attempts = await pool.query(
-    "SELECT status,worker_id,lease_token,lease_expires_at,checkpoint_id FROM task_execution_stage_attempts WHERE id=$1 AND execution_run_id=$2 AND user_id=$3",
-    [claimed.id, runId, userId]
+    "SELECT status,worker_id,lease_token,lease_expires_at,checkpoint_id FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id='cancel-race'",
+    [runId, userId]
   );
   assert.equal(attempts.rows.length, 1);
   assert.equal(attempts.rows[0].status, "cancelled");
@@ -90,7 +111,7 @@ try {
     [runId, userId]
   );
   assert.equal(run.rows[0].status, "cancelling");
-  process.stdout.write("Actual PostgreSQL cancellation race: durable attempt completion fenced, attempt and stage cancelled, no checkpoint issued.\\n");
+  process.stdout.write("Actual PostgreSQL cancellation/retry race: completion and lease reclaim fenced, attempt and stage cancelled, no replacement attempt or checkpoint issued.\\n");
 } finally {
   await pool.end();
 }
