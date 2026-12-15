@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { AIProviderAdapter } from "../ai-provider-adapters.mjs";
 import { createProviderFailureEvidence } from "../provider-failure-evidence.mjs";
+import { createOrchestratorBoundProviderFailureIntent } from "../provider-failure-orchestrator-binding.mjs";
 import { PostgresExecutionStageStore } from "../postgres-execution-stage-store.mjs";
 import { PostgresProviderFailoverStore } from "../postgres-provider-failover-store.mjs";
 
@@ -54,6 +55,39 @@ try {
   });
   assert.ok(evidence, "only genuine adapter-origin evidence is accepted");
 
+  const context = await pool.query(
+    `SELECT r.task_id,r.plan_sha256,s.stage_id,s.role,s.provider_profile_id,
+            a.id AS attempt_id,a.billing_mode,ass.version,cp.checkpoint_id,p.provider_id
+       FROM task_execution_runs r
+       JOIN task_execution_stages s ON s.execution_run_id=r.id AND s.user_id=r.user_id
+       JOIN task_execution_stage_attempts a ON a.execution_run_id=s.execution_run_id AND a.user_id=s.user_id AND a.stage_id=s.stage_id AND a.status='running'
+       JOIN task_provider_assignments ass ON ass.execution_run_id=r.id AND ass.user_id=r.user_id AND ass.role=s.role
+       JOIN provider_profiles p ON p.id=s.provider_profile_id AND p.user_id=s.user_id
+       JOIN task_execution_stages cp ON cp.execution_run_id=r.id AND cp.user_id=r.user_id AND cp.role=s.role AND cp.provider_profile_id=s.provider_profile_id AND cp.status='completed' AND cp.checkpoint_id IS NOT NULL AND cp.sequence_no<s.sequence_no
+      WHERE r.id=$1 AND r.user_id=$2 AND s.stage_id=$3
+      ORDER BY cp.sequence_no DESC LIMIT 1`,
+    [executionRunId, userId, failedStageId]
+  );
+  assert.equal(context.rows.length, 1);
+  const row = context.rows[0];
+  const failoverIntent = createOrchestratorBoundProviderFailureIntent({
+    evidence,
+    userId,
+    taskId: row.task_id,
+    executionRunId,
+    planDigest: row.plan_sha256,
+    stageId: row.stage_id,
+    attemptId: row.attempt_id,
+    checkpointId: row.checkpoint_id,
+    role: row.role,
+    providerProfileId: row.provider_profile_id,
+    providerId: row.provider_id,
+    billingMode: row.billing_mode,
+    assignmentVersion: row.version,
+    nextProfileId: backupProfileId,
+    correlationId: "ci-failure-boundary-0001"
+  });
+
   const stages = new PostgresExecutionStageStore({ pool });
   const failover = new PostgresProviderFailoverStore({ pool });
   const recorded = await stages.failStageWithProviderEvidence({
@@ -62,13 +96,7 @@ try {
     stageId: failedStageId,
     workerId: "ci-provider-failure-worker",
     leaseToken,
-    failoverIntent: {
-      evidence,
-      nextProfileId: backupProfileId,
-      reason: "rate_limited",
-      correlationId: "ci-failure-boundary-0001",
-      expectedAssignmentVersion: 1
-    }
+    failoverIntent
   });
 
   assert.equal(recorded.failedStageId, failedStageId);
