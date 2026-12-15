@@ -61,7 +61,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (execution_run_id, user_id) REFERENCES task_execution_runs (id, user_id) ON DELETE CASCADE" },
     { file: "021_execution_stage_ledger.sql", fragment: "FOREIGN KEY (provider_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" },
     { file: "022_provider_failover_outbox.sql", fragment: "UNIQUE (execution_run_id, role, correlation_id)" },
-    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (checkpoint_id) REFERENCES task_execution_stages (checkpoint_id) ON DELETE CASCADE" },
+    { file: "022_provider_failover_outbox.sql", fragment: "UNIQUE (checkpoint_id, execution_run_id, user_id, stage_id, role)" },
+    { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (checkpoint_id, execution_run_id, user_id, stage_id, role) REFERENCES task_execution_stages (checkpoint_id, execution_run_id, user_id, stage_id, role) ON DELETE CASCADE" },
     { file: "022_provider_failover_outbox.sql", fragment: "FOREIGN KEY (next_profile_id, user_id) REFERENCES provider_profiles (id, user_id) ON DELETE RESTRICT" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
