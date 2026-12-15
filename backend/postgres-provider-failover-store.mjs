@@ -81,7 +81,13 @@ export class PostgresProviderFailoverStore {
         return Object.freeze({eventId:event,status:"already_processed"});
       }
       const runState=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[e.execution_run_id,e.user_id]);
-      if(!runState.rows?.length||runState.rows[0].status!=="running")throw new Error("Execution run is not active for failover outbox processing.");
+      if(!runState.rows?.length)throw new Error("Execution run for failover outbox event was not found.");
+      if(["cancelling","cancelled"].includes(runState.rows[0].status)){
+        await c.query("UPDATE task_provider_failover_outbox SET status='cancelled',cancelled_at=now() WHERE id=$1 AND status='pending'",[event]);
+        await c.query("COMMIT");
+        return Object.freeze({eventId:event,status:"cancelled"});
+      }
+      if(runState.rows[0].status!=="running")throw new Error("Execution run is not active for failover outbox processing.");
       const current=await c.query("SELECT a.*,p.provider_id AS active_provider_id,preferred.provider_id AS preferred_provider_id FROM task_provider_assignments a JOIN provider_profiles p ON p.id=a.active_profile_id AND p.user_id=a.user_id JOIN provider_profiles preferred ON preferred.id=a.preferred_profile_id AND preferred.user_id=a.user_id WHERE a.execution_run_id=$1 AND a.user_id=$2 AND a.role=$3 FOR UPDATE OF a",[e.execution_run_id,e.user_id,e.role]);
       const a=current.rows?.[0];
       if(!a)throw new Error("Provider assignment for failover outbox event was not found.");
