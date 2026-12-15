@@ -4,7 +4,7 @@ import {createProductionProviderExecutionAdapters} from "./production-provider-e
 
 function deps(overrides={}){
  return {
-  pool:{async connect(){return{async query(){return{rows:[]};},release(){}};}},
+  pool:{async query(){return{rows:[]};},async connect(){return{async query(){return{rows:[]};},release(){}};}},
   profileStore:{async get(){return null;},async list(){return[];}},
   gateway:{async generate(){throw new Error("must not call during construction");}},
   artifactDriver:{privateBucket:true,async putPrivate(){return{created:true};},async getPrivate(){return null;},async deletePrivate(){return{deleted:true};}},
