@@ -6,10 +6,10 @@ import {PostgresExecutionQueueStore} from "./postgres-execution-queue-store.mjs"
 const assignments={planner:"ci-profile",reviewer:"ci-reviewer"};
 const assignmentDigest=createHash("sha256").update(JSON.stringify(assignments)).digest("hex");
 const planDigest="e".repeat(64);
-function fixture({authorizationStatus="admitted",authorizationPlan=planDigest,authorizationAssignment=assignmentDigest,hasAuthorization=true}={}){
+function fixture({authorizationStatus="admitted",authorizationPlan=planDigest,authorizationAssignment=assignmentDigest,hasAuthorization=true,authorizationUnexpired=true}={}){
  const calls=[];let candidateAvailable=true;
  const run={id:"run-1",task_id:"task-1",user_id:"user-1",plan_sha256:planDigest,assignments,status:"queued",expires_at:new Date(Date.now()+60000),attempt_count:0};
- const auth={id:"auth-1",status:authorizationStatus,plan_sha256:authorizationPlan,assignment_sha256:authorizationAssignment,expires_at:new Date(Date.now()+60000)};
+ const auth={id:"auth-1",status:authorizationStatus,plan_sha256:authorizationPlan,assignment_sha256:authorizationAssignment,expires_at:new Date(Date.now()+60000),unexpired:authorizationUnexpired};
  const client={async query(sql,params){
   calls.push({sql,params});
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return{rows:[],rowCount:0};
@@ -58,7 +58,7 @@ test("claim rejects revoked, missing, expired, or digest-mismatched authorizatio
   {authorizationStatus:"revoked"},
   {hasAuthorization:false},
   {authorizationPlan:"f".repeat(64)},
-  {authorizationAssignment:"a".repeat(64)}
+  {authorizationAssignment:"a".repeat(64)},\n  {authorizationUnexpired:false}
  ]){
   const f=fixture(options);const store=new PostgresExecutionQueueStore({pool:f.pool});
   assert.equal(await store.claimNext({workerId:"worker-1"}),null);
