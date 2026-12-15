@@ -64,3 +64,14 @@ test("catalog report includes deterministic checksums and flags destructive stat
   assert.equal(unsafe.valid, false);
   assert.deepEqual(unsafe.destructive, ["012_session_csrf_tokens.sql"]);
 });
+
+
+test("migration 020 relies on migration 010 for the execution-run owner key without redeclaring it", async () => {
+  const catalog = await loadCatalog();
+  const m010 = catalog.find(item => item.filename === "010_execution_confirmation_challenges.sql").sql;
+  const m020 = catalog.find(item => item.filename === "020_provider_failover_assignments.sql").sql;
+  assert.match(m010, /ADD CONSTRAINT task_execution_runs_id_user_id_unique UNIQUE \(id,user_id\)/);
+  assert.doesNotMatch(m020, /ADD CONSTRAINT task_execution_runs_id_user_id_unique/);
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.dependencyIssues.some(issue => issue.file === "020_provider_failover_assignments.sql"), false);
+});
