@@ -31,7 +31,10 @@ export function validateTeamAssignments({task,profiles,assignments}){
   if(!PROVIDERS.has(profile.providerId))throw new TypeError("Unsupported AI provider.");
   if(seenProviders.has(profile.providerId))throw new TypeError("Each AI role must use a different provider.");
   seenProviders.add(profile.providerId);
-  normalized.push(Object.freeze({role,profileId,providerId:profile.providerId,model:profile.model}));
+  const billingMode=profile.billingMode??"unknown";
+  if(!new Set(["free_tier","paid"]).has(billingMode))throw new Error("Every selected AI provider must have an explicit Free or Paid billing mode.");
+  if(assignment.billingMode!==undefined&&assignment.billingMode!==billingMode)throw new Error("Selected provider billing mode does not match its saved profile.");
+  normalized.push(Object.freeze({role,profileId,providerId:profile.providerId,model:profile.model,billingMode}));
  }
  return Object.freeze(normalized);
 }
