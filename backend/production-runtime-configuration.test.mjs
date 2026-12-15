@@ -89,7 +89,12 @@ test("single admin subject is required, bounded, and never exposed", () => {
   assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
 });
 
-test("unlimited registration requires only one protected Admin identity", () => {\n  const env = validEnv();\n  assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);\n  assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("admin-subject"), false);\n});\n
+test("unlimited registration requires only one protected Admin identity", () => {
+  const env = validEnv();
+  assert.deepEqual(inspectProductionRuntimeConfiguration(env).invalid, []);
+  assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("admin-subject"), false);
+});
+
 test("preflight uses the same OIDC endpoint and audience names as production runtime", () => {
   const env = validEnv();
   delete env.OIDC_AUTHORIZATION_ENDPOINT;
