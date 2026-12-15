@@ -112,7 +112,7 @@ function clearSourcePreview(message="Source preview cleared."){
  approvedSourcePreview=null;sourceFiles.replaceChildren();sourceResult.hidden=true;sourceStatus.textContent=message;sourceAck.checked=false;sourceShareAck.checked=false;sourceShareAck.disabled=true;updateSourcePreviewButton();
 }
 function updateSourcePreviewButton(){
- const paths=sourcePaths.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ const paths=sourcePaths.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  sourcePreviewButton.disabled=!selectedAccountId||!selectedRepositoryId||!sourceRef.value.trim()||!paths.length||paths.length>12||!sourceAck.checked;
 }
 for(const control of [sourceRef,sourcePaths])control.addEventListener("input",()=>{clearSourcePreview("Source selection changed. Preview it again before review.");});
