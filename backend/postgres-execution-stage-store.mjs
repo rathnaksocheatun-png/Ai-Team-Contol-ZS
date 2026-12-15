@@ -93,7 +93,7 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
    if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active for a stage attempt.");
-   const replay=await c.query("SELECT *,(lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE",[owner,key]);
+   const replay=await c.query("SELECT id,execution_run_id,stage_id,attempt_number,role,provider_profile_id,billing_mode,attempt_kind,retry_of_attempt_id,status,worker_id,lease_token,lease_expires_at,(status='running' AND lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE",[owner,key]);
    if(replay.rows?.length){
     const prior=replay.rows[0];
     if(prior.execution_run_id!==run||prior.stage_id!==stageIdValue||prior.worker_id!==worker||prior.status!=="running"||prior.lease_active!==true)throw new Error("Idempotency key was already used by a different or terminal provider attempt.");
