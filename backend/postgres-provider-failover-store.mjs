@@ -73,15 +73,20 @@ export class PostgresProviderFailoverStore {
     const event=id(eventId,"eventId"),c=await this.pool.connect();
     try{
       await c.query("BEGIN");
-      const pending=await c.query("SELECT * FROM task_provider_failover_outbox WHERE id=$1 FOR UPDATE",[event]);
+      // Read scope without locking, then acquire locks in the same order as stage completion:
+      // execution run -> outbox event. This avoids a run/outbox lock-order deadlock.
+      const scope=await c.query("SELECT execution_run_id,user_id FROM task_provider_failover_outbox WHERE id=$1",[event]);
+      const scoped=scope.rows?.[0];
+      if(!scoped)throw new Error("Failover outbox event was not found.");
+      const runState=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[scoped.execution_run_id,scoped.user_id]);
+      if(!runState.rows?.length)throw new Error("Execution run for failover outbox event was not found.");
+      const pending=await c.query("SELECT * FROM task_provider_failover_outbox WHERE id=$1 AND execution_run_id=$2 AND user_id=$3 FOR UPDATE",[event,scoped.execution_run_id,scoped.user_id]);
       const e=pending.rows?.[0];
-      if(!e)throw new Error("Failover outbox event was not found.");
+      if(!e)throw new Error("Failover outbox event scope changed or event was removed.");
       if(e.status==="processed"||e.status==="cancelled"){
         await c.query("COMMIT");
         return Object.freeze({eventId:event,status:e.status==="processed"?"already_processed":"already_cancelled"});
       }
-      const runState=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[e.execution_run_id,e.user_id]);
-      if(!runState.rows?.length)throw new Error("Execution run for failover outbox event was not found.");
       if(["cancelling","cancelled"].includes(runState.rows[0].status)){
         await c.query("UPDATE task_provider_failover_outbox SET status='cancelled',cancelled_at=now() WHERE id=$1 AND status='pending'",[event]);
         await c.query("COMMIT");
