@@ -97,6 +97,19 @@ BEGIN
   THEN
     RAISE EXCEPTION 'Execution stage attempt identity is immutable';
   END IF;
+  -- A running attempt may renew only its lease expiry (and update timestamp).
+  -- Its worker, fencing token, result, failure evidence and checkpoint stay fixed.
+  IF NEW.status = OLD.status THEN
+    IF ROW(NEW.worker_id,NEW.lease_token,NEW.result_ref,NEW.output_digest,
+           NEW.checkpoint_id,NEW.failure_category,NEW.failure_evidence_id,NEW.finished_at)
+       IS DISTINCT FROM
+       ROW(OLD.worker_id,OLD.lease_token,OLD.result_ref,OLD.output_digest,
+           OLD.checkpoint_id,OLD.failure_category,OLD.failure_evidence_id,OLD.finished_at)
+    THEN
+      RAISE EXCEPTION 'A running attempt may only renew its lease expiry';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.status NOT IN ('succeeded','failed','abandoned','cancelled') OR NEW.finished_at IS NULL THEN
     RAISE EXCEPTION 'A running attempt may only make one terminal transition';
   END IF;
