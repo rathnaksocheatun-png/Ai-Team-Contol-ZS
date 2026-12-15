@@ -56,6 +56,10 @@ CREATE TABLE task_execution_stage_attempts (
     (status='failed' AND failure_category IS NOT NULL)
     OR
     (status<>'failed' AND failure_category IS NULL)
+  ),
+  CHECK (
+    failure_category NOT IN ('rate_limited','quota_exceeded')
+    OR failure_evidence_id IS NOT NULL
   )
 );
 
