@@ -71,4 +71,6 @@ test("cancellation is represented as a request before terminal cancellation", ()
   assert.equal(cancelled.status, "cancelled");
 });
 
-test("rejects project types outside Website, App, Mini App, and Bot", () => {\n  for (const projectType of ["game_account_store", "design_slide", "unknown"]) assert.throws(() => createTask({ ...input, projectType }), /projectType/);\n});
+test("rejects project types outside Website, App, Mini App, and Bot", () => {
+  for (const projectType of ["game_account_store", "design_slide", "unknown"]) assert.throws(() => createTask({ ...input, projectType }), /projectType/);
+});
