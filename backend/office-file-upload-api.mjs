@@ -56,8 +56,9 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
       fail("office_upload_reservation_invalid", 503);
     }
 
-    let storageWriteReturned = false;
+    let storageWriteAttempted = false;
     try {
+      storageWriteAttempted = true;
       const stored = await storage.put({
         ownerUserId,
         fileId: reservation.fileId,
@@ -88,7 +89,7 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
       });
     } catch {
       try {
-        if (storageWriteReturned) {
+        if (storageWriteAttempted) {
           await quarantineRepository.markReconciliationRequired({
             ownerUserId, fileId: reservation.fileId, safeErrorCode: "storage_metadata_commit_failed"
           });
