@@ -123,6 +123,21 @@ INSERT INTO task_execution_runs(id,task_id,user_id,github_account_id,repository_
 SELECT '70000000-0000-4000-8000-000000000004',task_id,user_id,github_account_id,repository_id,repository_full_name,plan_sha256,assignments,'running',now()+interval '1 hour',now()
 FROM task_execution_runs WHERE id='70000000-0000-4000-8000-000000000001';
 
+-- The run-completion barrier test uses the real worker queue store, which now
+-- requires a durable authorization even though the run is already running.
+INSERT INTO task_execution_authorizations
+  (id,execution_run_id,user_id,plan_sha256,assignment_sha256,challenge_sha256,
+   policy_version,acknowledged_no_provider_calls,acknowledged_no_github_writes,
+   entitlement_checked_at,created_at,expires_at,status)
+VALUES
+  ('a0000000-0000-4000-8000-000000000004',
+   '70000000-0000-4000-8000-000000000004',
+   '10000000-0000-4000-8000-000000000001',
+   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+   'f5fa680e932587350e77e422ae740624f05e6f8d6526703485dda5eab0ed56fa',
+   'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+   'phase173.ci',true,true,now(),now(),now()+interval '1 hour','admitted');
+
 INSERT INTO task_provider_assignments(execution_run_id,user_id,role,preferred_profile_id,active_profile_id,billing_mode,version)
 VALUES ('70000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','planner',
  '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','free_tier',1);
