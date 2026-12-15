@@ -5,6 +5,7 @@ import {createEncryptedExecutionArtifactStore} from "./encrypted-execution-artif
 import {createProviderStageExecutionAdapter} from "./provider-stage-execution-adapter.mjs";
 import {createPreferredProviderRecoveryAdapter} from "./preferred-provider-recovery-adapter.mjs";
 import {createApprovedExecutionContextLoader} from "./approved-execution-context-loader.mjs";
+import {createBoundedWholeRunOrchestrator} from "./bounded-whole-run-orchestrator.mjs";
 
 /**
  * Constructs trusted provider-stage dependencies without starting a worker,
@@ -35,5 +36,8 @@ export function createProductionProviderExecutionAdapters({
  const reconcileProviderAssignments=probePreferred===null?null:createPreferredProviderRecoveryAdapter({
   profileStore,failoverStore,stageStore,probePreferred
  });
- return Object.freeze({loadContext,stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,reconcileProviderAssignments,workerActivation:"disabled"});
+ const createOrchestrator=({queueStore,heartbeatIntervalMs=30000,leaseMs=120000}={})=>createBoundedWholeRunOrchestrator({
+  stageStore,failoverStore,queueStore,loadContext,executeAttempt,reconcileProviderAssignments,heartbeatIntervalMs,leaseMs
+ });
+ return Object.freeze({loadContext,stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,reconcileProviderAssignments,createOrchestrator,workerActivation:"disabled"});
 }
