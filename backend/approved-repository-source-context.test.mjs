@@ -58,3 +58,15 @@ test("does not accept malformed identity or repository bindings",()=>{
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,userId:""}),/userId/);
  assert.throws(()=>buildApprovedRepositorySourceContext({...base,repositoryId:""}),/repositoryId/);
 });
+
+test("rejects common embedded credential patterns before source can be shared with an AI provider",()=>{
+ for(const content of [
+  "-----BEGIN OPENSSH PRIVATE KEY-----",
+  "const token = ghp_abcdefghijklmnopqrstuvwxyz0123456789;",
+  "const key = AKIA1234567890ABCDEF;",
+  "Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789",
+  'const api_key = "sk_live_example_secret_value_12345";'
+ ]){
+  assert.throws(()=>buildApprovedRepositorySourceContext({...base,files:[{path:"src/app.mjs",type:"file",content}]}),/Potential credentials/);
+ }
+});
