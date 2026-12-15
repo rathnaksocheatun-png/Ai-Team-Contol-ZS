@@ -19,7 +19,7 @@ export function validateTeamAssignments({task,profiles,assignments}){
  if(typeof task.plan!=="string"||digest(task.plan)!==task.planDigest)throw new Error("Task plan digest mismatch; approval is invalid.");
  if(!Array.isArray(profiles)||!Array.isArray(assignments)||assignments.length!==4)throw new TypeError("Exactly four role assignments are required.");
  const byId=new Map(profiles.map(profile=>[profile.id,profile]));
- const seen=new Set(),seenProviders=new Set(),normalized=[];
+ const seen=new Set(),seenProviders=new Set(),normalized=[];\n let selectedBillingMode=null;
  for(const role of ROLES){
   const assignment=assignments.find(item=>item?.role===role);
   if(!assignment)throw new TypeError("Missing AI team role: "+role);
