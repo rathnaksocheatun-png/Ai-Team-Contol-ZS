@@ -9,7 +9,7 @@ const attempt="33333333-3333-4333-8333-333333333333";
 const profile="44444444-4444-4444-8444-444444444444";
 const artifact="55555555-5555-4555-8555-555555555555";
 const sha=s=>createHash("sha256").update(new TextEncoder().encode(s)).digest("hex");
-function fixture({metadataPut=async r=>records.set(r.artifactId,r),metadataGet=async({userId,artifactId})=>{const r=records.get(artifactId);return r?.userId===userId?r:null;}}={}){
+function fixture(options={}){
  const records=new Map(),objects=new Map(),deleted=[];
  const driver={
   privateBucket:true,
@@ -22,6 +22,8 @@ function fixture({metadataPut=async r=>records.set(r.artifactId,r),metadataGet=a
   async encrypt(bytes,{associatedData,keyVersion}){return{ciphertext:new Uint8Array(bytes.map(x=>x^0x5a)),keyVersion,algorithm:"test-aead"};},
   async decrypt(bytes,{associatedData,keyVersion,algorithm}){assert.equal(keyVersion,"key-v1");assert.equal(algorithm,"test-aead");return new Uint8Array(bytes.map(x=>x^0x5a));}
  };
+ const metadataPut=options.metadataPut??(async record=>records.set(record.artifactId,record));
+ const metadataGet=options.metadataGet??(async({userId,artifactId})=>{const r=records.get(artifactId);return r?.userId===userId?r:null;});
  const metadataStore={async put(record){await metadataPut(record);records.set(record.artifactId,record);},async get(args){return metadataGet(args);}};
  const store=createEncryptedExecutionArtifactStore({driver,envelopeCrypto,metadataStore,makeId:()=>artifact});
  return{store,records,objects,deleted,driver};
