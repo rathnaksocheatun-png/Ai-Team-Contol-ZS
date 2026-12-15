@@ -87,15 +87,8 @@ export class PostgresExecutionStageStore {
   const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
   const stage=text(stageId,"stageId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
   const ref=text(resultRef,"resultRef",512),hash=digest(outputDigest),checkpointId=randomUUID();
-  let intent=null;
-  if(failoverIntent!==null){
-   if(!failoverIntent||!isTrustedProviderFailureEvidence(failoverIntent.evidence))throw new Error("Failover requires trusted provider-adapter evidence.");
-   const evidence=failoverIntent.evidence;
-   if(!new Set(["rate_limited","quota_exceeded"]).has(evidence.category)||evidence.category!==failoverIntent.reason)throw new Error("Failover evidence category does not match the requested reason.");
-   if(evidence.userId!==owner||!new Set(["free_tier","paid"]).has(evidence.billingMode)||!Number.isInteger(evidence.httpStatus)||evidence.httpStatus<400||evidence.httpStatus>599)throw new Error("Failover evidence owner, billing mode, or HTTP status is invalid.");
-   if(!Number.isSafeInteger(failoverIntent.expectedAssignmentVersion)||failoverIntent.expectedAssignmentVersion<1)throw new TypeError("Failover intent expectedAssignmentVersion is invalid.");
-   intent={id:randomUUID(),nextProfileId:uuid(failoverIntent.nextProfileId,"failoverIntent.nextProfileId"),reason:failoverIntent.reason,correlationId:text(failoverIntent.correlationId,"failoverIntent.correlationId",128),expectedVersion:failoverIntent.expectedAssignmentVersion,evidence};
-  }
+  if(failoverIntent!==null)throw new Error("Provider failures must use failStageWithProviderEvidence; completeStage only accepts successful stage results.");
+  const intent=null;
   const c=await this.pool.connect();
   try{
    await c.query("BEGIN");
