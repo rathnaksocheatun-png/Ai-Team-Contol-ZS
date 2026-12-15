@@ -119,7 +119,7 @@ function updateSourceSelectionSummary(){
  sourceBrowserSelectionSize.dataset.overLimit=String(total>128*1024);updateSourcePreviewButton();
 }
 function resetSourceBrowser(){
- sourceBrowserRequest++;sourceBrowserFolder="";selectedSourceFiles.clear();sourcePaths.value="";sourceRef.value="";
+ clearSourcePreview("Repository selection reset. Browse and select source files again.");sourceBrowserRequest++;sourceBrowserFolder="";selectedSourceFiles.clear();sourcePaths.value="";sourceRef.value="";
  sourceBrowserList.replaceChildren();const message=document.createElement("p");message.className="muted";message.textContent="Select an account and repository, then browse its folders.";sourceBrowserList.append(message);
  sourceBrowserPath.textContent="/";sourceBrowserCommit.textContent="No immutable commit selected";sourceBrowserRepository.textContent=selectedRepository||"Choose a GitHub repository above";
  sourceBrowserUp.disabled=true;sourceBrowserRefresh.disabled=!selectedAccountId||!selectedRepositoryId;updateSourceSelectionSummary();
