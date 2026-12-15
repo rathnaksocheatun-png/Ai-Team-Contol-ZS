@@ -27,7 +27,8 @@ export function createOfficeFileUploadApi({ quarantineRepository, storage, maxBy
   if (!quarantineRepository ||
       typeof quarantineRepository.reserveOwnedFile !== "function" ||
       typeof quarantineRepository.markStored !== "function" ||
-      typeof quarantineRepository.markStorageFailed !== "function" ||\n      typeof quarantineRepository.markReconciliationRequired !== "function" ||
+      typeof quarantineRepository.markStorageFailed !== "function" ||
+      typeof quarantineRepository.markReconciliationRequired !== "function" ||
       !storage || typeof storage.put !== "function") {
     fail("office_upload_dependencies_unavailable", 503);
   }
