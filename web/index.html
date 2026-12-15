@@ -217,13 +217,15 @@
         </div>
         <div class="backend-lock" role="note"><span class="lock-icon">⌑</span><div><strong>Secure backend required</strong><p>If these controls report unavailable, the server has not been configured with verified sign-in, encrypted credential storage, database access, and HTTPS. This repository preview does not activate live provider calls or billing.</p></div></div>
       </section>
-      <section class="panel">
+      <section class="panel subscription-locked">
+        <div class="subscription-overlay" role="note"><strong>🔒 Build ត្រូវការការជាវ</strong><p>ផ្នែក Build នេះអាចប្រើបានសម្រាប់ Website, App, Mini App និង Bot បន្ទាប់ពីសិទ្ធិជាវត្រូវបានផ្ទៀងផ្ទាត់។</p><small>Preview only — មិនទាន់មានការដោះសោពិតទេ។</small></div>
         <div class="section-heading"><div><p class="eyebrow">03 / TASK BRIEF</p><h2>What should the team build?</h2></div><span class="step-number">03</span></div>
         <label>Project type<select id="build-project-type" disabled><option value="website">Website</option><option value="app">App</option><option value="mini_app">Mini App</option><option value="bot">Bot</option></select><span class="field-hint">Build supports only Website, App, Mini App and Bot projects.</span></label>
         <label>AI provider for planning<select id="provider-profile-select" disabled><option value="">Loading verified providers…</option></select><span class="field-hint">Only your own verified provider profiles are available. Plan generation may use paid API credits.</span></label><label>Task description <textarea id="task" rows="5" maxlength="6000" placeholder="Explain the goal, expected behavior, and any constraints..."></textarea></label><div class="actions"><button id="plan-task-button" class="primary" type="button" disabled>Create AI draft plan</button></div>
         <div class="guardrail-list"><span>✓ Create a separate working branch</span><span>✓ Run checks before proposing changes</span><span>✓ Open a Pull Request for your review</span><span>✓ Never merge or deploy automatically</span></div>
       </section>
-      <section class="panel approval-panel">
+      <section class="panel approval-panel subscription-locked">
+        <div class="subscription-overlay" role="note"><strong>🔒 Build ត្រូវការការជាវ</strong><p>ការពិនិត្យ និងអនុម័តផែនការបង្កើត Website, App, Mini App ឬ Bot។</p><small>Preview only — មិនទាន់មានការដោះសោពិតទេ។</small></div>
         <div class="section-heading"><div><p class="eyebrow">04 / HUMAN CONTROL</p><h2>Review and approve the plan</h2></div><span class="step-number">04</span></div>
         <p class="muted">The AI only drafts a plan. Review the full plan before approval. Approval does not start code changes, GitHub writes, merge, or deployment.</p><div id="plan-preview-wrap" class="plan-preview-wrap" hidden><label>AI-generated task plan<textarea id="plan-preview" rows="12" readonly></textarea></label><p id="approved-state" class="field-hint">Not approved</p></div>
         <label class="approval-check"><input id="approve" type="checkbox"><span><strong>I approve the complete task plan.</strong><small>I understand that merge and deployment still require my separate approval.</small></span></label>
