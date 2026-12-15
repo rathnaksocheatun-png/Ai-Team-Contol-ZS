@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROVIDERS=new Set(["openai","anthropic","google","deepseek","xai"]);
-const ROLES=new Set(["planner","developer","reviewer","coordinator"]);
 const MODES=new Set(["free_tier","paid"]);
 const MAX_BYTES=400*1024;
 const fail=code=>{const e=new Error(code);e.name="ExecutionArtifactStorageError";e.code=code;throw e;};
