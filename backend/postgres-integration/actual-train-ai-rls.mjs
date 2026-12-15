@@ -34,13 +34,7 @@ async function asUser(pool, userId, fn, adminId = adminUserId) {
 }
 
 try {
-  await adminPool.query(`
-    DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${roleName}') THEN
-        CREATE ROLE ${roleName} LOGIN PASSWORD '${rolePassword}';
-      END IF;
-    END $$;
-  `);
+  await adminPool.query("CREATE ROLE " + roleName + " LOGIN PASSWORD '" + rolePassword + "'");
   await adminPool.query("GRANT USAGE ON SCHEMA public TO " + roleName);
   await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON admin_private_training_submissions, personal_ai_training_submissions TO " + roleName);
   await adminPool.query(
