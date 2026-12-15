@@ -15,7 +15,10 @@ test("single admin activation is opt-in and never accepts a caller-provided auth
  assert.equal(enabled.security.privateAccessConfigured,true);
  assert.equal(enabled.security.memberCapacity,"unlimited");
  assert.ok(enabled.stores.providerSecretCleanupQueue);
- const alternate=validateProductionConfig({...env,ADMIN_OIDC_SUBJECT:"other-subject"}).identityPolicy;\n assert.equal(alternate.isAllowed({issuer:"https://identity.example.test/",subject:"member-999"}),true);\n assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"single-admin-subject"}),false);\n assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"other-subject"}),true);
+ const alternate=validateProductionConfig({...env,ADMIN_OIDC_SUBJECT:"other-subject"}).identityPolicy;
+ assert.equal(alternate.isAllowed({issuer:"https://identity.example.test/",subject:"member-999"}),true);
+ assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"single-admin-subject"}),false);
+ assert.equal(alternate.isAdmin({issuer:"https://identity.example.test/",subject:"other-subject"}),true);
  
 });
 
