@@ -8,7 +8,7 @@ const runId="22222222-2222-4222-8222-222222222222";
 const taskId="33333333-3333-4333-8333-333333333333";
 const plan="Approved implementation plan";
 const planDigest=createHash("sha256").update(plan).digest("hex");
-const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"profile-"+i}));
+const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"profile-"+i,billingMode:"free_tier",billingRiskAcknowledged:true}));
 const profiles=["openai","anthropic","google","xai"].map((providerId,i)=>({id:"profile-"+i,providerId,model:"model-"+i,status:"ready",enabled:true,billingMode:"free_tier",secretRef:"private-secret-ref-"+i}));
 const row={run_id:runId,task_id:taskId,user_id:user,github_account_id:"account-1",repository_id:"repo-1",
  repository_full_name:"owner/repo",run_plan_sha256:planDigest,assignments,worker_id:"worker-1",
@@ -65,4 +65,19 @@ test("approved context loader rejects cancellation before and after database wor
  const controller=new AbortController();controller.abort();
  const f=fixture();
  await assert.rejects(()=>f.load({run,signal:controller.signal}),/aborted|cancelled/);
+});
+
+
+test("approved context loader rejects Paid assignments even if a billing-risk flag is present",async()=>{
+ const paidAssignments=assignments.map(item=>({...item,billingMode:"paid",billingRiskAcknowledged:true}));
+ const f=fixture({rows:[{...row,assignments:paidAssignments}]});
+ const paidRun={...run,assignments:paidAssignments};
+ await assert.rejects(()=>f.load({run:paidRun,signal:new AbortController().signal}),/Paid execution is not authorized/);
+});
+
+test("approved context loader rejects missing durable Free tier acknowledgement",async()=>{
+ const missingAck=assignments.map((item,i)=>i===0?{...item,billingRiskAcknowledged:false}:item);
+ const f=fixture({rows:[{...row,assignments:missingAck}]});
+ const invalidRun={...run,assignments:missingAck};
+ await assert.rejects(()=>f.load({run:invalidRun,signal:new AbortController().signal}),/billing consent is missing/);
 });
