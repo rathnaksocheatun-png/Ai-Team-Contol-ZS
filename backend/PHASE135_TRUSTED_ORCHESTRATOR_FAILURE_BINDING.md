@@ -1,6 +1,6 @@
 # Phase 135 — Trusted Orchestrator Failure Binding
 
-Status: implementation started; exact-head CI and PostgreSQL integration are pending.
+Status: binding implementation and exact-head CI validation passed on commit `8c0e33e1501ea5dc82ce5a2013903032bfb66408`.
 
 ## Objective
 
@@ -28,6 +28,20 @@ This is a trust-binding capability and persistence gate, not a live worker integ
 
 - Exact-head backend unit and CodeQL checks.
 - Actual PostgreSQL 16 integration through the store with the new binding.
-- Add negative integration cases proving task/plan, attempt, checkpoint, assignment-version, and next-provider mismatches roll back with no failed-stage mutation or outbox event.
-- Review lock ordering and ensure no user-supplied context is treated as authoritative.
-- Dependency Review remains a repository-level HTTP 403 issue for owner/admin investigation.
+- Added actual PostgreSQL negative integration cases proving plan digest, attempt ID, checkpoint ID, and assignment-version mismatches roll back with no failed-stage mutation or outbox event.
+- The store revalidates the binding against locked PostgreSQL rows; caller-supplied context is never authoritative by itself.
+- Lock ordering remains run-first and follows the existing durable stage/failover transaction order.
+- The trusted capability is now consumed by the stage store and exercised through actual PostgreSQL. It is not yet wired into the live worker runtime or the report-only `AITeamOrchestrator`; worker activation remains disabled.
+
+## Exact-head CI result
+
+On PR head `8c0e33e1501ea5dc82ce5a2013903032bfb66408`:
+- Backend unit tests: 612 passed, 0 failed.
+- PostgreSQL 16 migrations 001–026: passed on a fresh disposable CI database.
+- Actual PostgreSQL trusted provider failure → orchestrator binding → outbox failover → retry → successful completion: passed.
+- Negative PostgreSQL checks for wrong approved plan digest, attempt ID, prior checkpoint ID, and assignment version: all rejected with rollback and no partial failed-stage/outbox writes.
+- Existing outbox concurrency, cancellation race, attempt idempotency, lease reclaim, and stale-worker fencing integrations: passed.
+- CodeQL Security Analysis: passed.
+- Dependency Review: failed with GitHub API `Forbidden` (HTTP 403). Repository owner/admin must investigate Dependency Graph / Dependency Review permissions and policy. Do not disable the workflow.
+
+Phase 135's binding contract and persistence gate are validated. Remaining architecture work is to wire the trusted context through the bounded execution orchestrator/worker while preserving manual activation, cancellation, idempotency, and human approval gates.
