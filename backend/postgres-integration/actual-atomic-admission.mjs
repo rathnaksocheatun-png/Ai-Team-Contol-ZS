@@ -93,6 +93,33 @@ async function createQueuedRunWithAuthorization({authorizationPlan=planDigest,au
   return runId;
 }
 
+async function revokeAuthorizationWithRunFirstLock(runId) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const run = await client.query(
+      "SELECT id,user_id FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",
+      [runId, ownerId]
+    );
+    assert.equal(run.rowCount,1);
+    const authorization = await client.query(
+      "SELECT id FROM task_execution_authorizations WHERE execution_run_id=$1 AND user_id=$2 FOR UPDATE",
+      [runId, ownerId]
+    );
+    assert.equal(authorization.rowCount,1);
+    await client.query(
+      "UPDATE task_execution_authorizations SET status='revoked' WHERE id=$1",
+      [authorization.rows[0].id]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function issueChallenge(runId, token) {
   const createdAt = new Date();
   await confirmationStore.create({
@@ -221,6 +248,25 @@ try {
   }
 
 
+
+  // Claim and authorization revocation race using independent PostgreSQL sessions.
+  // Both operations lock run first, then authorization; either winner remains safe.
+  const revokeRaceRunId = await createQueuedRunWithAuthorization();
+  const [raceClaim] = await Promise.all([
+    queueStore.claimNext({ workerId: "ci-worker-revoke-race" }),
+    revokeAuthorizationWithRunFirstLock(revokeRaceRunId)
+  ]);
+  if (raceClaim?.id === revokeRaceRunId) {
+    assert.equal(await queueStore.heartbeat({ runId: revokeRaceRunId, workerId: "ci-worker-revoke-race" }), null);
+  } else {
+    assert.equal(await queueStore.claimNext({ workerId: "ci-worker-revoke-race-retry" }), null);
+  }
+  const revokeRaceState = await pool.query(
+    "SELECT r.status,a.status AS authorization_status FROM task_execution_runs r JOIN task_execution_authorizations a ON a.execution_run_id=r.id AND a.user_id=r.user_id WHERE r.id=$1 AND r.user_id=$2",
+    [revokeRaceRunId, ownerId]
+  );
+  assert.equal(revokeRaceState.rows[0].authorization_status,"revoked");
+  assert.ok(["cancelled","failed"].includes(revokeRaceState.rows[0].status));
 
   // Cancellation that commits first must reject admission without consuming
   // the challenge or creating partial authorization/outbox rows.
