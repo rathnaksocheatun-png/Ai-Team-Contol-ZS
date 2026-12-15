@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 28);
+  assert.equal(report.count, 29);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029"
   ]);
 });
 
@@ -56,7 +56,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 28);
+  assert.equal(report.checksums.length, 29);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -110,6 +110,19 @@ test("migration 028 enforces a separate bounded provider failover budget", async
   assert.ok(migration.includes("max_provider_failovers INTEGER NOT NULL DEFAULT 1"));
   assert.ok(migration.includes("provider_failover_count INTEGER NOT NULL DEFAULT 0"));
   assert.ok(migration.includes("provider_failover_count <= max_provider_failovers"));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
+});
+
+test("migration 029 creates owner-scoped paid entitlements and idempotent verified payment events", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "029_subscription_entitlements.sql").sql;
+  assert.ok(migration.includes("subscription_checkout_intents"));
+  assert.ok(migration.includes("subscription_payment_events"));
+  assert.ok(migration.includes("PRIMARY KEY (provider, provider_event_id)"));
+  assert.ok(migration.includes("user_feature_entitlements"));
+  assert.ok(migration.includes("'build','design_slide'"));
+  assert.ok(migration.includes("amount_minor IN (49,99,249)"));
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
 });
