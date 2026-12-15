@@ -76,9 +76,9 @@ export class PostgresProviderFailoverStore {
       const pending=await c.query("SELECT * FROM task_provider_failover_outbox WHERE id=$1 FOR UPDATE",[event]);
       const e=pending.rows?.[0];
       if(!e)throw new Error("Failover outbox event was not found.");
-      if(e.status==="processed"){
+      if(e.status==="processed"||e.status==="cancelled"){
         await c.query("COMMIT");
-        return Object.freeze({eventId:event,status:"already_processed"});
+        return Object.freeze({eventId:event,status:e.status==="processed"?"already_processed":"already_cancelled"});
       }
       const runState=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[e.execution_run_id,e.user_id]);
       if(!runState.rows?.length)throw new Error("Execution run for failover outbox event was not found.");
