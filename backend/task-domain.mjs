@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
+const BUILD_PROJECT_TYPES = new Set(["website","app","mini_app","bot"]);
 const allowedStates = new Set(["draft", "approved", "queued", "running", "completed", "failed", "cancel_requested", "cancelled"]);
 const transitions = {
   draft: new Set(["approved", "cancelled"]),
@@ -25,6 +26,8 @@ export function createTask(input) {
   const repositoryId = requiredString(input.repositoryId, "repositoryId", 128);
   const repositoryFullName = requiredString(input.repositoryFullName, "repositoryFullName", 255);
   const plan = requiredString(input.plan, "plan", 20000);
+  const projectType = requiredString(input.projectType, "projectType", 32);
+  if (!BUILD_PROJECT_TYPES.has(projectType)) throw new TypeError("projectType must be Website, App, Mini App, or Bot.");
   const planDigest = createHash("sha256").update(plan, "utf8").digest("hex");
 
   return Object.freeze({
@@ -33,6 +36,7 @@ export function createTask(input) {
     githubAccountId,
     repositoryId,
     repositoryFullName,
+    projectType,
     plan,
     planDigest,
     status: "draft",
