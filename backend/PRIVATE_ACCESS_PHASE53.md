@@ -1,3 +1,5 @@
+> Historical specification only. The fixed three-identity / two-member design in this document is superseded by Phase 141, which supports unlimited verified Members and one server-configured Admin. Do not use the old fixed-slot configuration for new deployments.
+
 # Phase 53 — Private Three-Identity Access Control
 
 - The application is intended for exactly three OIDC identities under one configured issuer.
