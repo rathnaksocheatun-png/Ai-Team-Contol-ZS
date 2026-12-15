@@ -193,11 +193,15 @@ try {
   assert.equal(outbox.rows[0].failed_stage_id, failedStageId);
   assert.ok(outbox.rows[0].failed_attempt_id);
   assert.equal(outbox.rows[0].status, "pending");
+  const pendingEvents = await failover.listPendingOutboxForRun(userId, executionRunId);
+  assert.equal(pendingEvents.length, 1);
+  assert.equal(pendingEvents[0].eventId, recorded.outboxEvent.id);
 
   const consumed = await failover.processOutboxEvent({ eventId: recorded.outboxEvent.id });
   assert.equal(consumed.status, "processed");
   assert.equal(consumed.assignment.version, 2);
   assert.equal(consumed.assignment.activeProfileId, backupProfileId);
+  assert.equal((await failover.listPendingOutboxForRun(userId, executionRunId)).length, 0);
 
   const audit = await pool.query(
     "SELECT count(*)::int AS count FROM provider_failover_events WHERE execution_run_id=$1 AND user_id=$2 AND correlation_id=$3",
