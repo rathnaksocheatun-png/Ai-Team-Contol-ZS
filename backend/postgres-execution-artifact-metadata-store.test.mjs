@@ -37,7 +37,7 @@ test("artifact metadata insert fails closed if the attempt is no longer active",
  const store=new PostgresExecutionArtifactMetadataStore({pool});
  await assert.rejects(()=>store.put(record),/exact active owner-scoped attempt/);
  assert.ok(calls.some(x=>x.sql==="ROLLBACK"));
- assert.equal(calls.some(x=>x.sql.includes("INSERT INTO task_execution_artifacts")),false);
+ assert.equal(calls.some(x=>typeof x.sql==="string"&&x.sql.includes("INSERT INTO task_execution_artifacts")),false);
 });
 
 test("artifact metadata lookup is owner scoped and returns no row for another owner",async()=>{
