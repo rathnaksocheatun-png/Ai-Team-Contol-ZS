@@ -27,6 +27,7 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/github-source-context-client.mjs
+          node --test web/github-source-context-client.test.mjs
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
