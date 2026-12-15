@@ -35,3 +35,14 @@ Regression tests cover acknowledgement, path traversal before network access, ab
 ## Release and safety status
 
 The worker and scheduler remain disabled. PR #38 remains Draft and unmerged. Dependency Review's GitHub API 403 remains an unresolved release gate. Repository visibility is still public; do not add private source material or secrets to this repository.
+
+
+## Phase 184 — Build UI read-only source review
+
+- Added a responsive source preview panel to the Build workspace. Users must select a connected GitHub account and repository, provide an immutable commit SHA, enter up to 12 explicit source paths, and check a separate acknowledgement before preview.
+- The browser calls only the authenticated same-origin read-only preview endpoint. Preview output is rendered with DOM text nodes using textContent, not interpreted as HTML.
+- Changing the account, repository, commit SHA, or selected paths invalidates the preview and clears its consent. The UI does not retain source context after a changed selection.
+- The UI displays the verified commit, byte count, per-file content, and SHA-256 context digest. It does not submit the source context to the Build planner.
+- The explicit UI notice states that this is a private review preview only. Source sharing with an AI provider, task persistence, and binding the digest into task/execution approvals remain disabled and are a separate future approval workflow.
+- The browser client uses same-origin credentials and the existing CSRF token helper. API responses must be no-store.
+- This phase adds no database migration, provider request, paid usage, GitHub write, worker activation, merge, or deployment.
