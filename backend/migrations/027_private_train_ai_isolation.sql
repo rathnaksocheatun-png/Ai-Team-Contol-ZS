@@ -23,8 +23,14 @@ ALTER TABLE admin_private_training_submissions FORCE ROW LEVEL SECURITY;
 CREATE POLICY admin_private_training_owner_only
   ON admin_private_training_submissions
   FOR ALL
-  USING (admin_user_id = NULLIF(current_setting('app.authenticated_user_id', true), '')::uuid)
-  WITH CHECK (admin_user_id = NULLIF(current_setting('app.authenticated_user_id', true), '')::uuid);
+  USING (
+    admin_user_id = NULLIF(current_setting('app.authenticated_user_id', true), '')::uuid
+    AND admin_user_id = NULLIF(current_setting('app.admin_user_id', true), '')::uuid
+  )
+  WITH CHECK (
+    admin_user_id = NULLIF(current_setting('app.authenticated_user_id', true), '')::uuid
+    AND admin_user_id = NULLIF(current_setting('app.admin_user_id', true), '')::uuid
+  );
 
 CREATE TABLE personal_ai_training_submissions (
   id UUID PRIMARY KEY,
@@ -104,5 +110,7 @@ BEFORE UPDATE ON personal_ai_training_submissions
 FOR EACH ROW EXECUTE FUNCTION enforce_personal_training_identity();
 
 -- Every API transaction must SET LOCAL app.authenticated_user_id from verified
--- request.auth.userId before querying. Never trust a body/header/query owner ID.
+-- request.auth.userId before querying. The Admin-only API must additionally set
+-- app.admin_user_id from the server's single-admin authorization result.
+-- Never trust a body/header/query owner ID. Members cannot satisfy the Admin policy.
 -- Admin-only AI materials have no member-facing media manifest or gallery endpoint.
