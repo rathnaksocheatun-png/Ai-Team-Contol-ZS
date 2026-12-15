@@ -24,8 +24,8 @@ function validate({driver,envelopeCrypto,metadataStore,cleanupQueue,maxBytes}){
  * TLS, and conditional object creation. Metadata persistence must independently
  * enforce owner/run/stage/attempt binding. No public URL is ever returned.
  */
-export function createEncryptedExecutionArtifactStore({driver,envelopeCrypto,metadataStore,maxBytes=MAX_BYTES,makeId=randomUUID}={}){
- validate({driver,envelopeCrypto,metadataStore,maxBytes});
+export function createEncryptedExecutionArtifactStore({driver,envelopeCrypto,metadataStore,cleanupQueue,maxBytes=MAX_BYTES,makeId=randomUUID}={}){
+ validate({driver,envelopeCrypto,metadataStore,cleanupQueue,maxBytes});
  async function put({userId,executionRunId,stageId,attemptId,providerProfileId,providerId,model,billingMode,content}){
   if(!validId(userId)||!validId(executionRunId)||!validId(attemptId)||!validId(providerProfileId)||
      !validText(stageId,128)||!PROVIDERS.has(providerId)||!validText(model,128)||
