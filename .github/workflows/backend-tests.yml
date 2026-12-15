@@ -68,6 +68,9 @@ jobs:
       - name: Verify owner, approval, checkpoint, and outbox constraints
         working-directory: backend
         run: psql -X --set ON_ERROR_STOP=1 --file postgres-integration/seed-and-verify.sql
-      - name: Race duplicate outbox delivery using independent PostgreSQL sessions
+      - name: Install pinned PostgreSQL Node.js client for integration tests
         working-directory: backend
-        run: bash postgres-integration/concurrent-outbox-race.sh
+        run: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
+      - name: Race duplicate outbox delivery through the actual store implementation
+        working-directory: backend
+        run: node postgres-integration/actual-store-race.mjs
