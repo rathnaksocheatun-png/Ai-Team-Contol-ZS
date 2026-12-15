@@ -52,6 +52,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "018_office_processing_jobs.sql", fragment: "UNIQUE (owner_user_id, idempotency_key)" },
     { file: "018_office_processing_jobs.sql", fragment: "CHECK (status <> 'succeeded' OR result_digest IS NOT NULL)" },
     { file: "018_office_processing_jobs.sql", fragment: "CHECK ((status IN ('leased','running') AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status NOT IN ('leased','running') AND lease_owner IS NULL AND lease_expires_at IS NULL))" }
+    { file: "019_office_file_quarantine.sql", fragment: "UNIQUE(owner_user_id,file_id)" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
