@@ -46,6 +46,13 @@ function validVaultKey(value) {
   }
 }
 
+function validOptionalHost(env) {
+  // Runtime passes HOST directly to server.listen when it is not nullish.
+  // Preserve its accepted string values while rejecting types that would
+  // make the runtime listener configuration invalid.
+  return env?.HOST == null || typeof env.HOST === "string";
+}
+
 function validOptionalBoundedInteger(env, name, minimum, maximum) {
   // Runtime defaults only when the variable is nullish. An explicitly supplied
   // empty, non-string, malformed, unsafe, or out-of-range value is rejected.
@@ -78,6 +85,7 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.trim().length < 16 || env.OIDC_CLIENT_SECRET.trim().length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
   if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && (env.ADMIN_OIDC_SUBJECT !== env.ADMIN_OIDC_SUBJECT.trim() || env.ADMIN_OIDC_SUBJECT.length > 255)) invalid.push("ADMIN_OIDC_SUBJECT");
+  if (!validOptionalHost(env)) invalid.push("HOST");
   if (!validOptionalBoundedInteger(env, "PORT", 1, 65535)) invalid.push("PORT");
   if (!validOptionalBoundedInteger(env, "SESSION_LIFETIME_SECONDS", 300, 86400)) invalid.push("SESSION_LIFETIME_SECONDS");
   const safeMissing = Object.freeze([...missing]);
