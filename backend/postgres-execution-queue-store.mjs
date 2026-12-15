@@ -22,7 +22,7 @@ async function lockRunAndAuthorization(client,{runId,workerId,allowedStatuses}) 
  const run=runResult.rows[0];
  if(!run)return null;
  const authResult=await client.query(
-  `SELECT id,status,plan_sha256,assignment_sha256,expires_at,(expires_at>now()) AS unexpired
+  `SELECT id,status,plan_sha256,assignment_sha256,expires_at,(expires_at>clock_timestamp()) AS unexpired
    FROM task_execution_authorizations
    WHERE execution_run_id=$1 AND user_id=$2
    FOR UPDATE`,
@@ -143,7 +143,7 @@ export class PostgresExecutionQueueStore {
   const r=await this.pool.query(
    `SELECT r.status,a.status AS authorization_status,a.expires_at AS authorization_expires_at,
      a.plan_sha256 AS authorization_plan_sha256,a.assignment_sha256 AS authorization_assignment_sha256,
-     (a.expires_at>now()) AS authorization_live,
+     (a.expires_at>clock_timestamp()) AS authorization_live,
      r.plan_sha256,r.assignments
     FROM task_execution_runs r
     LEFT JOIN task_execution_authorizations a
