@@ -15,14 +15,14 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 30);
+  assert.equal(report.count, 31);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
   assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), [
-    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030"
+    "001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","030","031"
   ]);
 });
 
@@ -133,6 +133,23 @@ test("migration 030 constrains Build tasks to the four supported project types",
   assert.ok(migration.includes("project_type TEXT NOT NULL DEFAULT 'website'"));
   assert.ok(migration.includes("('website','app','mini_app','bot')"));
   assert.ok(migration.includes("tasks_user_project_type_created_idx"));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
+});
+
+
+test("migration 031 keeps execution artifact bytes private and metadata owner scoped", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "031_private_execution_artifacts.sql").sql;
+  assert.ok(migration.includes("CREATE TABLE task_execution_artifacts"));
+  assert.ok(migration.includes("ENABLE ROW LEVEL SECURITY"));
+  assert.ok(migration.includes("FORCE ROW LEVEL SECURITY"));
+  assert.ok(migration.includes("task_execution_artifacts_owner_only"));
+  assert.ok(migration.includes("task_execution_artifacts_owner_insert"));
+  assert.ok(migration.includes("UNIQUE (attempt_id)"));
+  assert.ok(migration.includes("FOREIGN KEY (attempt_id, execution_run_id, owner_user_id, stage_id)"));
+  assert.ok(migration.includes("prevent_execution_artifact_mutation"));
+  assert.ok(!migration.toLowerCase().includes("bytea"));
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
 });
