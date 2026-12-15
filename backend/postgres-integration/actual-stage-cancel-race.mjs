@@ -18,11 +18,12 @@ const userId = "10000000-0000-4000-8000-000000000001";
 
 try {
   const store = new PostgresExecutionStageStore({ pool });
-  const claimed = await store.claimStage({
+  const claimed = await store.claimStageAttempt({
     executionRunId: runId,
     userId,
     stageId: "cancel-race",
     workerId: "ci-cancel-race-worker",
+    idempotencyKey: "ci-cancel-race-attempt-0002",
     leaseMs: 30000
   });
   assert.equal(claimed.status, "running");
@@ -43,10 +44,11 @@ try {
       [runId, userId]
     );
 
-    completion = store.completeStage({
+    completion = store.completeStageAttempt({
       executionRunId: runId,
       userId,
       stageId: "cancel-race",
+      attemptId: claimed.id,
       workerId: "ci-cancel-race-worker",
       leaseToken: claimed.leaseToken,
       resultRef: "ci://cancel-race/result",
@@ -72,12 +74,23 @@ try {
   assert.equal(stages[0].leaseToken, null);
   assert.equal(stages[0].checkpointId, null);
 
+  const attempts = await pool.query(
+    "SELECT status,worker_id,lease_token,lease_expires_at,checkpoint_id FROM task_execution_stage_attempts WHERE id=$1 AND execution_run_id=$2 AND user_id=$3",
+    [claimed.id, runId, userId]
+  );
+  assert.equal(attempts.rows.length, 1);
+  assert.equal(attempts.rows[0].status, "cancelled");
+  assert.equal(attempts.rows[0].worker_id, null);
+  assert.equal(attempts.rows[0].lease_token, null);
+  assert.equal(attempts.rows[0].lease_expires_at, null);
+  assert.equal(attempts.rows[0].checkpoint_id, null);
+
   const run = await pool.query(
     "SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2",
     [runId, userId]
   );
   assert.equal(run.rows[0].status, "cancelling");
-  process.stdout.write("Actual PostgresExecutionStageStore cancellation race: completion fenced, stage cancelled, no checkpoint issued.\\n");
+  process.stdout.write("Actual PostgreSQL cancellation race: durable attempt completion fenced, attempt and stage cancelled, no checkpoint issued.\\n");
 } finally {
   await pool.end();
 }
