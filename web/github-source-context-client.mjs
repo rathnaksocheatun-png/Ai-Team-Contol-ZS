@@ -3,9 +3,9 @@ export function createGitHubSourceContextClient(){
  return Object.freeze({
   preview:async({accountId,repositoryId,repositoryFullName,ref,selectedPaths})=>{
    if(typeof accountId!=="string"||!accountId||typeof repositoryId!=="string"||!repositoryId)throw Error("Choose a GitHub account and repository first.");
+   const headers=await csrfHeaders({"Content-Type":"application/json"});
    let response;
    try{
-    const headers=await csrfHeaders({"Content-Type":"application/json"});
     response=await fetch("/api/github/accounts/"+encodeURIComponent(accountId)+"/repositories/"+encodeURIComponent(repositoryId)+"/source-context/preview",{
      method:"POST",credentials:"same-origin",headers,
      body:JSON.stringify({repositoryFullName,ref,selectedPaths,acknowledgedSourceSharing:true})
