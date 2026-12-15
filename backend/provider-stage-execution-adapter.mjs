@@ -55,7 +55,7 @@ export function createProviderStageExecutionAdapter({
     userId,executionRunId,stageId,attemptId:attempt.id,providerProfileId:profile.id,
     providerId:profile.providerId,model:profile.model,billingMode:attempt.billingMode,content:output.content
    });
-   if(!saved||saved.resultRef!==saved.resultRef||typeof saved.resultRef!=="string"||!saved.resultRef.trim()||
+   if(!saved||typeof saved.resultRef!=="string"||!saved.resultRef.trim()||
       typeof saved.outputDigest!=="string"||! /^[a-f0-9]{64}$/i.test(saved.outputDigest))throw new Error("Encrypted artifact store did not return a verified result reference and digest.");
    return Object.freeze({status:"success",resultRef:saved.resultRef,outputDigest:saved.outputDigest});
   }catch(error){
