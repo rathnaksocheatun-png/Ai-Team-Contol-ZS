@@ -42,7 +42,7 @@ function fixture({ storageFailure = false, metadataFailure = false } = {}) {
       return { stored: true, ownerUserId: input.ownerUserId, fileId: input.fileId, sha256: input.expectedSha256, byteLength: input.bytes.byteLength, encrypted: true, storageKey: "opaque-storage-key", keyVersion: "key-v1", algorithm: "AEAD" };
     }
   };
-  return { api: createOfficeFileUploadApi({ quarantineRepository, storage }), rows };
+  return { api: createOfficeFileUploadApi({ quarantineRepository, storage, featureAccess: async ({userId,featureKey}) => userId === ownerUserId && featureKey === "design_slide" }), rows };
 }
 
 test("requires authenticated identity and ignores any client-supplied owner", async () => {
