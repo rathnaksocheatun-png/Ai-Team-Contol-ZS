@@ -46,7 +46,7 @@ test("creates a capability bound to approved plan, run, stage, attempt, checkpoi
 });
 
 test("rejects forged adapter evidence and evidence from a different owner or profile",async()=>{
- await assert.rejects(()=>Promise.resolve(intent({evidenceId:"forged"})),/genuine provider-adapter failure evidence/);
+ assert.throws(()=>intent({evidenceId:"forged"}),/genuine provider-adapter failure evidence/);
  const e=await evidence();
  assert.throws(()=>intent(e,{userId:"99999999-9999-4999-8999-999999999999"}),/does not match the trusted execution context/);
  assert.throws(()=>intent(e,{providerProfileId:backupId}),/does not match the trusted execution context/);
