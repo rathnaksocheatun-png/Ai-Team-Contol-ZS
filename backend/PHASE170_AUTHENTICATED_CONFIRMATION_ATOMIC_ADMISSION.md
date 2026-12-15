@@ -1,6 +1,6 @@
 # Phase 170 — Authenticated Confirmation API Uses Atomic Admission
 
-Status: API layer now requires and calls the atomic admission store. Production runtime composition and worker authorization remain separate release gates.
+Status: API layer and production runtime composition use the atomic admission store. Worker authorization is implemented in Phase 171; exact-head CI remains the validation gate.
 
 ## Changes
 
@@ -15,8 +15,8 @@ Status: API layer now requires and calls the atomic admission store. Production 
 
 ## Remaining integration work
 
-- The HTTP server accepts an injected `executionApi`; the deployment/application composition that constructs this API must inject the PostgreSQL admission store and authoritative entitlement reader. If it does not, API construction fails closed.
-- Disable legacy queue admission entry points and require durable admitted authorization on every worker claim.
+- Production runtime now injects the PostgreSQL admission store and authoritative Build entitlement reader.
+- Legacy queue admission is disabled, and Phase 171 enforces durable admitted authorization at worker claim, heartbeat, and finish.
 - Add actual HTTP-server integration tests for origin, CSRF, authentication, owner isolation, transaction rollback, and response semantics.
 - Add failure injection at each transactional write and race cancellation against admission using two independent PostgreSQL sessions.
 
