@@ -93,14 +93,21 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
    if(!runRow.rows?.length||runRow.rows[0].status!=="running")throw new Error("Run is not active for a stage attempt.");
+   const replay=await c.query("SELECT *,(lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE",[owner,key]);
+   if(replay.rows?.length){
+    const prior=replay.rows[0];
+    if(prior.execution_run_id!==run||prior.stage_id!==stageIdValue||prior.worker_id!==worker||prior.status!=="running"||prior.lease_active!==true)throw new Error("Idempotency key was already used by a different or terminal provider attempt.");
+    await c.query("COMMIT");
+    return Object.freeze({id:prior.id,executionRunId:run,userId:owner,stageId:stageIdValue,attemptNumber:prior.attempt_number,role:prior.role,providerProfileId:prior.provider_profile_id,billingMode:prior.billing_mode,attemptKind:prior.attempt_kind,retryOfAttemptId:prior.retry_of_attempt_id??null,status:"running",workerId:worker,leaseToken:prior.lease_token,leaseExpiresAt:new Date(prior.lease_expires_at).toISOString()});
+   }
    const stageResult=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 FOR UPDATE",[run,owner,stageIdValue]);
    const stage=stageResult.rows?.[0];
    if(!stage||!["pending","failed","running"].includes(stage.status))throw new Error("Logical stage is not eligible for an attempt.");
-   const latestResult=await c.query("SELECT * FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE",[run,owner,stageIdValue]);
+   const latestResult=await c.query("SELECT *, (lease_expires_at>now()) AS lease_active FROM task_execution_stage_attempts WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE",[run,owner,stageIdValue]);
    let previous=latestResult.rows?.[0]??null,attemptKind="initial";
    if(previous){
     if(previous.status==="running"){
-     if(new Date(previous.lease_expires_at).getTime()>Date.now())throw new Error("A provider attempt is already running with an unexpired lease.");
+     if(previous.lease_active===true)throw new Error("A provider attempt is already running with an unexpired lease.");
      const abandoned=await c.query("UPDATE task_execution_stage_attempts SET status='abandoned',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,finished_at=now(),updated_at=now() WHERE id=$1 AND status='running' AND lease_expires_at<=now() RETURNING id",[previous.id]);
      if(!abandoned.rows?.length)throw new Error("Expired provider attempt changed before lease reclaim.");
      attemptKind="lease_reclaim";
@@ -236,6 +243,7 @@ export class PostgresExecutionStageStore {
    await c.query("BEGIN");
    const state=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 FOR UPDATE",[run,owner]);
    if(!state.rows?.length||!["cancelling","cancelled"].includes(state.rows[0].status))throw new Error("Run cancellation must be recorded before cancelling stages.");
+   await c.query("UPDATE task_execution_stage_attempts a SET status='cancelled',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,finished_at=now(),updated_at=now() FROM task_execution_stages s WHERE a.execution_run_id=$1 AND a.user_id=$2 AND a.stage_id=s.stage_id AND s.execution_run_id=$1 AND s.user_id=$2 AND s.status='running' AND a.status='running'",[run,owner]);
    const r=await c.query("UPDATE task_execution_stages SET status='cancelled',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND status IN ('pending','running') RETURNING stage_id",[run,owner]);
    await c.query("COMMIT");
    return Object.freeze({cancelledCount:r.rows?.length??0});
