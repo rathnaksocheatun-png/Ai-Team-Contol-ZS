@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { PostgresExecutionAdmissionStore } from "../postgres-execution-admission-store.mjs";
+import { PostgresExecutionQueueStore } from "../postgres-execution-queue-store.mjs";
 import { PostgresExecutionConfirmationStore } from "../postgres-execution-confirmation-store.mjs";
 import { createExecutionConfirmationApi } from "../execution-confirmation-api.mjs";
 
@@ -111,6 +112,43 @@ try {
     [state.rows[0].status,state.rows[0].auth_count,state.rows[0].outbox_count,state.rows[0].challenge_count],
     ["queued",1,1,0]
   );
+
+  // Real PostgreSQL worker authorization: valid admission may be claimed.
+  const queueStore = new PostgresExecutionQueueStore({ pool });
+  const claimed = await queueStore.claimNext({ workerId: "ci-worker-auth-valid" });
+  assert.equal(claimed?.id, runId);
+  assert.equal(claimed?.status, "running");
+  assert.ok(await queueStore.heartbeat({ runId, workerId: "ci-worker-auth-valid" }));
+
+  // Revocation fences subsequent heartbeats and prevents completion.
+  await pool.query(
+    `UPDATE task_execution_authorizations SET status='revoked'
+     WHERE execution_run_id=$1 AND user_id=$2`,
+    [runId, ownerId]
+  );
+  assert.equal(await queueStore.heartbeat({ runId, workerId: "ci-worker-auth-valid" }), null);
+  const revokedState = await pool.query(
+    "SELECT status,worker_id FROM task_execution_runs WHERE id=$1 AND user_id=$2",
+    [runId, ownerId]
+  );
+  assert.equal(revokedState.rows[0].status, "cancelled");
+  assert.equal(revokedState.rows[0].worker_id, null);
+  assert.equal(await queueStore.finish({ runId, workerId: "ci-worker-auth-valid", success: true }), null);
+
+  // A queued legacy row without durable authorization is failed closed.
+  const missingAuthorizationRunId = await createPendingRun();
+  await pool.query(
+    "UPDATE task_execution_runs SET status='queued' WHERE id=$1 AND user_id=$2",
+    [missingAuthorizationRunId, ownerId]
+  );
+  assert.equal(await queueStore.claimNext({ workerId: "ci-worker-missing-auth" }), null);
+  const missingAuthorizationState = await pool.query(
+    "SELECT status,failure_code FROM task_execution_runs WHERE id=$1 AND user_id=$2",
+    [missingAuthorizationRunId, ownerId]
+  );
+  assert.equal(missingAuthorizationState.rows[0].status, "failed");
+  assert.equal(missingAuthorizationState.rows[0].failure_code, "execution_authorization_invalid");
+
 
   // Cancellation that commits first must reject admission without consuming
   // the challenge or creating partial authorization/outbox rows.
