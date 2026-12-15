@@ -123,7 +123,7 @@ function updateSourceSelectionSummary(){
   const item=selectedSourceFiles.get(path),row=document.createElement("div");row.className="source-browser-selected-item";
   const details=document.createElement("span");details.className="source-browser-selected-name";details.textContent=path+" · "+item.size.toLocaleString()+" B";
   const remove=document.createElement("button");remove.type="button";remove.className="source-browser-remove";remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+path+" from selected source files");
-  remove.addEventListener("click",()=>{selectedSourceFiles.delete(path);clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();if(sourceBrowserFolder===path.split("/").slice(0,-1).join("/"))renderSourceBrowser({path:sourceBrowserFolder,repositoryFullName:selectedRepository,branch:sourceBrowserCommit.textContent,ref:sourceRef.value,entries:[]});});
+  remove.addEventListener("click",()=>{selectedSourceFiles.delete(path);const visibleCheckbox=[...sourceBrowserList.querySelectorAll('input[type="checkbox"]')].find(input=>input.dataset.sourcePath===path);if(visibleCheckbox)visibleCheckbox.checked=false;clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();});
   row.append(details,remove);sourceBrowserSelectedList.append(row);
  }
  updateSourcePreviewButton();
@@ -146,7 +146,7 @@ function renderSourceBrowser(result){
  if(!result.entries.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No supported folders or source files in this folder.";sourceBrowserList.append(empty);}
  for(const entry of result.entries){
   if(entry.type==="directory"){const button=document.createElement("button");button.type="button";button.className="source-browser-entry";button.textContent="📁 "+entry.name;button.addEventListener("click",()=>browseSourceFolder(entry.path,result.ref));sourceBrowserList.append(button);continue;}
-  const label=document.createElement("label");label.className="source-browser-entry";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=selectedSourceFiles.has(entry.path);
+  const label=document.createElement("label");label.className="source-browser-entry";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.dataset.sourcePath=entry.path;checkbox.checked=selectedSourceFiles.has(entry.path);
   checkbox.addEventListener("change",()=>{if(checkbox.checked){const nextCount=selectedSourceFiles.size+1,nextBytes=[...selectedSourceFiles.values()].reduce((sum,item)=>sum+item.size,0)+entry.size;if(nextCount>12||nextBytes>128*1024){checkbox.checked=false;sourceStatus.textContent=nextCount>12?"Select no more than 12 files.":"Selected files exceed the 128 KiB total limit.";return;}selectedSourceFiles.set(entry.path,{size:entry.size,name:entry.name});}else selectedSourceFiles.delete(entry.path);clearSourcePreview("Selected source files changed. Preview them again before review.");updateSourceSelectionSummary();});
   const name=document.createElement("span");name.className="entry-name";name.textContent="📄 "+entry.name;const size=document.createElement("span");size.className="entry-size";size.textContent=entry.size.toLocaleString()+" B";label.append(checkbox,name,size);sourceBrowserList.append(label);
  }
