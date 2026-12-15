@@ -273,7 +273,7 @@ test("completeStageAttempt commits attempt result and logical-stage checkpoint t
   calls.push({sql,params});
   if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
   if(sql.includes("SELECT * FROM task_execution_stages")&&sql.includes("status='running'"))return{rows:[runningStage]};
-  if(sql.includes("FROM task_execution_stage_attempts WHERE execution_run_id"))return{rows:[runningAttempt]};
+  if(sql.includes("FROM task_execution_stage_attempts WHERE id=$1"))return{rows:[runningAttempt]};
   if(sql.includes("SELECT active_profile_id,billing_mode FROM task_provider_assignments"))return{rows:[{active_profile_id:backupProfile,billing_mode:"free_tier"}]};
   if(sql.includes("UPDATE task_execution_stage_attempts SET status='succeeded'"))return{rows:[{...runningAttempt,status:"succeeded"}]};
   if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completedStage]};
