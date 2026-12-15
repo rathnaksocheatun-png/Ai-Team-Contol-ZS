@@ -30,5 +30,8 @@ export function createProductionProviderExecutionAdapters({
  const executeAttempt=createProviderStageExecutionAdapter({
   profileStore,gateway,artifactStore,stageStore,buildPrompt,selectBackupProfile
  });
- return Object.freeze({stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,workerActivation:"disabled"});
+ const reconcileProviderAssignments=probePreferred===null?null:createPreferredProviderRecoveryAdapter({
+  profileStore,failoverStore,stageStore,probePreferred
+ });
+ return Object.freeze({stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,reconcileProviderAssignments,workerActivation:"disabled"});
 }
