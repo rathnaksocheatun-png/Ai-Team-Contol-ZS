@@ -71,7 +71,7 @@ jobs:
       - name: Install pinned PostgreSQL Node.js client for integration tests
         working-directory: backend
         run: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
-      - name: Verify atomic authorization, entitlement, queue transition, and outbox admission on actual PostgreSQL
+      - name: Verify HTTP confirmation, atomic authorization, entitlement, worker fences, queue transition, and outbox on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-atomic-admission.mjs
       - name: Test actual PostgreSQL confirmation replay and owner binding; atomic admission is covered by its dedicated integration test
