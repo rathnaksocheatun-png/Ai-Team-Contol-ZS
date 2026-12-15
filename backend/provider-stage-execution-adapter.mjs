@@ -74,13 +74,14 @@ export function createProviderStageExecutionAdapter({
     p.id!==profile.id&&p.providerId!==profile.providerId&&PROVIDERS.has(p.providerId));
    const backup=await selectBackupProfile({userId,executionRunId,stageId,role:stage.role,billingMode:attempt.billingMode,
     currentProfile:profile,candidates:Object.freeze(candidates.slice()),binding});
-   if(!backup||!candidates.some(p=>p.id===backup.id)||backup.billingMode!==attempt.billingMode||
-      backup.providerId===profile.providerId||backup.id===profile.id)throw new Error("No explicitly selected ready backup profile exists in the same billing mode.");
+   const selectedBackup=candidates.find(p=>p.id===backup?.id);
+   if(!selectedBackup||selectedBackup.billingMode!==attempt.billingMode||
+      selectedBackup.providerId===profile.providerId||selectedBackup.id===profile.id)throw new Error("No explicitly selected ready backup profile exists in the same billing mode.");
    const intent=createOrchestratorBoundProviderFailureIntent({
     evidence,userId,taskId:binding.taskId,executionRunId,planDigest:binding.planDigest,stageId,
     attemptId:attempt.id,checkpointId:binding.checkpoint.id,role:stage.role,providerProfileId:profile.id,
     providerId:profile.providerId,billingMode:attempt.billingMode,assignmentVersion:binding.assignmentVersion,
-    nextProfileId:backup.id,correlationId:randomUUID()
+    nextProfileId:selectedBackup.id,correlationId:randomUUID()
    });
    const recorded=await stageStore.failStageWithProviderEvidence({
     executionRunId,userId,stageId,workerId:attempt.workerId,leaseToken:attempt.leaseToken,failoverIntent:intent
