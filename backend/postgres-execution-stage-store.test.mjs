@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {PostgresExecutionStageStore} from "./postgres-execution-stage-store.mjs";
 import {AIProviderAdapter} from "./ai-provider-adapters.mjs";
 import {createProviderFailureEvidence} from "./provider-failure-evidence.mjs";
+import {createOrchestratorBoundProviderFailureIntent} from "./provider-failure-orchestrator-binding.mjs";
 
 const user="11111111-1111-4111-8111-111111111111";
 const run="22222222-2222-4222-8222-222222222222";
