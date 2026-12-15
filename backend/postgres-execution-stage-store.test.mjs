@@ -102,3 +102,27 @@ test("invalid stage definitions and billing-unrelated malformed inputs fail befo
  await assert.rejects(()=>store.createStages({executionRunId:run,userId:user,stages:[{stageId:"plan",sequenceNo:1,role:"root",providerProfileId:profile,idempotencyKey:"stage-idempotency-001"}]}),/role/);
  assert.equal(connected,false);
 });
+
+test("stage completion and failover outbox intent commit atomically",async()=>{
+ const completed={...base,status:"completed",role:"planner",worker_id:null,lease_token:null,lease_expires_at:null,result_ref:"results/opaque/2",output_digest:digest,checkpoint_id:"77777777-7777-4777-8777-777777777777",completed_at:"2026-12-15T11:05:00Z"};
+ const {pool,calls}=poolFor(sql=>{
+  if(sql.includes("SELECT status FROM task_execution_runs"))return{rows:[{status:"running"}]};
+  if(sql.includes("UPDATE task_execution_stages SET status='completed'"))return{rows:[completed]};
+  if(sql.includes("INSERT INTO task_provider_failover_outbox"))return{rows:[]};
+  return{rows:[]};
+ });
+ const result=await new PostgresExecutionStageStore({pool}).completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/2",outputDigest:digest,failoverIntent:{nextProfileId:"88888888-8888-4888-8888-888888888888",reason:"rate_limited",correlationId:"failover-intent-0001",expectedAssignmentVersion:1}});
+ const outbox=calls.find(x=>x.sql.includes("INSERT INTO task_provider_failover_outbox"));
+ assert.ok(outbox);
+ assert.equal(outbox.params[3],"planner");
+ assert.equal(outbox.params[5],result.checkpoint.id);
+ assert.equal(result.outboxEvent.status,"pending");
+ assert.ok(calls.indexOf(outbox)>calls.findIndex(x=>x.sql.includes("UPDATE task_execution_stages SET status='completed'")));
+ assert.equal(calls.at(-1).sql,"COMMIT");
+});
+test("malformed failover intent is rejected before database access",async()=>{
+ let connected=false;
+ const store=new PostgresExecutionStageStore({pool:{async connect(){connected=true;},async query(){}}});
+ await assert.rejects(()=>store.completeStage({executionRunId:run,userId:user,stageId:"plan",workerId:"worker-a",leaseToken:token,resultRef:"results/opaque/3",outputDigest:digest,failoverIntent:{nextProfileId:"not-a-uuid",reason:"rate_limited",correlationId:"bad-intent-000001",expectedAssignmentVersion:1}}),/nextProfileId must be a UUID/);
+ assert.equal(connected,false);
+});
