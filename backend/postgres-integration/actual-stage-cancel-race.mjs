@@ -56,6 +56,8 @@ try {
       [runId, userId]
     );
 
+    // Attach handlers immediately so expected cancellation errors cannot
+    // become unhandled rejections while the run-row lock is held.
     completion = store.completeStageAttempt({
       executionRunId: runId,
       userId,
@@ -65,7 +67,7 @@ try {
       leaseToken: claimed.leaseToken,
       resultRef: "ci://cancel-race/result",
       outputDigest: "c".repeat(64)
-    });
+    }).then(value => ({ value }), error => ({ error }));
     retry = store.claimStageAttempt({
       executionRunId: runId,
       userId,
@@ -73,7 +75,7 @@ try {
       workerId: "ci-cancel-retry-worker",
       idempotencyKey: "ci-cancel-race-retry-0002",
       leaseMs: 30000
-    });
+    }).then(value => ({ value }), error => ({ error }));
 
     await cancellation.query("SELECT pg_sleep(0.2)");
     await cancellation.query("COMMIT");
