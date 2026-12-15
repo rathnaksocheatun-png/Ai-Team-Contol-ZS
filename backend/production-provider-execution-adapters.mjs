@@ -1,0 +1,32 @@
+import {PostgresExecutionStageStore} from "./postgres-execution-stage-store.mjs";
+import {PostgresProviderFailoverStore} from "./postgres-provider-failover-store.mjs";
+import {PostgresExecutionArtifactMetadataStore} from "./postgres-execution-artifact-metadata-store.mjs";
+import {createEncryptedExecutionArtifactStore} from "./encrypted-execution-artifact-store.mjs";
+import {createProviderStageExecutionAdapter} from "./provider-stage-execution-adapter.mjs";
+
+/**
+ * Constructs trusted provider-stage dependencies without starting a worker,
+ * queue poller, provider request, or scheduler. The caller must supply private
+ * object storage, envelope encryption, approved prompt construction, and a
+ * same-billing-mode backup policy.
+ */
+export function createProductionProviderExecutionAdapters({
+ pool,profileStore,gateway,artifactDriver,artifactEnvelopeCrypto,
+ buildPrompt,selectBackupProfile,maxArtifactBytes=400*1024
+}={}){
+ if(!pool||typeof pool.connect!=="function")throw new TypeError("A transactional PostgreSQL pool is required.");
+ if(!profileStore||typeof profileStore.get!=="function"||typeof profileStore.list!=="function")throw new TypeError("An owner-scoped provider profile store is required.");
+ if(!gateway||typeof gateway.generate!=="function")throw new TypeError("A trusted provider gateway is required.");
+ if(Boolean(artifactDriver)!==Boolean(artifactEnvelopeCrypto))throw new TypeError("Private artifact driver and envelope crypto must be supplied together.");
+ if(!artifactDriver||!artifactEnvelopeCrypto)throw new Error("Private encrypted execution artifact storage is not configured.");
+ const stageStore=new PostgresExecutionStageStore({pool});
+ const failoverStore=new PostgresProviderFailoverStore({pool});
+ const metadataStore=new PostgresExecutionArtifactMetadataStore({pool});
+ const artifactStore=createEncryptedExecutionArtifactStore({
+  driver:artifactDriver,envelopeCrypto:artifactEnvelopeCrypto,metadataStore,maxBytes:maxArtifactBytes
+ });
+ const executeAttempt=createProviderStageExecutionAdapter({
+  profileStore,gateway,artifactStore,stageStore,buildPrompt,selectBackupProfile
+ });
+ return Object.freeze({stageStore,failoverStore,metadataStore,artifactStore,executeAttempt,workerActivation:"disabled"});
+}
