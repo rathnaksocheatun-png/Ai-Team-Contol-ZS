@@ -49,7 +49,8 @@ export function reviewMigrationCatalog(migrations) {
     { file: "025_failover_failed_stage_binding.sql", prior: "024_approved_plan_failover_binding.sql", object: "task_provider_failover_outbox" },
     { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" },
     { file: "027_private_train_ai_isolation.sql", prior: "001_initial_schema.sql", object: "app_users" },
-    { file: "028_provider_failover_retry_budget.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" }
+    { file: "028_provider_failover_retry_budget.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
+    { file: "033_atomic_execution_admission.sql", prior: "032_preserve_task_description.sql", object: "task_execution_runs" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -87,7 +88,11 @@ export function reviewMigrationCatalog(migrations) {
     { file: "027_private_train_ai_isolation.sql", fragment: "CREATE TRIGGER personal_ai_training_identity_guard" },
     { file: "028_provider_failover_retry_budget.sql", fragment: "ADD COLUMN max_provider_failovers INTEGER NOT NULL DEFAULT 1" },
     { file: "028_provider_failover_retry_budget.sql", fragment: "ADD COLUMN provider_failover_count INTEGER NOT NULL DEFAULT 0" },
-    { file: "028_provider_failover_retry_budget.sql", fragment: "CHECK (provider_failover_count <= max_provider_failovers)" }
+    { file: "028_provider_failover_retry_budget.sql", fragment: "CHECK (provider_failover_count <= max_provider_failovers)" },
+    { file: "033_atomic_execution_admission.sql", fragment: "CREATE TABLE task_execution_authorizations" },
+    { file: "033_atomic_execution_admission.sql", fragment: "FOREIGN KEY (execution_run_id,user_id) REFERENCES task_execution_runs(id,user_id) ON DELETE CASCADE" },
+    { file: "033_atomic_execution_admission.sql", fragment: "CREATE TABLE task_execution_admission_outbox" },
+    { file: "033_atomic_execution_admission.sql", fragment: "event_type TEXT NOT NULL CHECK (event_type='execution.admitted')" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
