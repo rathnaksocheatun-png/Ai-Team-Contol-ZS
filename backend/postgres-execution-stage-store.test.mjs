@@ -459,3 +459,27 @@ test("terminal failure recorder rejects failover categories before database acce
  await assert.rejects(()=>store.failStageAttempt({executionRunId:run,userId:user,stageId:"plan",attemptId:"55555555-5555-4555-8555-555555555555",workerId:"worker-a",leaseToken:token,failureCategory:"rate_limited"}),/non-failover terminal/);
  assert.equal(connected,false);
 });
+
+ 
+test("provider failure binding context is read only and bound to exact approved attempt and checkpoint",async()=>{
+ const calls=[];
+ const contextRow={task_id:approvalBinding.task_id,plan_sha256:digest,approval_id:approvalId,approved_plan_sha256:digest,stage_id:"plan-next",role:"planner",sequence_no:2,provider_profile_id:profile,attempt_id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",billing_mode:"free_tier",provider_id:"openai",assignment_version:7,checkpoint_stage_id:"plan-first",checkpoint_id:"77777777-7777-4777-8777-777777777777"};
+ const {pool}=poolFor((sql,params)=>{calls.push({sql,params});return{rows:[contextRow]};});
+ const store=new PostgresExecutionStageStore({pool});
+ const context=await store.getProviderFailureBindingContext({executionRunId:run,userId:user,stageId:"plan-next",attemptId:contextRow.attempt_id,workerId:"worker-a",leaseToken:token});
+ assert.equal(context.userId,user);
+ assert.equal(context.taskId,approvalBinding.task_id);
+ assert.equal(context.planDigest,digest);
+ assert.equal(context.assignmentVersion,7);
+ assert.deepEqual(context.checkpoint,{stageId:"plan-first",id:"77777777-7777-4777-8777-777777777777"});
+ assert.deepEqual(calls[0].params,[run,user,"plan-next",contextRow.attempt_id,"worker-a",token]);
+ assert.ok(calls[0].sql.includes("a.invalidated_at IS NULL"));
+ assert.ok(calls[0].sql.includes("pa.active_profile_id=sa.provider_profile_id"));
+ assert.ok(calls[0].sql.includes("prior.status='completed'"));
+});
+
+test("provider failure binding context fails closed when no active exact attempt is found",async()=>{
+ const {pool}=poolFor(()=>({rows:[]}));
+ const store=new PostgresExecutionStageStore({pool});
+ await assert.rejects(()=>store.getProviderFailureBindingContext({executionRunId:run,userId:user,stageId:"plan",attemptId:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",workerId:"worker-a",leaseToken:token}),/No active owner-scoped/);
+});
