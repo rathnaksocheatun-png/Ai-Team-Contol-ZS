@@ -129,8 +129,8 @@ export class PostgresProviderFailoverStore {
     return (r.rows??[]).map(mapped);
   }
 
-  async listPendingOutboxForRun(userId,executionRunId,limit=32){
-    const owner=id(userId,"userId"),run=id(executionRunId,"executionRunId"),bounded=Math.min(Math.max(Number(limit)||32,1),32);
+  async listPendingOutboxForRun(userId,executionRunId,limit=128){
+    const owner=id(userId,"userId"),run=id(executionRunId,"executionRunId"),bounded=Math.min(Math.max(Number(limit)||128,1),128);
     const r=await this.pool.query("SELECT id,role,stage_id,created_at FROM task_provider_failover_outbox WHERE user_id=$1 AND execution_run_id=$2 AND status='pending' ORDER BY created_at,id LIMIT $3",[owner,run,bounded]);
     return (r.rows??[]).map(x=>Object.freeze({eventId:x.id,role:x.role,stageId:x.stage_id,createdAt:new Date(x.created_at).toISOString()}));
   }
