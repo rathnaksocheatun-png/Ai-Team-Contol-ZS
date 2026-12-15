@@ -27,7 +27,7 @@ function fixture({authorizationStatus="admitted",authorizationPlan=planDigest,au
    candidateAvailable=false;return{rows:[{...run,status:"running",worker_id:params[0],lease_expires_at:new Date(Date.now()+30000)}],rowCount:1};
   }
   if(sql.includes("WHERE id=$1 AND worker_id=$2")&&sql.includes("FOR UPDATE")){
-   return{rows:[{...run,status:params[2]?.includes?.("cancelling")?"cancelling":"running",worker_id:params[1],lease_expires_at:new Date(Date.now()+30000)}]};
+   return{rows:[{...run,status:params[2]?.[0]??"running",worker_id:params[1],lease_expires_at:new Date(Date.now()+30000)}]};
   }
   if(sql.includes("RETURNING id,lease_expires_at"))return{rows:[{id:"run-1",lease_expires_at:new Date(Date.now()+30000)}],rowCount:1};
   if(sql.includes("RETURNING id,status,attempt_count,failure_code,next_attempt_at"))return{rows:[{id:"run-1",status:"completed",attempt_count:1}],rowCount:1};
