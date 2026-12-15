@@ -27,3 +27,11 @@ test("production execution composition fails closed without private encrypted st
  assert.throws(()=>createProductionProviderExecutionAdapters(deps({artifactDriver:null,artifactEnvelopeCrypto:null})),/not configured/);
  assert.throws(()=>createProductionProviderExecutionAdapters(deps({artifactDriver:null})),/must be supplied together/);
 });
+
+
+test("production execution composition exposes preferred-provider recovery only when a trusted probe is injected",()=>{
+ const withRecovery=createProductionProviderExecutionAdapters(deps({probePreferred:async()=>({verified:false})}));
+ assert.equal(typeof withRecovery.reconcileProviderAssignments,"function");
+ const withoutRecovery=createProductionProviderExecutionAdapters(deps());
+ assert.equal(withoutRecovery.reconcileProviderAssignments,null);
+});
