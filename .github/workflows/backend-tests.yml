@@ -77,6 +77,9 @@ jobs:
       - name: Race stage completion against cancellation through the actual store
         working-directory: backend
         run: node postgres-integration/actual-stage-cancel-race.mjs
+      - name: Test actual PostgreSQL attempt idempotency, concurrent claims, and lease reclaim
+        working-directory: backend
+        run: node postgres-integration/actual-attempt-concurrency.mjs
       - name: Verify trusted provider failure boundary and failover through actual stores
         working-directory: backend
         run: node postgres-integration/actual-failure-boundary.mjs
