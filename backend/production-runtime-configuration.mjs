@@ -63,9 +63,9 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "OIDC_AUTHORIZATION_ENDPOINT") && !validHttpsUrl(env.OIDC_AUTHORIZATION_ENDPOINT)) invalid.push("OIDC_AUTHORIZATION_ENDPOINT");
   if (nonEmpty(env, "OIDC_REDIRECT_URI") && !validHttpsUrl(env.OIDC_REDIRECT_URI)) invalid.push("OIDC_REDIRECT_URI");
   if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 512) invalid.push("OIDC_CLIENT_ID");
-  if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.length < 16 || env.OIDC_CLIENT_SECRET.length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
+  if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.trim().length < 16 || env.OIDC_CLIENT_SECRET.trim().length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
   if (nonEmpty(env, "OIDC_AUDIENCE") && env.OIDC_AUDIENCE.trim().length > 256) invalid.push("OIDC_AUDIENCE");
-  if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && env.ADMIN_OIDC_SUBJECT.trim().length > 255) invalid.push("ADMIN_OIDC_SUBJECT");
+  if (nonEmpty(env, "ADMIN_OIDC_SUBJECT") && (env.ADMIN_OIDC_SUBJECT !== env.ADMIN_OIDC_SUBJECT.trim() || env.ADMIN_OIDC_SUBJECT.length > 255)) invalid.push("ADMIN_OIDC_SUBJECT");
   const safeMissing = Object.freeze([...missing]);
   const safeInvalid = Object.freeze([...new Set(invalid)]);
   return Object.freeze({

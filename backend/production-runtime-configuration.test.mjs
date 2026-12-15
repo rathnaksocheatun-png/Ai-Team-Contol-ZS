@@ -138,3 +138,16 @@ test("preflight rejects URL fragments to match production runtime validation", (
   assert.ok(report.invalid.includes("OIDC_REDIRECT_URI"));
   assert.equal(report.configured, false);
 });
+
+
+test("preflight matches runtime trimming rules for OIDC secrets and admin subject", () => {
+ const env = validEnv();
+ env.OIDC_CLIENT_SECRET = " " + "x".repeat(14) + " ";
+ assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("OIDC_CLIENT_SECRET"));
+ env.OIDC_CLIENT_SECRET = " " + "x".repeat(16) + " ";
+ assert.ok(!inspectProductionRuntimeConfiguration(env).invalid.includes("OIDC_CLIENT_SECRET"));
+ env.ADMIN_OIDC_SUBJECT = " admin-subject ";
+ assert.ok(inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
+ env.ADMIN_OIDC_SUBJECT = "admin-subject";
+ assert.ok(!inspectProductionRuntimeConfiguration(env).invalid.includes("ADMIN_OIDC_SUBJECT"));
+});
