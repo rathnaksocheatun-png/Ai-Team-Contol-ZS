@@ -67,6 +67,6 @@ The exact final audit commit must have a fresh successful GitHub Actions run. Ob
 - No staging or production deployment has been performed.
 - No paid resources or billing have been activated.
 
-## Final disposition
+## CI evidence and corrections\n\n- The first Phase 100 CI run (run 49448976584) executed 573 tests: 565 passed and 8 failed. Failures exposed migration SQL normalization, stable slide-order identity, DOCX table-cell assertion indexing, a not-yet-due queue test, missing text line mapping, CSV assertion handling, and two Phase 99 repository test assertions.\n- Source/tests were corrected for these findings. A fresh CI run on the corrected exact head is required; no passing result is claimed until GitHub Actions reports it.\n\n## Final disposition
 
 Phase 100 closes the current planned design/audit roadmap, not the product implementation. Continue only with explicitly scoped, reviewable work. PR #38 must remain Draft and unmerged; worker, live upload, and production deployment remain disabled.
