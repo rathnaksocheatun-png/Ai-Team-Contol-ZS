@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createExecutionPreflightApi} from "./execution-preflight-api.mjs";
 import {createHash} from "node:crypto";
 const task={id:"11111111-1111-4111-8111-111111111111",userId:"user-1",status:"approved",plan:"Approved plan",planDigest:createHash("sha256").update("Approved plan").digest("hex"),githubAccountId:"acct-1",repositoryId:"repo-1",repositoryFullName:"owner/repo"};
-const profiles=["openai","anthropic","google","deepseek"].map((providerId,i)=>({id:"p"+i,providerId,model:"test-model",status:"ready",enabled:true}));
+const profiles=["openai","anthropic","google","deepseek"].map((providerId,i)=>({id:"p"+i,providerId,model:"test-model",status:"ready",enabled:true,billingMode:"free_tier"}));
 const assignments=["planner","developer","reviewer","coordinator"].map((role,i)=>({role,profileId:"p"+i}));
 function fixture(overrides={}){const runs=[];const deps={taskStore:{async getForUser(uid,id){return uid==="user-1"&&id===task.id?task:null;}},runStore:{async createAwaitingRun(run){const saved={...run,status:"awaiting_execution_confirmation",cancelledAt:null};runs.push(saved);return saved;},async getForUser(){return null;},async cancelForUser(){return null;}},accountStore:{async getForUser(){return{id:"acct-1",revokedAt:null};}},accountApi:{async listRepositories(){return{status:200,body:{repositories:[{id:"repo-1",fullName:"owner/repo"}]}};}},profileStore:{async list(){return profiles;}},now:()=>1000,...overrides};return{api:createExecutionPreflightApi(deps),runs};}
 const request=(body={})=>({auth:{userId:"user-1"},params:{taskId:task.id},body:{planDigest:task.planDigest,githubAccountId:"acct-1",repositoryId:"repo-1",repositoryFullName:"owner/repo",assignments,...body}});
