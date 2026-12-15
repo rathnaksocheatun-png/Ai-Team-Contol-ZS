@@ -50,13 +50,19 @@ VALUES ('80000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-00000000
  '10000000-0000-4000-8000-000000000001','plan-failed-attempt',2,'planner',
  '60000000-0000-4000-8000-000000000001','ci-stage-failed-attempt-0003','failed',1,2,now());
 
-INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,status,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at,approval_id,approved_plan_sha256,failed_stage_id)
+INSERT INTO task_execution_stage_attempts(id,execution_run_id,user_id,stage_id,attempt_number,role,provider_profile_id,billing_mode,attempt_kind,idempotency_key,status,failure_category,failure_evidence_id,finished_at)
+VALUES ('80000000-0000-4000-8000-000000000006','70000000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000001','plan-failed-attempt',1,'planner',
+ '60000000-0000-4000-8000-000000000001','free_tier','initial','ci-attempt-failed-0006',
+ 'failed','rate_limited','b0000000-0000-4000-8000-000000000001',now());
+
+INSERT INTO task_provider_failover_outbox(id,execution_run_id,user_id,role,stage_id,checkpoint_id,expected_assignment_version,next_profile_id,reason_code,correlation_id,status,evidence_id,evidence_provider_id,evidence_profile_id,evidence_billing_mode,evidence_category,evidence_http_status,evidence_observed_at,approval_id,approved_plan_sha256,failed_stage_id,failed_attempt_id)
 VALUES ('a0000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',
  '10000000-0000-4000-8000-000000000001','planner','plan','90000000-0000-4000-8000-000000000001',1,
  '60000000-0000-4000-8000-000000000002','rate_limited','ci-outbox-correlation-0001','pending',
  'b0000000-0000-4000-8000-000000000001','openai','60000000-0000-4000-8000-000000000001',
  'free_tier','rate_limited',429,now(),'40000000-0000-4000-8000-000000000001',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','plan-failed-attempt');
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','plan-failed-attempt','80000000-0000-4000-8000-000000000006');
 
 DO $$
 BEGIN
@@ -125,3 +131,9 @@ VALUES ('80000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-00000000
  '10000000-0000-4000-8000-000000000001','provider-failure-attempt',2,'planner',
  '60000000-0000-4000-8000-000000000001','ci-provider-failure-attempt-0005','running',1,2,
  'ci-provider-failure-worker','90000000-0000-4000-8000-000000000005',now()+interval '1 minute',now(),now());
+
+INSERT INTO task_execution_stage_attempts(id,execution_run_id,user_id,stage_id,attempt_number,role,provider_profile_id,billing_mode,attempt_kind,idempotency_key,status,worker_id,lease_token,lease_expires_at)
+VALUES ('80000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000003',
+ '10000000-0000-4000-8000-000000000001','provider-failure-attempt',1,'planner',
+ '60000000-0000-4000-8000-000000000001','free_tier','initial','ci-attempt-running-0007',
+ 'running','ci-provider-failure-worker','90000000-0000-4000-8000-000000000005',now()+interval '1 minute');
