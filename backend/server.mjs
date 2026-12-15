@@ -127,7 +127,7 @@ async function dispatchSourceBrowserRoute(request,response,{api,authenticate,all
  if(!match)return false;
  if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
  if(!api||typeof api.browse!=="function"||typeof authenticate!=="function"){sendJson(response,503,{error:"source_browser_unavailable"});return true;}
- if(!browserOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
  if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
  try{
   await authenticate(request);
