@@ -65,19 +65,19 @@ async function loadProviders(){
   manage.disabled=allProviderProfiles.length===0;
   const ready=allProviderProfiles.filter(p=>p.enabled&&p.status==="ready");
   providerProfiles=ready;
-  const planReady=ready;
+  const planReady=ready.filter(p=>p.billingMode==="free_tier");
   setOptions(byId("provider-profile-select"),planReady.length?"Choose a verified AI provider":"No verified AI provider available",planReady,p=>p.id,p=>p.providerId+" · "+p.model+" · "+p.billingMode);
-  byId("provider-profile-select").disabled=planReady.length===0;byId("plan-task-button").disabled=planReady.length===0;
+  byId("provider-profile-select").disabled=planReady.length===0;updatePlanButton();
   refreshGenerationChoices();
   const auth=authStatus?.textContent??"";
   const enabled=auth==="Signed in";
   for(const id of ["provider-add-button","provider-key","provider-billing-mode"])byId(id).disabled=!enabled;
-  status.textContent="Loaded "+allProviderProfiles.length+" provider profile(s). Credentials remain server-side.";
+  status.textContent="Loaded "+allProviderProfiles.length+" provider profile(s). Paid planning remains blocked until trusted server-side adult approval is configured.";
  }catch(error){
   allProviderProfiles=[];providerProfiles=[];setOptions(manage,"Provider service unavailable",[],p=>p.id,p=>p.providerId);manage.disabled=true;
   for(const id of ["provider-add-button","provider-key","provider-billing-mode","provider-choice"])byId(id).disabled=true;
   setOptions(byId("provider-profile-select"),"Sign in and connect a verified provider",[],p=>p.id,p=>p.providerId);
-  byId("provider-profile-select").disabled=true;byId("plan-task-button").disabled=true;refreshGenerationChoices();
+  byId("provider-profile-select").disabled=true;updatePlanButton();refreshGenerationChoices();
   status.textContent=error.message+" The provider backend may still be disabled.";
  }
 }
@@ -105,7 +105,15 @@ byId("github-refresh-button").addEventListener("click",loadAccounts);
 accountSelect.addEventListener("change",async()=>{selectedAccountId=accountSelect.value;selectedRepositoryId="";selectedRepository="";await loadRepositories(selectedAccountId);});
 repositorySelect.addEventListener("change",()=>{const repo=availableRepositories.find(x=>x.id===repositorySelect.value);selectedRepositoryId=repo?.id??"";selectedRepository=repo?.fullName??"";updateSelectionSummary();});
 byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
-byId("plan-task-button").addEventListener("click",async()=>{const prompt=byId("task").value.trim(),providerProfileId=byId("provider-profile-select").value;if(!selectedAccountId||!selectedRepositoryId||!selectedRepository){statusEl.textContent="Choose a GitHub account and repository first.";byId("github-connect").scrollIntoView({behavior:"smooth"});return;}if(!prompt){statusEl.textContent="Describe the task first.";byId("task").focus();return;}if(!providerProfileId){statusEl.textContent="Choose a verified AI provider first.";return;}const button=byId("plan-task-button");button.disabled=true;statusEl.textContent="Generating a draft plan only. No repository files will be changed.";try{currentTask=await taskApi.createPlan({prompt,projectType:byId("build-project-type").value,providerProfileId,githubAccountId:selectedAccountId,repositoryId:selectedRepositoryId,repositoryFullName:selectedRepository});byId("plan-preview").value=currentTask.plan;byId("plan-preview-wrap").hidden=false;byId("approve-plan-button").disabled=false;byId("approve").checked=false;statusEl.textContent="Draft plan created. Review it carefully; nothing has been executed.";addActivity("Draft plan created for "+currentTask.repositoryFullName+". No code changes or jobs started.");}catch(error){statusEl.textContent=error.message;}finally{button.disabled=providerProfiles.length===0;}});
+function updatePlanButton(){
+ const selected=providerProfiles.find(p=>p.id===byId("provider-profile-select").value);
+ const acknowledged=byId("plan-free-tier-ack").checked;
+ byId("plan-task-button").disabled=!selected||selected.billingMode!=="free_tier"||!acknowledged;
+}
+byId("provider-profile-select").addEventListener("change",updatePlanButton);
+byId("plan-free-tier-ack").addEventListener("change",updatePlanButton);
+
+byId("plan-task-button").addEventListener("click",async()=>{const prompt=byId("task").value.trim(),providerProfileId=byId("provider-profile-select").value;if(!selectedAccountId||!selectedRepositoryId||!selectedRepository){statusEl.textContent="Choose a GitHub account and repository first.";byId("github-connect").scrollIntoView({behavior:"smooth"});return;}if(!prompt){statusEl.textContent="Describe the task first.";byId("task").focus();return;}if(!providerProfileId){statusEl.textContent="Choose a verified Free tier AI provider first.";return;}const selectedProfile=providerProfiles.find(p=>p.id===providerProfileId);if(!selectedProfile||selectedProfile.billingMode!=="free_tier"){statusEl.textContent="Paid planning is blocked until trusted server-side adult approval is configured.";return;}if(!byId("plan-free-tier-ack").checked){statusEl.textContent="Confirm that you understand Free tier may still incur charges.";return;}const button=byId("plan-task-button");button.disabled=true;statusEl.textContent="Generating a draft plan only. No repository files will be changed.";try{currentTask=await taskApi.createPlan({prompt,projectType:byId("build-project-type").value,providerProfileId,billingMode:"free_tier",acknowledgedFreeTierRisk:true,githubAccountId:selectedAccountId,repositoryId:selectedRepositoryId,repositoryFullName:selectedRepository});byId("plan-preview").value=currentTask.plan;byId("plan-preview-wrap").hidden=false;byId("approve-plan-button").disabled=false;byId("approve").checked=false;statusEl.textContent="Draft plan created. Review it carefully; nothing has been executed.";addActivity("Draft plan created for "+currentTask.repositoryFullName+". No code changes or jobs started.");}catch(error){statusEl.textContent=error.message;}finally{updatePlanButton();}});
 byId("approve-plan-button").addEventListener("click",async()=>{if(!currentTask)return;if(!byId("approve").checked){statusEl.textContent="Confirm that you reviewed the complete plan before approving.";return;}const button=byId("approve-plan-button");button.disabled=true;try{const approved=await taskApi.approve(currentTask.id,{planDigest:currentTask.planDigest,githubAccountId:selectedAccountId,repositoryId:selectedRepositoryId,repositoryFullName:selectedRepository});currentTask=approved;statusEl.textContent="Plan approved and saved. No AI coding job has started.";addActivity("Plan approved for "+currentTask.repositoryFullName+". Execution remains disabled until Phase 28–29.");byId("approved-state").textContent="Approved · ready for a later execution phase";}catch(error){statusEl.textContent=error.message;button.disabled=false;}});
 byId("start").addEventListener("click",()=>{byId("task").focus();statusEl.textContent="Write the task, select a verified AI provider, then create a draft plan for review.";});
 byId("stop").addEventListener("click",()=>{statusEl.textContent="No AI coding jobs are started in Phase 27. Draft plans remain saved until cancelled in a later phase.";addActivity("No background job was running.");});
