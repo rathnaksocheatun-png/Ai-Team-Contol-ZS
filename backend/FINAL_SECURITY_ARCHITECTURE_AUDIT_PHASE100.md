@@ -13,7 +13,7 @@ This is a focused source and architecture review, not a formal penetration test,
 
 1. **Storage key contract mismatch:** the storage adapter returned an object-key field while Upload API and PostgreSQL metadata expected an opaque storage key. The adapter now returns the opaque file ID as `storageKey`; the actual object namespace/key remains internal to the driver.
 2. **Deletion truthfulness:** a delete request now records `storage_status=delete_requested` without marking the file deleted. A separate `confirmPhysicalDelete` transition marks it deleted only after a trusted storage deletion confirmation is supplied.
-3. **Orphaned-object recovery:** if object storage returns successfully but the metadata transaction fails, Upload API marks the reservation `reconciliation_required` rather than incorrectly recording a failed storage write. A reconciler is still not implemented.
+3. **Orphaned-object recovery:** if an object write is attempted but its result is ambiguous or the metadata transaction fails, Upload API marks the reservation `reconciliation_required` rather than incorrectly recording a failed storage write. A reconciler is still not implemented.
 4. Added unit-test cases for the key contract, reconciliation state, and separate physical-deletion confirmation.
 
 These changes are code-level corrections only. They do not prove that a real object store, database, encryption key service, or HTTP upload route is operational.
