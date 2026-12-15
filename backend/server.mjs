@@ -121,7 +121,7 @@ async function dispatchSourceContextRoute(request,response,{api,authenticate,all
 }
 
 
-const SOURCE_BROWSER_PATH=/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})\\/repositories\\/([A-Za-z0-9_-]{1,128})\\/source-browser$/;
+const SOURCE_BROWSER_PATH=/^\/api\/github\/accounts\/([A-Za-z0-9_-]{1,128})\/repositories\/([A-Za-z0-9_-]{1,128})\/source-browser$/;
 async function dispatchSourceBrowserRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,authRateLimiter}){
  const url=new URL(request.url,"http://localhost"),match=url.pathname.match(SOURCE_BROWSER_PATH);
  if(!match)return false;
@@ -134,7 +134,7 @@ async function dispatchSourceBrowserRoute(request,response,{api,authenticate,all
   if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
   if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"source_browser_rate_limit_unavailable"});return true;}
   if(!await allowedByLimiter(authRateLimiter,request,"github-source-browser")){sendJson(response,429,{error:"rate_limited"});return true;}
-  const result=await api.browse({auth:request.auth,params:{accountId:match[1],repositoryId:match[2]},query:{path:url.searchParams.get("path")??""}});
+  const result=await api.browse({auth:request.auth,params:{accountId:match[1],repositoryId:match[2]},query:{path:url.searchParams.get("path")??"",ref:url.searchParams.get("ref")??""}});
   if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
   sendJson(response,result.status,result.body);
  }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
