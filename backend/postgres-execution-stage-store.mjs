@@ -13,7 +13,7 @@ const map=r=>Object.freeze({
  id:r.id,executionRunId:r.execution_run_id,userId:r.user_id,stageId:r.stage_id,
  sequenceNo:r.sequence_no,role:r.role,providerProfileId:r.provider_profile_id,
  idempotencyKey:r.idempotency_key,status:r.status,attemptCount:r.attempt_count,
- maxAttempts:r.max_attempts,workerId:r.worker_id??null,leaseToken:r.lease_token??null,
+ maxAttempts:r.max_attempts,maxProviderFailovers:r.max_provider_failovers??1,providerFailoverCount:r.provider_failover_count??0,workerId:r.worker_id??null,leaseToken:r.lease_token??null,
  leaseExpiresAt:r.lease_expires_at?new Date(r.lease_expires_at).toISOString():null,
  resultRef:r.result_ref??null,outputDigest:r.output_digest??null,
  checkpointId:r.checkpoint_id??null,createdAt:new Date(r.created_at).toISOString(),
@@ -37,13 +37,13 @@ export class PostgresExecutionStageStore {
    return {id:randomUUID(),stageId:text(s.stageId,"stageId"),sequenceNo:s.sequenceNo,role:s.role,
     profileId:uuid(s.providerProfileId,"providerProfileId"),
     idempotencyKey:text(s.idempotencyKey,"idempotencyKey",128,16),
-    maxAttempts:s.maxAttempts??2};
+    maxAttempts:s.maxAttempts??2,maxProviderFailovers:s.maxProviderFailovers??1};
   });
   if(new Set(normalized.map(s=>s.stageId)).size!==normalized.length||
      new Set(normalized.map(s=>s.sequenceNo)).size!==normalized.length||
      new Set(normalized.map(s=>s.idempotencyKey)).size!==normalized.length||
-     normalized.some(s=>!Number.isInteger(s.maxAttempts)||s.maxAttempts<1||s.maxAttempts>5))
-    throw new TypeError("Stage IDs, sequence numbers and idempotency keys must be unique; maxAttempts must be 1 to 5.");
+     normalized.some(s=>!Number.isInteger(s.maxAttempts)||s.maxAttempts<1||s.maxAttempts>5||!Number.isInteger(s.maxProviderFailovers)||s.maxProviderFailovers<0||s.maxProviderFailovers>4))
+    throw new TypeError("Stage IDs, sequence numbers and idempotency keys must be unique; maxAttempts must be 1 to 5 and maxProviderFailovers must be 0 to 4.");
   normalized.sort((a,b)=>a.sequenceNo-b.sequenceNo);
   const c=await this.pool.connect();
   try {
@@ -53,8 +53,8 @@ export class PostgresExecutionStageStore {
    for(const s of normalized){
     const profile=await c.query("SELECT id FROM provider_profiles WHERE id=$1 AND user_id=$2 AND enabled=true AND status='ready'",[s.profileId,owner]);
     if(!profile.rows?.length)throw new Error("Stage provider profile is not owned, enabled, and ready.");
-    await c.query("INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,max_attempts) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-     [s.id,run,owner,s.stageId,s.sequenceNo,s.role,s.profileId,s.idempotencyKey,s.maxAttempts]);
+    await c.query("INSERT INTO task_execution_stages(id,execution_run_id,user_id,stage_id,sequence_no,role,provider_profile_id,idempotency_key,max_attempts,max_provider_failovers) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+     [s.id,run,owner,s.stageId,s.sequenceNo,s.role,s.profileId,s.idempotencyKey,s.maxAttempts,s.maxProviderFailovers]);
    }
    const saved=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 ORDER BY sequence_no",[run,owner]);
    await c.query("COMMIT");
@@ -62,26 +62,8 @@ export class PostgresExecutionStageStore {
   } catch(e){try{await c.query("ROLLBACK");}catch{}throw e;} finally{c.release();}
  }
 
- async claimStage({executionRunId,userId,stageId,workerId,leaseMs=MAX_LEASE_MS}) {
-  const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
-  const stage=text(stageId,"stageId"),worker=text(workerId,"workerId");
-  if(!Number.isInteger(leaseMs)||leaseMs<1000||leaseMs>MAX_LEASE_MS)throw new RangeError("leaseMs must be between 1 and 120 seconds.");
-  const token=randomUUID(),c=await this.pool.connect();
-  try{
-   await c.query("BEGIN");
-   const r=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 AND status='running' AND expires_at>now() FOR UPDATE",[run,owner]);
-   if(!r.rows?.length)throw new Error("Execution run is not active or has been cancelled.");
-   const current=await c.query("SELECT * FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND (status='pending' OR (status='running' AND lease_expires_at<=now())) FOR UPDATE",[run,owner,stage]);
-   const s=current.rows?.[0];
-   if(!s)throw new Error("Stage is not found or not claimable.");
-   if(s.attempt_count>=s.max_attempts)throw new Error("Stage has exhausted its attempt budget.");
-   const prior=await c.query("SELECT 1 FROM task_execution_stages WHERE execution_run_id=$1 AND user_id=$2 AND sequence_no<$3 AND status<>'completed' LIMIT 1",[run,owner,s.sequence_no]);
-   if(prior.rows?.length)throw new Error("Earlier stages must be completed first.");
-   const updated=await c.query("UPDATE task_execution_stages SET status='running',attempt_count=attempt_count+1,worker_id=$4,lease_token=$5,lease_expires_at=LEAST(now()+($6::int * interval '1 millisecond'),(SELECT expires_at FROM task_execution_runs WHERE id=$1 AND user_id=$2)),started_at=COALESCE(started_at,now()),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 RETURNING *",[run,owner,stage,worker,token,leaseMs]);
-   if(!updated.rows?.length)throw new Error("Stage claim was lost.");
-   await c.query("COMMIT");
-   return map(updated.rows[0]);
-  }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
+ async claimStage() {
+  throw new Error("Legacy stage claiming is disabled; use claimStageAttempt so every execution is recorded in the durable attempt ledger.");
  }
 
 
@@ -116,6 +98,7 @@ export class PostgresExecutionStageStore {
      if(!abandoned.rows?.length)throw new Error("Expired provider attempt changed before lease reclaim.");
      attemptKind="lease_reclaim";
     }else if(previous.status==="failed"){
+     if(stage.provider_failover_count>=stage.max_provider_failovers)throw new Error("Logical stage has exhausted its separate provider failover budget.");
      const processed=await c.query("SELECT id FROM task_provider_failover_outbox WHERE failed_attempt_id=$1 AND execution_run_id=$2 AND user_id=$3 AND status='processed' LIMIT 1",[previous.id,run,owner]);
      if(!processed.rows?.length)throw new Error("A failed provider attempt can only retry after its failover event is processed.");
      attemptKind="provider_failover";
@@ -137,7 +120,7 @@ export class PostgresExecutionStageStore {
    if(!profile||profile.billing_mode!==assignment.billing_mode)throw new Error("Active provider profile is not ready in the assignment's explicit billing mode.");
    const inserted=await c.query("INSERT INTO task_execution_stage_attempts(id,execution_run_id,user_id,stage_id,attempt_number,role,provider_profile_id,billing_mode,attempt_kind,retry_of_attempt_id,idempotency_key,status,worker_id,lease_token,lease_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12,$13,LEAST(now()+($14::int * interval '1 millisecond'),(SELECT expires_at FROM task_execution_runs WHERE id=$2 AND user_id=$3))) RETURNING *",[attemptId,run,owner,stageIdValue,attemptNumber,stage.role,profile.id,assignment.billing_mode,attemptKind,previous?.id??null,key,worker,leaseToken,leaseMs]);
    if(!inserted.rows?.length)throw new Error("Provider attempt could not be created.");
-   const updated=await c.query("UPDATE task_execution_stages SET status='running',provider_profile_id=$4,attempt_count=$5,worker_id=$6,lease_token=$7,lease_expires_at=$8,result_ref=NULL,output_digest=NULL,checkpoint_id=NULL,completed_at=NULL,started_at=COALESCE(started_at,now()),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status IN ('pending','failed','running') RETURNING *",[run,owner,stageIdValue,profile.id,attemptNumber,worker,leaseToken,inserted.rows[0].lease_expires_at]);
+   const updated=await c.query("UPDATE task_execution_stages SET status='running',provider_profile_id=$4,attempt_count=$5,provider_failover_count=provider_failover_count+CASE WHEN $9='provider_failover' THEN 1 ELSE 0 END,worker_id=$6,lease_token=$7,lease_expires_at=$8,result_ref=NULL,output_digest=NULL,checkpoint_id=NULL,completed_at=NULL,started_at=COALESCE(started_at,now()),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status IN ('pending','failed','running') RETURNING *",[run,owner,stageIdValue,profile.id,attemptNumber,worker,leaseToken,inserted.rows[0].lease_expires_at,attemptKind]);
    if(!updated.rows?.length)throw new Error("Logical stage changed before provider attempt claim.");
    await c.query("COMMIT");
    return Object.freeze({id:attemptId,executionRunId:run,userId:owner,stageId:stageIdValue,attemptNumber,role:stage.role,providerProfileId:profile.id,billingMode:assignment.billing_mode,attemptKind,retryOfAttemptId:previous?.id??null,status:"running",workerId:worker,leaseToken,leaseExpiresAt:new Date(inserted.rows[0].lease_expires_at).toISOString()});
@@ -169,23 +152,8 @@ export class PostgresExecutionStageStore {
   }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
  }
 
- async completeStage({executionRunId,userId,stageId,workerId,leaseToken,resultRef,outputDigest,failoverIntent=null}) {
-  const run=uuid(executionRunId,"executionRunId"),owner=ownerId(userId);
-  const stage=text(stageId,"stageId"),worker=text(workerId,"workerId"),token=uuid(leaseToken,"leaseToken");
-  const ref=text(resultRef,"resultRef",512),hash=digest(outputDigest),checkpointId=randomUUID();
-  if(failoverIntent!==null)throw new Error("Provider failures must use failStageWithProviderEvidence; completeStage only accepts successful stage results.");
-  const c=await this.pool.connect();
-  try{
-   await c.query("BEGIN");
-   const runRow=await c.query("SELECT status FROM task_execution_runs WHERE id=$1 AND user_id=$2 AND status='running' AND expires_at>now() FOR UPDATE",[run,owner]);
-   if(!runRow.rows?.length)throw new Error("Run is not active or has expired; cancellation or completion prevents checkpoint issuance.");
-   const updated=await c.query("UPDATE task_execution_stages SET status='completed',worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,result_ref=$6,output_digest=$7,checkpoint_id=$8,completed_at=now(),updated_at=now() WHERE execution_run_id=$1 AND user_id=$2 AND stage_id=$3 AND status='running' AND worker_id=$4 AND lease_token=$5 AND lease_expires_at>now() AND EXISTS(SELECT 1 FROM task_execution_runs r WHERE r.id=$1 AND r.user_id=$2 AND r.status='running') RETURNING *",
-    [run,owner,stage,worker,token,ref,hash,checkpointId]);
-   if(!updated.rows?.length)throw new Error("Stage lease is stale, expired, cancelled, or owned by another worker.");
-   const outboxEvent=null;
-   await c.query("COMMIT");
-   return Object.freeze({stage:map(updated.rows[0]),checkpoint:Object.freeze({id:checkpointId,executionRunId:run,userId:owner,stageId:stage,outputDigest:hash}),outboxEvent});
-  }catch(e){try{await c.query("ROLLBACK");}catch{}throw e;}finally{c.release();}
+ async completeStage() {
+  throw new Error("Legacy stage completion is disabled; use completeStageAttempt so attempt result and logical checkpoint commit atomically.");
  }
 
 
