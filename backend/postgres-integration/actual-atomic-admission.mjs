@@ -5,6 +5,7 @@ import { PostgresExecutionAdmissionStore } from "../postgres-execution-admission
 import { PostgresExecutionQueueStore } from "../postgres-execution-queue-store.mjs";
 import { PostgresExecutionConfirmationStore } from "../postgres-execution-confirmation-store.mjs";
 import { createExecutionConfirmationApi } from "../execution-confirmation-api.mjs";
+import { createBackendServer } from "../server.mjs";
 
 const { Pool } = pg;
 const pool = new Pool({
@@ -115,11 +116,44 @@ try {
   const runId = await createPendingRun();
   const input = await issueChallenge(runId,"ci-atomic-admission-concurrent-token");
   const rawToken = "ci-atomic-admission-concurrent-token";
-  const attempts = await Promise.all([
-    api.confirm({auth:{userId:ownerId},params:{runId},body:{challenge:rawToken,planDigest,acknowledgedNoProviderCalls:true,acknowledgedNoGithubWrites:true}}),
-    api.confirm({auth:{userId:ownerId},params:{runId},body:{challenge:rawToken,planDigest,acknowledgedNoProviderCalls:true,acknowledgedNoGithubWrites:true}})
-  ]);
-  assert.deepEqual(attempts.map(x=>x.status).sort(),[202,409]);
+  const httpServer = createBackendServer({
+    executionApi: api,
+    allowedOrigin: "http://app.test",
+    isSecureRequest: () => true,
+    authenticate: async request => { request.auth = { userId: ownerId }; },
+    verifyCsrfToken: async ({ request }) => request.headers["x-csrf-token"] === "ci-valid-csrf"
+  });
+  await new Promise(resolve => httpServer.listen(0,"127.0.0.1",resolve));
+  const httpBase = "http://127.0.0.1:" + httpServer.address().port;
+  const confirmBody = JSON.stringify({
+    challenge: rawToken, planDigest,
+    acknowledgedNoProviderCalls: true, acknowledgedNoGithubWrites: true
+  });
+  try {
+    const wrongOrigin = await fetch(httpBase + "/api/execution-runs/" + runId + "/confirm", {
+      method: "POST", headers: { origin: "http://evil.test", "content-type": "application/json", "x-csrf-token": "ci-valid-csrf" },
+      body: confirmBody
+    });
+    assert.equal(wrongOrigin.status,403);
+    const wrongCsrf = await fetch(httpBase + "/api/execution-runs/" + runId + "/confirm", {
+      method: "POST", headers: { origin: "http://app.test", "content-type": "application/json" },
+      body: confirmBody
+    });
+    assert.equal(wrongCsrf.status,403);
+    const attempts = await Promise.all([1,2].map(() => fetch(httpBase + "/api/execution-runs/" + runId + "/confirm", {
+      method: "POST",
+      headers: { origin: "http://app.test", "content-type": "application/json", "x-csrf-token": "ci-valid-csrf" },
+      body: confirmBody
+    })));
+    assert.deepEqual(attempts.map(response => response.status).sort(),[202,409]);
+    const accepted = attempts.find(response => response.status === 202);
+    const acceptedBody = await accepted.json();
+    assert.equal(acceptedBody.executionStarted,false);
+    assert.equal(acceptedBody.executionPolicy.providerCallsEnabled,false);
+    assert.equal(acceptedBody.executionPolicy.githubWritesEnabled,false);
+  } finally {
+    await new Promise((resolve,reject) => httpServer.close(error => error ? reject(error) : resolve()));
+  }
 
   const state = await pool.query(
     `SELECT r.status,
