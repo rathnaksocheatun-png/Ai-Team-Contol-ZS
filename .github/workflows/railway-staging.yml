@@ -1,12 +1,13 @@
 name: Railway Staging Deploy
 
 on:
-  push:
-    branches:
-      - staging
-    paths:
-      - "backend/**"
-      - ".github/workflows/railway-staging.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_staging_deploy:
+        description: "Explicitly approve a staging deployment for this run"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
   deploy-staging:
     name: Deploy to Railway staging
     needs: test
-    if: github.ref == 'refs/heads/staging'
+    if: inputs.confirm_staging_deploy == true && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: railway-staging
