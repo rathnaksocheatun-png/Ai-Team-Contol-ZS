@@ -143,6 +143,23 @@ async function dispatchAdminCleanupRoute(request,response,{operations,authentica
  }
 }
 
+async function dispatchSubscriptionRoute(request,response,{subscriptionApi,authenticate,allowedOrigin,isSecureRequest}){
+ const url=new URL(request.url,"http://localhost");
+ if(url.pathname!=="/api/subscriptions/me")return false;
+ if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
+ if(!subscriptionApi||typeof authenticate!=="function"){sendJson(response,503,{error:"subscription_unavailable"});return true;}
+ if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  const result=await subscriptionApi.listMine({auth:request.auth});
+  if(!result||!Array.isArray(result.entitlements)||!result.features){sendJson(response,500,{error:"request_failed"});return true;}
+  sendJson(response,200,result);
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
+ return true;
+}
+
 export function createBackendServer(options={}){
  const server=createServer(async(request,response)=>{try{
   if(request.url==="/health"&&request.method==="GET")return sendJson(response,200,{status:"ok",service:"ai-team-control-center",phase:"login-ui-auth-hardening",integrations:options.providerManagementApi&&options.providerVerificationApi&&options.authenticate?"configured":"disabled"});
@@ -154,6 +171,7 @@ export function createBackendServer(options={}){
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
+  if(await dispatchSubscriptionRoute(request,response,{subscriptionApi:options.subscriptionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;
   if(await dispatchExecutionRoute(request,response,{executionApi:options.executionApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchTaskRoute(request,response,{taskApi:options.taskApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchProviderRoute(request,response,{providerManagementApi:options.providerManagementApi,providerVerificationApi:options.providerVerificationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
