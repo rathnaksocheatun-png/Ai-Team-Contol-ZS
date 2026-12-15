@@ -19,6 +19,7 @@ function bodyObject(request) {
 function safeError(error) {
   if (error?.statusCode === 401) return { status: 401, body: { error: "unauthorized" } };
   if (error?.statusCode === 404) return { status: 404, body: { error: "not_found" } };
+  if (error?.statusCode === 403) return { status: 403, body: { error: "forbidden" } };
   if (error?.code === "provider_not_ready") return { status: 409, body: { error: "provider_not_ready" } };
   if (error instanceof ProviderSelectionError) return { status: 409, body: { error: error.code } };
   if (error instanceof ProviderRequestError) return { status: error.category === "rate_limited" ? 429 : error.category === "authentication" ? 422 : 503, body: { error: error.category } };
@@ -30,8 +31,9 @@ function publicResult(profile) {
 }
 async function execute(operation) { try { return await operation(); } catch (error) { return safeError(error); } }
 
-export function createProviderManagementApi({ credentialService, profileStore, gateway }) {
+export function createProviderManagementApi({ credentialService, profileStore, gateway, authorizePaidUsage = null }) {
   if (!credentialService || !profileStore || !gateway) throw new TypeError("Credential service, profile store, and provider gateway are required.");
+  if (authorizePaidUsage !== null && typeof authorizePaidUsage !== "function") throw new TypeError("Paid usage authorization must be a trusted server-side function.");
   return Object.freeze({
     list: request => execute(async () => {
       const userId = principal(request);
@@ -75,6 +77,18 @@ export function createProviderManagementApi({ credentialService, profileStore, g
       const userId = principal(request), body = bodyObject(request), profiles = await profileStore.list(userId);
       const mode = body.mode;
       const selected = selectProviderForMode({ mode, profileId: body.profileId, profiles });
+      if (mode === "free" && body.acknowledgedFreeTierRisk !== true) {
+        throw new TypeError("Acknowledge that free-tier usage may still incur provider charges.");
+      }
+      if (mode === "paid") {
+        if (body.acknowledgedPaidUsage !== true) throw new TypeError("Explicit paid-usage acknowledgement is required.");
+        let authorized = false;
+        try {
+          authorized = typeof authorizePaidUsage === "function" &&
+            await authorizePaidUsage({ userId, profileId: selected.id, providerId: selected.providerId }) === true;
+        } catch {}
+        if (!authorized) throw Object.assign(new Error("Paid provider requests require trusted server-side adult approval."), { statusCode: 403 });
+      }
       if (selected && (!selected.enabled || selected.status !== "ready")) {
         const error = new Error("Provider is not ready."); error.code = "provider_not_ready"; throw error;
       }
