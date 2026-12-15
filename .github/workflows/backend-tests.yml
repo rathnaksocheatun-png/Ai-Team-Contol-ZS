@@ -74,3 +74,6 @@ jobs:
       - name: Race duplicate outbox delivery through the actual store implementation
         working-directory: backend
         run: node postgres-integration/actual-store-race.mjs
+      - name: Race stage completion against cancellation through the actual store
+        working-directory: backend
+        run: node postgres-integration/actual-stage-cancel-race.mjs
