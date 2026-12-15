@@ -4,13 +4,13 @@ function body(request){if(!request?.body||typeof request.body!=="object"||Array.
 function fail(error){if(error?.statusCode===401)return{status:401,body:{error:"unauthorized"}};if(error?.statusCode===404)return{status:404,body:{error:"not_found"}};if(error?.statusCode===403)return{status:403,body:{error:"forbidden"}};if(error instanceof TypeError||error?.statusCode===400)return{status:400,body:{error:"invalid_request"}};if(error?.code==="provider_not_ready")return{status:409,body:{error:"provider_not_ready"}};if(error?.code==="github_account_not_found")return{status:404,body:{error:"github_account_not_found"}};return{status:409,body:{error:"task_request_rejected"}};}
 async function run(fn){try{return await fn();}catch(error){return fail(error);}}
 function publicTask(task){return{id:task.id,githubAccountId:task.githubAccountId,repositoryId:task.repositoryId,repositoryFullName:task.repositoryFullName,plan:task.plan,planDigest:task.planDigest,status:task.status,createdAt:task.createdAt,approvedAt:task.approvedAt};}
-export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway}){
+export function createTaskApi({taskStore,accountStore,accountApi,profileStore,gateway,featureAccess}){
  if(!taskStore||!accountStore||!accountApi||!profileStore||!gateway)throw new TypeError("Task, GitHub, provider stores and gateway are required.");
  return Object.freeze({
-  list:request=>run(async()=>{const userId=principal(request);const tasks=await taskStore.listForUser(userId);return{status:200,body:{tasks:tasks.map(publicTask)}};}),
-  get:request=>run(async()=>{const userId=principal(request),task=await taskStore.getForUser(userId,request.params.taskId);return task?{status:200,body:{task:publicTask(task)}}:{status:404,body:{error:"not_found"}};}),
+  list:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const tasks=await taskStore.listForUser(userId);return{status:200,body:{tasks:tasks.map(publicTask)}};}),
+  get:request=>run(async()=>{const userId=principal(request);await requireBuild(userId);const task=await taskStore.getForUser(userId,request.params.taskId);return task?{status:200,body:{task:publicTask(task)}}:{status:404,body:{error:"not_found"}};}),
   plan:request=>run(async()=>{
-   const userId=principal(request),input=body(request);
+   const userId=principal(request);await requireBuild(userId);const input=body(request);
    if(typeof input.prompt!=="string"||!input.prompt.trim()||input.prompt.length>6000)throw new TypeError("Task description must be 1–6000 characters.");
    if(typeof input.providerProfileId!=="string"||!input.providerProfileId.trim()||input.providerProfileId.length>128)throw new TypeError("Choose a verified AI provider.");
    const githubAccountId=String(input.githubAccountId??"").trim(),repositoryId=String(input.repositoryId??"").trim(),repositoryFullName=String(input.repositoryFullName??"").trim();
@@ -39,7 +39,7 @@ export function createTaskApi({taskStore,accountStore,accountApi,profileStore,ga
    return{status:201,body:{task:publicTask(task),provider:{providerId:generated.providerId,model:generated.model}}};
   }),
   approve:request=>run(async()=>{
-   const userId=principal(request),input=body(request),task=await taskStore.getForUser(userId,request.params.taskId);
+   const userId=principal(request);await requireBuild(userId);const input=body(request),task=await taskStore.getForUser(userId,request.params.taskId);
    if(!task)return{status:404,body:{error:"not_found"}};
    const approved=await taskStore.approveForUser({userId,taskId:task.id,approval:{userId,githubAccountId:String(input.githubAccountId??""),repositoryId:String(input.repositoryId??""),repositoryFullName:String(input.repositoryFullName??""),planDigest:String(input.planDigest??"")}});
    return{status:200,body:{task:publicTask(approved)}};
