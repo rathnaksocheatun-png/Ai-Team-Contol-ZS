@@ -84,8 +84,12 @@ try {
     cancellation.release();
   }
 
-  await assert.rejects(completion, /Run is not active/);
-  await assert.rejects(retry, /Run is not active or has expired for a stage attempt/);
+  const completionResult = await completion;
+  const retryResult = await retry;
+  assert.ok(completionResult.error, "completion must be fenced by cancellation");
+  assert.match(completionResult.error.message, /Run is not active/);
+  assert.ok(retryResult.error, "lease reclaim must be fenced by cancellation");
+  assert.match(retryResult.error.message, /Run is not active or has expired for a stage attempt/);
   const cancelled = await store.cancelIncompleteStages({ executionRunId: runId, userId });
   assert.equal(cancelled.cancelledCount, 1);
 
