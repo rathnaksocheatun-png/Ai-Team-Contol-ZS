@@ -159,15 +159,20 @@
         <section class="source-preview-panel" aria-labelledby="source-preview-title">
           <div class="section-heading"><div><p class="eyebrow">PHASE 184 / READ-ONLY SOURCE REVIEW</p><h3 id="source-preview-title">Repository source preview</h3></div><span class="step-number">READ ONLY</span></div>
           <p class="muted">Choose an immutable commit SHA and the exact source file paths you want to inspect. Only selected files are read; no repository changes are made.</p>
-          <div class="form-grid">
-            <label class="wide-field">Commit SHA (40–64 hexadecimal characters)
-              <input id="source-context-ref" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Paste the commit SHA from GitHub">
-            </label>
-            <label class="wide-field">Selected file paths (one path per line; up to 12)
-              <textarea id="source-context-paths" rows="4" maxlength="3000" placeholder="src/app.js&#10;README.md"></textarea>
-              <span class="field-hint">Secret files, credentials, binary files, unsupported extensions, and unsafe paths are rejected.</span>
-            </label>
+          <div class="source-browser-toolbar">
+            <div class="source-browser-meta"><strong id="source-browser-repository">Choose a GitHub repository above</strong><small id="source-browser-commit">No immutable commit selected</small></div>
+            <button id="source-browser-refresh" class="secondary" type="button" disabled>Browse repository files</button>
           </div>
+          <div class="source-browser-navigation">
+            <button id="source-browser-up" class="secondary" type="button" disabled>↑ Up</button>
+            <span id="source-browser-path" aria-live="polite">/</span>
+          </div>
+          <div id="source-browser-list" class="source-browser-list"><p class="muted">Select an account and repository, then browse its folders.</p></div>
+          <div class="source-browser-selection"><strong id="source-browser-selection-count">0 / 12 files selected</strong><span id="source-browser-selection-size">0 bytes selected · 128 KiB maximum</span></div>
+          <textarea id="source-context-paths" hidden aria-hidden="true"></textarea>
+          <label class="wide-field">Pinned commit SHA
+            <input id="source-context-ref" autocomplete="off" spellcheck="false" maxlength="64" readonly placeholder="Resolved from selected repository default branch">
+          </label>
           <label class="approval-check"><input id="source-context-preview-ack" type="checkbox"><span><strong>I approve reading these selected files into a private preview for my review.</strong><small>This does not authorize sharing source code with an AI provider.</small></span></label>
           <label class="approval-check source-share-approval"><input id="source-context-share-ack" type="checkbox" disabled><span><strong>I separately approve sending this exact source snapshot to the selected AI Planner.</strong><small>The selected provider will receive these files for this planning request only. You can continue without sharing source.</small></span></label>
           <div class="provider-actions"><button id="source-context-preview-button" class="secondary" type="button" disabled>Preview selected source</button><button id="source-context-clear-button" class="secondary" type="button">Clear preview</button></div>
