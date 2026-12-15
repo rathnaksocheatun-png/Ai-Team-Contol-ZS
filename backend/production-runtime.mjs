@@ -57,7 +57,7 @@ function httpsUrl(value, key, originOnly = false) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error(key + " must be a valid HTTPS URL."); }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hash ||
-      (originOnly && (parsed.origin !== value || parsed.pathname !== "/" || parsed.search))) {
+      (originOnly && (parsed.pathname !== "/" || parsed.search))) {
     throw new Error(key + " must be a safe HTTPS " + (originOnly ? "origin" : "URL") + ".");
   }
   return originOnly ? parsed.origin : parsed.href;
