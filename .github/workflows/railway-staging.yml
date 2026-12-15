@@ -7,7 +7,6 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/railway-staging.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
