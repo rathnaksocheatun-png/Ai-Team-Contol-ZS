@@ -118,6 +118,10 @@ VALUES ('80000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-00000000
  '10000000-0000-4000-8000-000000000001','cancel-race',1,'planner',
  '60000000-0000-4000-8000-000000000001','ci-stage-cancel-race-0002',2);
 
+INSERT INTO task_provider_assignments(execution_run_id,user_id,role,preferred_profile_id,active_profile_id,billing_mode,version)
+VALUES ('70000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','planner',
+ '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001','free_tier',1);
+
 
 -- Third run exercises the correct failure boundary: prior completed checkpoint
 -- plus a distinct currently leased provider-attempt stage.
