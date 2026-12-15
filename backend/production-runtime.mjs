@@ -21,6 +21,7 @@ import { PostgresGitHubAccountStore } from "./postgres-github-account-store.mjs"
 import { PostgresGitHubInstallationStateStore } from "./postgres-github-installation-state-store.mjs";
 import { createGitHubAppInstallationFlow } from "./github-app-installation-flow.mjs";
 import { createGitHubAccountRepositoryApi } from "./github-account-repository-api.mjs";
+import { createGitHubSourceContextApi } from "./github-source-context-api.mjs";
 import { createGitHubAppRuntimeAdapter } from "./github-app-runtime-adapter.mjs";
 import { createGitHubAppHttpApi } from "./github-app-http-api.mjs";
 import { PostgresTaskStore } from "./postgres-task-store.mjs";
@@ -141,6 +142,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const authenticate = createVerifiedAuthContext({ userStore, verifySession, identityPolicy: config.identityPolicy });
   const csrf = createSessionCsrfAdapters({ readSessionToken: cookies.readSessionToken, sessionService });
   let githubAppApi = null;
+  let githubSourceContextApi = null;
   let githubAccountStore = null;
   let taskStore = null;
   let taskApi = null;
@@ -153,7 +155,9 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     const githubAdapter = createGitHubAppRuntimeAdapter({ appSlug: env.GITHUB_APP_SLUG, createAppClient: createGitHubAppClient, createInstallationClient: createGitHubInstallationClient });
     githubAccountStore = new PostgresGitHubAccountStore({ pool });
     const installationFlow = createGitHubAppInstallationFlow({ appSlug: githubAdapter.appSlug, stateStore: new PostgresGitHubInstallationStateStore({ pool }), accountStore: githubAccountStore, inspectInstallation: githubAdapter.inspectInstallation });
-    const accountApi = createGitHubAccountRepositoryApi({ accountStore: githubAccountStore, createInstallationClient: async ({ account }) => githubAdapter.createInstallationClient({ installationId: account.installationId }) });
+    const createSelectedInstallationClient = async ({ account }) => githubAdapter.createInstallationClient({ installationId: account.installationId });
+    const accountApi = createGitHubAccountRepositoryApi({ accountStore: githubAccountStore, createInstallationClient: createSelectedInstallationClient });
+    githubSourceContextApi = createGitHubSourceContextApi({ accountStore: githubAccountStore, accountApi, createInstallationClient: createSelectedInstallationClient });
     githubAppApi = createGitHubAppHttpApi({ installationFlow, accountApi, authenticate, allowedOrigin: config.appOrigin, isSecureRequest, verifyCsrfToken: csrf.verifyCsrfToken });
     taskStore = new PostgresTaskStore({ pool });
     taskApi = createTaskApi({ taskStore, accountStore: githubAccountStore, accountApi, profileStore, gateway, featureAccess });
@@ -180,7 +184,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     providerSecretCleanupOperations = new ProviderSecretCleanupOperations({ queue: providerSecretCleanupQueue, authorizeAdmin: createSingleAdminAuthorizer({ pool, issuer: config.oidcIssuer, subject: config.adminOidcSubject }) });
   }
   const checkReadiness = createReadinessCheck({ pool, requiredDependencies: { oidc: true, sessions: true, vault: true, providerGateway: true, rateLimiter: true, tlsVerifier: true } });
-  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, subscriptionApi, officeFileUploadApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
+  const server = createBackendServer({ providerManagementApi, providerVerificationApi, githubAppApi, githubSourceContextApi, taskApi, executionApi, providerSecretCleanupOperations, privateMemberDashboard, subscriptionApi, officeFileUploadApi, authenticate, oidcLoginFlow, allowedOrigin: config.appOrigin, isSecureRequest, authRateLimiter, verifyCsrfToken: csrf.verifyCsrfToken, issueCsrfToken: csrf.issueCsrfToken, checkReadiness });
 
   return Object.freeze({
     server,
