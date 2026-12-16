@@ -256,6 +256,7 @@ const GITHUB_APPROVALS_PATH="/api/github/write-approvals";
 const GITHUB_APPROVAL_PATH=/^\/api\/github\/write-approvals\/([A-Za-z0-9._:-]{1,128})$/;
 const GITHUB_APPROVAL_CONFIRMATION_PATH="/api/github/write-approvals/confirmation";
 const GITHUB_APPROVAL_CONFIRM_PATH="/api/github/write-approvals/confirmation/confirm";
+const GITHUB_APPROVAL_REVIEW_PATH=/^\/api\/github\/write-approvals\/review\/([0-9a-f-]{36})$/i;
 async function dispatchGithubApprovalConfirmationRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
  const url=new URL(request.url,"http://localhost");
  const action=url.pathname===GITHUB_APPROVAL_CONFIRMATION_PATH&&request.method==="POST"?"prepare":url.pathname===GITHUB_APPROVAL_CONFIRM_PATH&&request.method==="POST"?"confirm":null;
@@ -278,6 +279,24 @@ async function dispatchGithubApprovalConfirmationRoute(request,response,{api,aut
  return true;
 }
 
+async function dispatchGithubApprovalReviewRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,authRateLimiter}){
+ const url=new URL(request.url,"http://localhost"),match=url.pathname.match(GITHUB_APPROVAL_REVIEW_PATH);
+ if(!match)return false;
+ if(request.method!=="GET"){sendJson(response,405,{error:"method_not_allowed"},{Allow:"GET"});return true;}
+ if(!api||typeof api.get!=="function"||typeof authenticate!=="function"){sendJson(response,503,{error:"github_approval_review_unavailable"});return true;}
+ if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
+ if(!isSecureRequest(request)){sendJson(response,403,{error:"secure_transport_required"});return true;}
+ try{
+  await authenticate(request);
+  if(typeof request.auth?.userId!=="string"||!request.auth.userId.trim()){sendJson(response,401,{error:"unauthorized"});return true;}
+  if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"github_approval_rate_limit_unavailable"});return true;}
+  if(!await allowedByLimiter(authRateLimiter,request,"github-write-approval-review")){sendJson(response,429,{error:"rate_limited"});return true;}
+  const result=await api.get({auth:request.auth,params:{taskId:match[1]}});
+  if(!result||!Number.isInteger(result.status)||!result.body||typeof result.body!=="object"){sendJson(response,500,{error:"request_failed"});return true;}
+  sendJson(response,result.status,result.body);
+ }catch(error){const mapped=routeError(error);sendJson(response,mapped.status,mapped.body);}
+ return true;
+}
 async function dispatchGithubApprovalRoute(request,response,{api,authenticate,allowedOrigin,isSecureRequest,verifyCsrfToken,authRateLimiter}){
  const url=new URL(request.url,"http://localhost"),match=url.pathname.match(GITHUB_APPROVAL_PATH),collection=url.pathname===GITHUB_APPROVALS_PATH;
  if(!collection&&!match)return false;
@@ -311,7 +330,8 @@ export function createBackendServer(options={}){
   const secureCheck=options.isSecureRequest??(req=>Boolean(req.socket?.encrypted));
   if(await dispatchOidcRoute(request,response,{oidcLoginFlow:options.oidcLoginFlow,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter,verifyCsrfToken:options.verifyCsrfToken,issueCsrfToken:options.issueCsrfToken}))return;
   if(options.githubAppApi && await options.githubAppApi.handle(request,response))return;
-  if(await dispatchGithubApprovalConfirmationRoute(request,response,{api:options.githubApprovalConfirmationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
+  if(await dispatchGithubApprovalReviewRoute(request,response,{api:options.githubApprovalReviewApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,authRateLimiter:options.authRateLimiter}))return;
+   if(await dispatchGithubApprovalConfirmationRoute(request,response,{api:options.githubApprovalConfirmationApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchGithubApprovalRoute(request,response,{api:options.githubApprovalManagementApi,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken,authRateLimiter:options.authRateLimiter}))return;
   if(await dispatchAdminCleanupRoute(request,response,{operations:options.providerSecretCleanupOperations,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck,verifyCsrfToken:options.verifyCsrfToken}))return;
   if(await dispatchAdminMembersRoute(request,response,{dashboard:options.privateMemberDashboard,authenticate:options.authenticate,allowedOrigin:options.allowedOrigin,isSecureRequest:secureCheck}))return;

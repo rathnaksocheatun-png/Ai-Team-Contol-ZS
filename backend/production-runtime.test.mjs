@@ -104,6 +104,9 @@ test("production runtime keeps GitHub approval confirmation API explicitly disab
    assert.equal(response.status,503);
    assert.deepEqual(await response.json(),{error:"github_approval_confirmation_unavailable"});
   }
+  const reviewResponse=await fetch(base+"/api/github/write-approvals/review/11111111-1111-4111-8111-111111111111",{headers:{origin}});
+  assert.equal(reviewResponse.status,503);
+  assert.deepEqual(await reviewResponse.json(),{error:"github_approval_review_unavailable"});
  } finally {
   await new Promise((resolve,reject)=>runtime.server.close(error=>error?reject(error):resolve()));
  }

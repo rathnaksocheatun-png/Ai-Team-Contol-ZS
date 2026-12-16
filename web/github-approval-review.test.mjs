@@ -12,28 +12,35 @@ class Element{
 function find(root,predicate){if(predicate(root))return root;for(const child of root.children??[]){const found=find(child,predicate);if(found)return found;}return null;}
 function textContent(root){return [root.textContent,...(root.children??[]).map(textContent)].join(" ");}
 const taskId="11111111-1111-4111-8111-111111111111";
-const preview={taskId,accountId:"account-preview",repositoryId:"repo-preview",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),changes:[{operation:"create",path:"src/preview.js",contentSha256:"d".repeat(64),baseContentSha256:null,bytes:10}],totalFiles:1,totalBytes:10,expiresAt:"2030-01-01T00:10:00.000Z"};
-const serverReview={...preview,accountId:"server-account",repositoryId:"server-repo",changes:[{operation:"update",path:"src/server-verified.js",contentSha256:"e".repeat(64),baseContentSha256:"f".repeat(64),bytes:42}],totalBytes:42};
-test("shows the server-returned exact manifest and confirms only its task challenge",async()=>{
+const serverReview={taskId,accountId:"server-account",repositoryId:"server-repo",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),changes:[{operation:"update",path:"src/server-preview.js",contentSha256:"d".repeat(64),baseContentSha256:"e".repeat(64),bytes:32}],totalFiles:1,totalBytes:32,expiresAt:"2030-01-01T00:10:00.000Z"};
+const challengeReview={...serverReview,changes:[{operation:"create",path:"src/challenge-verified.js",contentSha256:"f".repeat(64),baseContentSha256:null,bytes:42}],totalBytes:42};
+test("loads owner-scoped review, displays challenge manifest, and confirms only the task challenge",async()=>{
  const previous={document:globalThis.document,fetch:globalThis.fetch,confirm:globalThis.confirm};
- const calls=[],root=new Element("root");let completed=null;
+ const calls=[],root={children:[],textContent:"",replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};let completed=null;
  globalThis.document={createElement:tag=>new Element(tag)};
  globalThis.confirm=()=>true;
  globalThis.fetch=async(path,options={})=>{
   calls.push({path,options});
+  if(path==="/api/github/write-approvals/review/"+taskId)return{ok:true,json:async()=>({review:serverReview})};
   if(path==="/auth/csrf")return{ok:true,json:async()=>({csrfToken:"csrf-test"})};
-  if(path==="/api/github/write-approvals/confirmation")return{ok:true,json:async()=>({challenge:{id:"challenge-1",token:"token-1",review:serverReview}})};
+  if(path==="/api/github/write-approvals/confirmation")return{ok:true,json:async()=>({challenge:{id:"challenge-1",token:"token-1",review:challengeReview}})};
   if(path==="/api/github/write-approvals/confirmation/confirm")return{ok:true,json:async()=>({approval:{id:"approval-1"}})};
   throw new Error("Unexpected URL");
  };
  try{
-  mountGithubApprovalReview({root,review:preview,onComplete:value=>{completed=value;}});
-  const prepare=find(root,e=>e.tagName==="button"&&e.textContent==="Prepare server review");
+  assert.equal(typeof root.replaceChildren,"function");
+  mountGithubApprovalReview({root,review:{taskId:"11111111-1111-4111-8111-111111111111"},onComplete:value=>{completed=value;}});
+  const load=find(root,e=>e.tagName==="button"&&e.textContent==="Load server review");
+  await load.click();
+  assert.ok(textContent(root).includes("src/server-preview.js"));
+  assert.ok(textContent(root).includes("Base SHA-256: "+ "e".repeat(64)));
+  const prepare=find(root,e=>e.tagName==="button"&&e.textContent==="Prepare confirmation");
   await prepare.click();
   const rendered=textContent(root);
-  assert.ok(rendered.includes("src/server-verified.js"));
-  assert.ok(rendered.includes("Base SHA-256: "+ "f".repeat(64)));
-  assert.ok(!rendered.includes("src/preview.js"));
+  assert.ok(rendered.includes("src/challenge-verified.js"));
+  assert.ok(!rendered.includes("src/server-preview.js"));
+  const getCall=calls.find(x=>x.path==="/api/github/write-approvals/review/"+taskId);
+  assert.equal(getCall.options.method,"GET");
   const prepareCall=calls.find(x=>x.path==="/api/github/write-approvals/confirmation");
   assert.deepEqual(JSON.parse(prepareCall.options.body),{taskId});
   const confirm=find(root,e=>e.tagName==="button"&&e.textContent==="Confirm approval");
@@ -45,11 +52,11 @@ test("shows the server-returned exact manifest and confirms only its task challe
   globalThis.document=previous.document;globalThis.fetch=previous.fetch;globalThis.confirm=previous.confirm;
  }
 });
-test("rejects previews without a bounded, digest-bound exact file manifest",()=>{
+test("requires a valid Build task UUID and never mounts from browser-supplied review fields alone",()=>{
  const previous=globalThis.document;globalThis.document={createElement:tag=>new Element(tag)};
  try{
   const root=new Element("root");
-  assert.throws(()=>mountGithubApprovalReview({root,review:{...preview,changes:[]}}),/valid approval task preview/);
-  assert.throws(()=>mountGithubApprovalReview({root,review:{...preview,changes:[{...preview.changes[0],path:"../secret"}]}}),/valid approval task preview/);
+  assert.throws(()=>mountGithubApprovalReview({root,taskId:"not-a-uuid"}),/valid Build task ID/);
+  assert.throws(()=>mountGithubApprovalReview({root,review:{accountId:"attacker",repositoryId:"repo"}}),/valid Build task ID/);
  }finally{globalThis.document=previous;}
 });
