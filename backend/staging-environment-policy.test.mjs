@@ -6,7 +6,7 @@ const validEnv = () => ({
   NODE_ENV: "staging",
   STAGING_ENVIRONMENT_ID: "preview-staging-01",
   APP_ORIGIN: "https://staging.example.test",
-  DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app_staging?sslmode=require"
+  DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app_staging?sslmode=verify-full"
 });
 
 test("accepts a separately named TLS PostgreSQL staging environment", () => {
@@ -32,15 +32,28 @@ test("rejects production mode", () => {
 test("rejects a database without an explicit staging marker", () => {
   assert.throws(() => validateStagingEnvironment({
     ...validEnv(),
-    DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app?sslmode=require"
+    DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app?sslmode=verify-full"
   }), /database name must contain a separate staging marker/);
 });
 
-test("rejects PostgreSQL URLs without TLS", () => {
+test("rejects PostgreSQL URLs without full TLS certificate and hostname verification", () => {
+  for (const sslMode of ["require", "verify-ca", "disable"]) {
+    assert.throws(() => validateStagingEnvironment({
+      ...validEnv(),
+      DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app_staging?sslmode=" + sslMode
+    }), /exactly one sslmode=verify-full/);
+  }
   assert.throws(() => validateStagingEnvironment({
     ...validEnv(),
     DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app_staging"
-  }), /must require PostgreSQL TLS/);
+  }), /exactly one sslmode=verify-full/);
+});
+
+test("rejects ambiguous duplicate PostgreSQL sslmode parameters", () => {
+  assert.throws(() => validateStagingEnvironment({
+    ...validEnv(),
+    DATABASE_URL: "postgresql://staging_user:example-password@db.example.test:5432/app_staging?sslmode=verify-full&sslmode=require"
+  }), /exactly one sslmode=verify-full/);
 });
 
 test("rejects unsafe or non-HTTPS application origins", () => {
