@@ -23,7 +23,12 @@ export function createOidcSessionVerifier({
   }
 
   return async function verifyRequestSession(request) {
-    const token = await readSessionToken(request);
+    let token;
+    try {
+      token = await readSessionToken(request);
+    } catch {
+      throw invalid();
+    }
     if (typeof token !== "string" || token.length < 20 || token.length > 16384 || /[\r\n]/.test(token)) throw invalid();
     let claims;
     try {
@@ -31,7 +36,12 @@ export function createOidcSessionVerifier({
     } catch {
       throw invalid();
     }
-    const current = now();
+    let current;
+    try {
+      current = now();
+    } catch {
+      throw invalid();
+    }
     if (!Number.isInteger(current) || !claims || typeof claims !== "object" ||
         claims.iss !== issuer || !matchesAudience(claims.aud, audience) ||
         typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 ||
