@@ -33,14 +33,6 @@ const tokenHash = token => createHash("sha256").update(token, "utf8").digest("he
 try {
   await pool.query("INSERT INTO app_users (id,auth_subject) VALUES ($1,$2)", [userId, authSubject]);
 
-  const liveSession = await service.issue({
-    issuer: "https://issuer.example",
-    subject: "live-csrf-session"
-  });
-  const liveCsrf = await service.issueCsrfToken(liveSession);
-  assert.equal(typeof liveCsrf, "string",
-    "an active, unexpired session should receive a CSRF token");
-
   const revokedSession = await service.issue({
     issuer: "https://issuer.example",
     subject: "revoked-csrf-session"
@@ -57,6 +49,14 @@ try {
   now += 3600;
   assert.equal(await service.issueCsrfToken(expiredSession), null,
     "a session at its exact expiry boundary must not receive a CSRF token");
+
+  const liveSession = await service.issue({
+    issuer: "https://issuer.example",
+    subject: "live-csrf-session"
+  });
+  const liveCsrf = await service.issueCsrfToken(liveSession);
+  assert.equal(typeof liveCsrf, "string",
+    "an active, unexpired session should receive a CSRF token");
 
   const persisted = await pool.query(
     "SELECT token_hash,revoked_at,expires_at,csrf_token_hash FROM app_sessions WHERE token_hash = ANY($1::char(64)[])",
