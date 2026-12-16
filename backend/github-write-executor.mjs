@@ -21,9 +21,9 @@ function validatePayload(changes,payloads){
  * only after independent security review and explicit human authorization.
  */
 export function createGithubWriteExecutor({approvalGate,enabled=false,writeAdapter=null}={}){
- if(!approvalGate||typeof approvalGate.authorize!=="function")throw new TypeError("The GitHub approval gate is required.");
  if(enabled!==false)throw new Error("GitHub write execution is hard-disabled in this release.");
  if(writeAdapter!==null)throw new Error("A GitHub write adapter must not be attached while execution is disabled.");
+ if(!approvalGate||typeof approvalGate.authorize!=="function")throw new TypeError("The GitHub approval gate is required.");
  async function preview({approval,request,payloads}={}){
   const result=await approvalGate.authorize({approval,request});
   if(result?.authorizedForPreflight!==true||result.githubWritesEnabled!==false||result.providerCallsEnabled!==false)throw new Error("The approval gate did not return a safe preflight-only result.");
