@@ -20,6 +20,31 @@ test("fails closed on an invalid session clock before trusted identity lookup or
 test("rejects an unsafe session expiry before identity lookup or database access",async()=>{let identityCalls=0,databaseCalls=0;const service=new PostgresSessionService({pool:{async query(){databaseCalls++;return{rows:[]};}},userStore:{async resolveVerifiedIdentity(){identityCalls++;return"11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>Number.MAX_SAFE_INTEGER-100});await assert.rejects(()=>service.issue({issuer:"https://issuer.example",subject:"sub"}),/expiry unavailable/);assert.equal(identityCalls,0);assert.equal(databaseCalls,0);});
 
 test("rejects persisted session rows with unsafe, future, or inconsistent claim timestamps",async()=>{const invalidRows=[{issued_at:-1,expires_at:2000},{issued_at:1501,expires_at:2000},{issued_at:1000,expires_at:1500},{issued_at:1.5,expires_at:2000},{issued_at:"9007199254740992",expires_at:9007199254742000},{issued_at:1000,expires_at:"9007199254740992"}];for(const timestamps of invalidRows){const service=new PostgresSessionService({pool:{async query(){return{rows:[{issuer:"https://issuer.example",subject:"sub",audience:"app",issued_at:1000,expires_at:2000,...timestamps}]};}},userStore:{async resolveVerifiedIdentity(){return"11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>1500});assert.equal(await service.verify("T".repeat(43)),null);}});
+test("rejects persisted sessions whose lifetime exceeds the configured maximum", async () => {
+  const rows = [
+    { issued_at: 1000, expires_at: 44201 },
+    { issued_at: 1000, expires_at: 100000 }
+  ];
+  for (const timestamps of rows) {
+    const service = new PostgresSessionService({
+      pool: { async query() { return { rows: [{ issuer: "https://issuer.example", subject: "sub", audience: "app", ...timestamps }] }; } },
+      userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+      audience: "app",
+      now: () => 1500
+    });
+    assert.equal(await service.verify("T".repeat(43)), null);
+  }
+
+  const shorterConfiguredLifetime = new PostgresSessionService({
+    pool: { async query() { return { rows: [{ issuer: "https://issuer.example", subject: "sub", audience: "app", issued_at: 1000, expires_at: 4600 }] }; } },
+    userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+    audience: "app",
+    lifetimeSeconds: 3600,
+    now: () => 1500
+  });
+  assert.equal(await shorterConfiguredLifetime.verify("T".repeat(43)), null);
+});
+
 test("rejects persisted session rows with missing identity claims",async()=>{for(const fields of [{issuer:""},{subject:""},{subject:"x".repeat(256)},{audience:""}]){const service=new PostgresSessionService({pool:{async query(){return{rows:[{issuer:"https://issuer.example",subject:"sub",audience:"app",issued_at:1000,expires_at:2000,...fields}]};}},userStore:{async resolveVerifiedIdentity(){return"11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>1500});assert.equal(await service.verify("T".repeat(43)),null);}});
 
 test("rejects persisted sessions issued for a different configured audience",async()=>{const service=new PostgresSessionService({pool:{async query(){return{rows:[{issuer:"https://issuer.example",subject:"sub",audience:"another-app",issued_at:1000,expires_at:2000}]};}},userStore:{async resolveVerifiedIdentity(){return"11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>1500});assert.equal(await service.verify("T".repeat(43)),null);});
