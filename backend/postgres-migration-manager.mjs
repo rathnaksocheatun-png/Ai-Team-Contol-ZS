@@ -49,13 +49,25 @@ export function createPostgresMigrationManager({ pool, migrations }) {
 
   async function status() {
     return withLock(async client => {
-      await ensureTable(client);
+      // Status is deliberately read-only: never create schema_migrations just
+      // to inspect a database. A missing ledger means no migrations are
+      // recorded yet; applyPending remains the separately confirmed writer.
+      const existence = await client.query("SELECT to_regclass('schema_migrations') AS table_name");
+      if (!existence.rows?.[0]?.table_name) {
+        return Object.freeze({
+          pending: catalog.map(item => item.version),
+          drift: [],
+          unknown: [],
+          applied: [],
+          metadataTableExists: false
+        });
+      }
       const applied = await readApplied(client);
       const known = new Set(catalog.map(item => item.version));
       const pending = catalog.filter(item => !applied.has(item.version)).map(item => item.version);
       const drift = catalog.filter(item => applied.has(item.version) && applied.get(item.version).checksum !== item.checksum).map(item => item.version);
       const unknown = [...applied.keys()].filter(version => !known.has(version));
-      return Object.freeze({ pending, drift, unknown, applied: [...applied.keys()] });
+      return Object.freeze({ pending, drift, unknown, applied: [...applied.keys()], metadataTableExists: true });
     });
   }
 
