@@ -17,12 +17,12 @@ test("rebuilds the canonical manifest and full plan digest from persisted plan f
  assert.equal(verified.changes[0].path,"src/app.js");
 });
 test("rejects a changed manifest even when submitted digest fields are retained",()=>{
- const plan=makePlan();plan.changes[0].contentSha256="c".repeat(64);
- assert.throws(()=>canonicalizeGithubTaskChangePlan(plan),/manifest digest mismatch|plan digest mismatch/);
+ const plan=makePlan();const changed={...plan,changes:plan.changes.map(item=>({...item,contentSha256:"c".repeat(64)}))};
+ assert.throws(()=>canonicalizeGithubTaskChangePlan(changed),/manifest digest mismatch|plan digest mismatch/);
 });
 test("rejects unsafe paths and any enabled execution capability",()=>{
- const unsafe=makePlan();unsafe.changes[0].path="../secrets.txt";
- assert.throws(()=>canonicalizeGithubTaskChangePlan(unsafe),/path/);
+ const unsafe=makePlan();const changedPath={...unsafe,changes:unsafe.changes.map(item=>({...item,path:"../secrets.txt"}))};
+ assert.throws(()=>canonicalizeGithubTaskChangePlan(changedPath),/path/);
  assert.throws(()=>canonicalizeGithubTaskChangePlan(makePlan({githubWritesEnabled:true})),/capability flags/);
 });
 test("persists a canonical plan only after owner task and active account checks",async()=>{
