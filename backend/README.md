@@ -49,3 +49,6 @@ Session verification validates persisted identity claims and requires issue/expi
 
 ## Phase 272 — session audience binding
 Session verification requires the persisted audience to exactly match the service configured audience. A session row created for another application audience fails closed and is never returned as verified claims.
+
+## Phase 273 — persisted issuer claim length
+Session verification applies the same 512-character issuer bound used when issuing sessions. Oversized persisted issuer claims fail closed and are not returned as verified identity claims.
