@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {createGithubApprovalConfirmationService} from "./github-approval-confirmation-service.mjs";
 
 const digest="a".repeat(64),sha="b".repeat(40),expiresAt="2030-01-01T00:10:00.000Z";
-const review={accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt};
+const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt};
 const token="t".repeat(48);
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false,verifyReview=async({submittedReview})=>submittedReview}={}){
@@ -36,7 +36,7 @@ test("prepares a review challenge but creates no approval until explicit confirm
 });
 test("confirmation creates one approval from server-stored review and is one-time",async()=>{
  const f=setup();const prepared=await f.api.prepare({body:review});const b={challengeId:prepared.body.challenge.id,token};
- const first=await f.api.confirm({body:b});assert.equal(first.status,201);assert.equal(first.body.approval.repositoryId,"repo-1");
+ const first=await f.api.confirm({body:b});assert.equal(first.status,201);assert.equal(first.body.approval.repositoryId,"repo-1");assert.equal(first.body.approval.taskId,review.taskId);
  assert.equal((await f.api.confirm({body:b})).status,409);assert.equal(f.approvals.length,1);
 });
 test("confirmation cannot alter review fields supplied by the client and enforces least privilege",async()=>{
