@@ -114,11 +114,11 @@ export function createOidcLoginFlow({
     return Object.freeze({ authenticated: Boolean(session) });
   }
   async function logout({ request, response }) {
-    const token = await readSessionToken(request);
     try {
+      const token = await readSessionToken(request);
       if (typeof token === "string" && token.length >= 20 && token.length <= 16384) await revokeSession(token);
     } finally {
-      // Clear the browser cookie even if the database revocation fails.
+      // Clear the browser cookie even if session lookup or revocation fails.
       await clearSessionCookie(response);
     }
     return Object.freeze({ authenticated: false });
