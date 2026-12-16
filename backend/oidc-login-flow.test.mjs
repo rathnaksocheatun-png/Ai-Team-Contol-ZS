@@ -3,7 +3,7 @@ function setup(overrides={}){const transactions=new Map(),calls={exchange:[],ver
 const flow=createOidcLoginFlow({issuer:"https://identity.example.test",clientId:"app-client",redirectUri:"https://app.example.test/auth/callback",now:()=>clock,
 transactionStore:{async put(item){transactions.set(item.stateHash,item);},async consume({stateHash}){const value=transactions.get(stateHash);transactions.delete(stateHash);return value;}},
 buildAuthorizationUrl:parameters=>{const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","app-client");url.searchParams.set("response_type","code");for(const [key,value] of Object.entries(parameters))url.searchParams.set(key,value);return url.href;},
-completeAuthorizationCode:async input=>{calls.exchange.push(input);calls.verify.push(input);return{iss:input.issuer,aud:input.clientId,nonce:input.expectedNonce,sub:"subject-123",iat:Math.floor(clock/1000)-30,exp:Math.floor(clock/1000)+3600};},
+completeAuthorizationCode:async input=>{calls.exchange.push(input);calls.verify.push(input);return{iss:input.issuer,aud:input.clientId,nonce:input.expectedNonce,sub:"subject-123",iat:Math.floor(clock/1000)-30,exp:Math.floor(clock/1000)+3600};},authorizeIdentity:async()=>true,
 sessionService:{async issue(identity){calls.issued.push(identity);return"s".repeat(40);}},
 writeSessionCookie:async(response,token)=>{calls.sessionCookies.push({response,token});},clearSessionCookie:async()=>{calls.sessionClears++;},readSessionToken:async request=>request?.sessionToken??null,revokeSession:async token=>{calls.revoked.push(token);},
 readLoginStateCookie:request=>request?.loginState??null,writeLoginStateCookie:(response,state)=>{response.loginState=state;},clearLoginStateCookie:response=>{response.loginStateCleared=true;calls.loginClears++;},verifySession:async token=>token==="s".repeat(40)?{subject:"subject-123"}:null,...overrides});
@@ -88,3 +88,12 @@ test("logout clears the browser cookie even when reading the session token fails
  assert.equal(cleared,1);
  assert.equal(revoked,0);
 });
+
+
+test("requires an explicit private identity authorization policy",()=>{
+ const {flow}=setup();
+ assert.equal(typeof flow.completeLogin,"function");
+ assert.throws(()=>setup({authorizeIdentity:undefined}),/authorizeIdentity adapter is required/);
+});
+
+test("requires a private identity authorization policy before constructing the OIDC flow",()=>{assert.throws(()=>setup({authorizeIdentity:undefined}),/authorizeIdentity adapter is required/);});
