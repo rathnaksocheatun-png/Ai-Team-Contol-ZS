@@ -9,6 +9,15 @@ writeSessionCookie:async(response,token)=>{calls.sessionCookies.push({response,t
 readLoginStateCookie:request=>request?.loginState??null,writeLoginStateCookie:(response,state)=>{response.loginState=state;},clearLoginStateCookie:response=>{response.loginStateCleared=true;calls.loginClears++;},verifySession:async token=>token==="s".repeat(40)?{subject:"subject-123"}:null,...overrides});
 return{flow,calls,transactions,setTime(value){clock=value;}};}
 test("creates authorization URL and writes browser-bound state cookie",async()=>{const{flow,transactions}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const url=new URL(redirectUrl);assert.equal(url.origin,"https://identity.example.test");assert.equal(url.searchParams.get("response_type"),"code");assert.equal(url.searchParams.get("code_challenge_method"),"S256");assert.ok(url.searchParams.get("state").length>=32);assert.equal(response.loginState,url.searchParams.get("state"));assert.equal(transactions.size,1);});
+test("revokes the newly issued session when writing the browser cookie fails",async()=>{
+ const privateDetail="private cookie adapter diagnostics";
+ const {flow,calls}=setup({writeSessionCookie:async()=>{throw Error(privateDetail);}});
+ const response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");
+ await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),error=>error.message==="Session cookie setup failed."&&!error.message.includes(privateDetail));
+ assert.equal(calls.issued.length,1);
+ assert.deepEqual(calls.revoked,["s".repeat(40)]);
+ assert.equal(calls.sessionCookies.length,0);
+});
 test("completes login after browser state, PKCE and nonce checks",async()=>{const{flow,calls}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");assert.deepEqual(await flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),{authenticated:true});assert.equal(calls.exchange.length,1);assert.equal(calls.verify[0].expectedNonce,new URL(redirectUrl).searchParams.get("nonce"));assert.equal(calls.sessionCookies[0].token,"s".repeat(40));assert.equal(calls.loginClears,1);});
 test("rejects callback from another browser before transaction consumption",async()=>{const{flow,transactions,calls}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:"x".repeat(43)},response:{}}),{code:"unauthorized"});assert.equal(transactions.size,1);assert.equal(calls.exchange.length,0);});
 test("rejects missing browser state cookie and clears transient cookie",async()=>{const{flow,calls}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{},response:{}}),{code:"unauthorized"});assert.equal(calls.loginClears,1);});
