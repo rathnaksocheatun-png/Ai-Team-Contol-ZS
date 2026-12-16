@@ -95,3 +95,23 @@ test("fails closed when the clock is invalid", async () => {
   assert.equal(await allow({ request: {}, action: "login" }), false);
   assert.equal(calls.length, 0);
 });
+
+test("supports a configurable default policy for non-specialized actions", async () => {
+  const rows = new Map();
+  const limiter = createPostgresAuthRateLimiter({
+    pool: {
+      async query(_sql, params) {
+        const id = params.slice(0, 3).join("|");
+        const count = (rows.get(id) ?? 0) + 1;
+        rows.set(id, count);
+        return { rows: [{ request_count: count }] };
+      }
+    },
+    resolveClientKey: async () => "trusted-peer",
+    keyMaterial,
+    limits: { default: { limit: 1, windowMs: 60_000 } },
+    now: () => 1800000000123
+  });
+  assert.equal(await limiter({ request: {}, action: "custom-action" }), true);
+  assert.equal(await limiter({ request: {}, action: "custom-action" }), false);
+});
