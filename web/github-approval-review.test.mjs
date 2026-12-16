@@ -16,7 +16,7 @@ const serverReview={taskId,accountId:"server-account",repositoryId:"server-repo"
 const challengeReview={...serverReview,changes:[{operation:"create",path:"src/challenge-verified.js",contentSha256:"f".repeat(64),baseContentSha256:null,bytes:42}],totalBytes:42};
 test("loads owner-scoped review, displays challenge manifest, and confirms only the task challenge",async()=>{
  const previous={document:globalThis.document,fetch:globalThis.fetch,confirm:globalThis.confirm};
- const calls=[],root=new Element("root");let completed=null;
+ const calls=[],root={children:[],textContent:"",replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};let completed=null;
  globalThis.document={createElement:tag=>new Element(tag)};
  globalThis.confirm=()=>true;
  globalThis.fetch=async(path,options={})=>{
