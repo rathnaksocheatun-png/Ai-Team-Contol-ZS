@@ -86,11 +86,16 @@ test("real openid-client validates a local signed OIDC authorization-code respon
   }));
   assert.equal(redirect.origin, "https://identity.example.test");
   assert.equal(redirect.pathname, "/authorize");
-  const claims = await adapter.completeAuthorizationCode({
-    currentUrl: redirectUri + "?code=local-auth-code&state=" + state,
-    redirectUri, codeVerifier: verifier, expectedState: state, expectedNonce: nonce,
-    clientId, issuer
-  });
+  let claims;
+  try {
+    claims = await adapter.completeAuthorizationCode({
+      currentUrl: redirectUri + "?code=local-auth-code&state=" + state,
+      redirectUri, codeVerifier: verifier, expectedState: state, expectedNonce: nonce,
+      clientId, issuer
+    });
+  } catch (error) {
+    throw new Error(error.message + " [underlying=" + (provider.grantError?.message ?? "no grant error") + "]");
+  }
   assert.equal(claims.iss, issuer);
   assert.equal(claims.sub, "local-subject");
   assert.equal(claims.aud, clientId);
