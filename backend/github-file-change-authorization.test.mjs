@@ -16,7 +16,7 @@ function fixture(){
  const approval={id:"file-approval-1",status:"approved",action:"write_files",ownerId:"owner-1",accountId:"account-1",repositoryId:"repo-42",repositoryFullName:request.repositoryFullName,taskId:"task-226",baseRef:request.baseRef,baseSha:request.baseSha,planDigest:request.planDigest,manifestDigest,changes,scopes:["contents:write"],expiresAt:"2035-01-01T00:00:00.000Z"};
  const store={async consumeOnce(input){calls.push(input);if(consumed)return false;consumed=true;return true;}};
  const authorization=createGithubFileChangeAuthorization({store,now:()=>Date.parse("2030-01-01T00:00:00Z")});
- return{approval,request,payloads,manifestDigest,calls,authorization,executor:createGithubFileChangeExecutor({authorization})};
+ return{approval,request:{...request,manifestDigest},payloads,manifestDigest,calls,authorization,executor:createGithubFileChangeExecutor({authorization})};
 }
 test("authorizes exact content manifest for preflight only",async()=>{
  const f=fixture(),result=await f.authorization.authorize({approval:f.approval,request:f.request,payloads:f.payloads});
