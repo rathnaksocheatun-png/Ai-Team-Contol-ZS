@@ -58,7 +58,8 @@ function renderReview(root,review){
 /** Loads the owner-scoped server review, prepares a challenge, then requires a separate confirmation action. */
 export function mountGithubApprovalReview({root,taskId,review:preview,onComplete=()=>{}}={}){
  const selectedTaskId=taskId??preview?.taskId;
- if(!root||typeof root.replaceChildren!=="function"||typeof selectedTaskId!=="string"||!UUID.test(selectedTaskId))throw new TypeError("A root element and valid Build task ID are required.");
+ if(!root||typeof root.replaceChildren!=="function")throw new TypeError("A review root element is required.");
+ if(typeof selectedTaskId!=="string"||!UUID.test(selectedTaskId))throw new TypeError("A valid Build task ID is required.");
  root.replaceChildren();
  const panel=node("section","github-approval-review");
  panel.append(node("p","eyebrow","GITHUB WRITE APPROVAL"));
