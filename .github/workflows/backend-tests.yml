@@ -132,3 +132,6 @@ jobs:
       - name: Verify CSRF rotation cannot be cleared by a stale concurrent consumer on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-csrf-rotation-race.mjs
+      - name: Verify CSRF issuance rejects revoked and expired sessions on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-csrf-issuance-lifecycle.mjs
