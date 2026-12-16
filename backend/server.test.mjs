@@ -68,3 +68,16 @@ test("CSRF endpoint rejects malformed issuer output without exposing it",async()
   assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:"unauthorized"});
  });
 });
+
+test("logout maps session revocation failures to a generic response without leaking diagnostics",async()=>{
+ const privateDetail="private database revocation diagnostic";
+ let clearCookieCalls=0;
+ const flow={async logout(){clearCookieCalls++;throw Error(privateDetail);}};
+ await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{
+  const r=await fetch(base+"/auth/logout",{method:"POST",headers:{Origin:origin}});
+  assert.equal(r.status,401);const body=await r.text();
+  assert.deepEqual(JSON.parse(body),{error:"logout_failed"});
+  assert.equal(body.includes(privateDetail),false);
+  assert.equal(clearCookieCalls,1);
+ });
+});
