@@ -91,6 +91,9 @@ jobs:
       - name: Test actual PostgreSQL GitHub approval confirmation, replay, expiry, owner isolation, and revocation
         working-directory: backend
         run: node postgres-integration/actual-github-approval-confirmation.mjs
+      - name: Test actual PostgreSQL GitHub write authorization gate and exact manifest binding
+        working-directory: backend
+        run: node postgres-integration/actual-github-write-authorization-gate.mjs
       - name: Race duplicate outbox delivery through the actual store implementation
         working-directory: backend
         run: node postgres-integration/actual-store-race.mjs
