@@ -46,3 +46,6 @@ Session issuance rejects an expiry timestamp that is not a safe integer or does 
 
 ## Phase 271 — verified session claim boundary
 Session verification validates persisted identity claims and requires issue/expiry timestamps to be safe non-negative integers, with issuance not in the future and expiry strictly after both issuance and the current clock. Malformed or inconsistent persisted rows fail closed and are not returned as verified claims.
+
+## Phase 272 — session audience binding
+Session verification requires the persisted audience to exactly match the service configured audience. A session row created for another application audience fails closed and is never returned as verified claims.
