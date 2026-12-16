@@ -126,3 +126,6 @@ jobs:
       - name: Verify session expiry cleanup, revocation, and CSRF invalidation on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-session-expiry-revocation.mjs
+      - name: Verify concurrent CSRF single-use and replay rejection on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-csrf-single-use-race.mjs
