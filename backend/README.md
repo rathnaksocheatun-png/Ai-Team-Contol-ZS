@@ -75,3 +75,7 @@ The PostgreSQL user store accepts a resolved identity only when the returned `ap
 
 ## Phase 280 — session issuance user identity boundary
 Before generating an opaque session token or writing an `app_sessions` row, the session service validates that the trusted user-store result is a UUID string matching the `app_users.id` PostgreSQL type. Invalid adapter results fail closed before token generation and session persistence.
+
+ 
+## Phase 281 — generated session identifier boundary
+Before generating the opaque bearer token or inserting a session row, the session service validates that its generated session identifier is a UUID string matching the PostgreSQL `app_sessions.id` column. Invalid identifier-generator output fails closed before token generation or database writes.
