@@ -15,7 +15,7 @@ function sameSecret(a, b) {
 }
 export function createOidcLoginFlow({
   issuer, authorizationEndpoint, clientId, redirectUri, transactionStore,
-  exchangeCode, verifyIdToken, authorizeIdentity, sessionService, writeSessionCookie,
+  completeAuthorizationCode, authorizeIdentity, sessionService, writeSessionCookie,
   clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie,
   writeLoginStateCookie, clearLoginStateCookie, verifySession,
   now = () => Date.now(), transactionTtlMs = 5 * 60 * 1000,
@@ -26,7 +26,7 @@ export function createOidcLoginFlow({
   const callbackUrl = safeUrl(redirectUri, "OIDC redirect URI");
   if (typeof clientId !== "string" || !clientId.trim() || clientId.length > 512) throw new TypeError("OIDC client ID is required.");
   if (!transactionStore || typeof transactionStore.put !== "function" || typeof transactionStore.consume !== "function") throw new TypeError("Atomic durable login transaction storage is required.");
-  const requiredFns = { exchangeCode, verifyIdToken, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
+  const requiredFns = { completeAuthorizationCode, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
   for (const [name, fn] of Object.entries(requiredFns)) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
   if (!sessionService || typeof sessionService.issue !== "function") throw new TypeError("sessionService.issue adapter is required.");
   if (!Number.isInteger(transactionTtlMs) || transactionTtlMs < 60000 || transactionTtlMs > 600000) throw new RangeError("Login transaction lifetime is invalid.");
@@ -54,9 +54,27 @@ export function createOidcLoginFlow({
     if (!transaction || transaction.issuer !== issuerUrl.href || !Number.isFinite(current) ||
         transaction.expiresAt <= current || transaction.createdAt > current + 30000 ||
         typeof transaction.nonce !== "string" || typeof transaction.codeVerifier !== "string") throw invalid();
-    const tokenResponse = await exchangeCode({ code, redirectUri: callbackUrl.href, codeVerifier: transaction.codeVerifier, clientId, issuer: issuerUrl.href });
-    if (!tokenResponse || typeof tokenResponse.idToken !== "string" || tokenResponse.idToken.length > 16384) throw invalid();
-    const claims = await verifyIdToken(tokenResponse.idToken, { issuer: issuerUrl.href, audience: clientId, nonce: transaction.nonce });
+    // One trusted adapter owns the complete authorization-code grant and ID-token
+    // validation. It must return claims only from the maintained library's validated
+    // token response; raw ID-token strings are never accepted by this flow.
+    const callback = new URL(callbackUrl.href);
+    callback.searchParams.set("code", code);
+    callback.searchParams.set("state", state);
+    if (typeof request?.url === "string" && request.url.startsWith("/")) {
+      const actualCallback = new URL(request.url, callbackUrl.origin);
+      if (actualCallback.origin !== callbackUrl.origin || actualCallback.pathname !== callbackUrl.pathname ||
+          actualCallback.searchParams.get("code") !== code || actualCallback.searchParams.get("state") !== state) throw invalid();
+      callback.href = actualCallback.href;
+    }
+    const claims = await completeAuthorizationCode({
+      currentUrl: callback.href,
+      redirectUri: callbackUrl.href,
+      codeVerifier: transaction.codeVerifier,
+      expectedState: state,
+      expectedNonce: transaction.nonce,
+      clientId,
+      issuer: issuerUrl.href
+    });
     const audienceMatches = Array.isArray(claims?.aud) ? claims.aud.includes(clientId) : claims?.aud === clientId;
     const authorizedPartyMatches = !Array.isArray(claims?.aud) || claims.aud.length <= 1 || claims.azp === clientId;
     const tokenNow = Math.floor(current / 1000);
