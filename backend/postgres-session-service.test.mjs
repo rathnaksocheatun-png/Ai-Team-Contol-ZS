@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { PostgresSessionService } from "./postgres-session-service.mjs"; import { createHash } from "node:crypto";
-test("issues opaque session and persists only token hash",async()=>{let args;const pool={async query(sql,values){args={sql,values};return {rows:[]};}};const userStore={async resolveVerifiedIdentity(){return "11111111-1111-4111-8111-111111111111";}};const service=new PostgresSessionService({pool,userStore,audience:"app",now:()=>1000,makeId:()=>"session-uuid",makeToken:()=>"T".repeat(43)});const token=await service.issue({issuer:"https://issuer.example",subject:"sub"});assert.equal(token,"T".repeat(43));assert.match(args.sql,/INSERT INTO app_sessions/);assert.equal(args.values[2].length,64);assert.notEqual(args.values[2],token);});
+test("issues opaque session and persists only token hash",async()=>{let args;const pool={async query(sql,values){args={sql,values};return {rows:[]};}};const userStore={async resolveVerifiedIdentity(){return "11111111-1111-4111-8111-111111111111";}};const service=new PostgresSessionService({pool,userStore,audience:"app",now:()=>1000,makeId:()=>"22222222-2222-4222-8222-222222222222",makeToken:()=>"T".repeat(43)});const token=await service.issue({issuer:"https://issuer.example",subject:"sub"});assert.equal(token,"T".repeat(43));assert.match(args.sql,/INSERT INTO app_sessions/);assert.equal(args.values[2].length,64);assert.notEqual(args.values[2],token);});
 test("verifies only active non-revoked sessions and returns OIDC claims",async()=>{let args;const pool={async query(sql,values){args={sql,values};return {rows:[{issuer:"https://issuer.example",subject:"sub",audience:"app",issued_at:1000,expires_at:2000}]};}};const service=new PostgresSessionService({pool,userStore:{async resolveVerifiedIdentity(){return "11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>1500});assert.deepEqual(await service.verify("T".repeat(43)),{iss:"https://issuer.example",sub:"sub",aud:"app",iat:1000,exp:2000});assert.equal(args.values[1],1500);});
 test("revokes session by token hash",async()=>{let args;const pool={async query(sql,values){args={sql,values};return {rows:[{id:"s"}]};}};const service=new PostgresSessionService({pool,userStore:{async resolveVerifiedIdentity(){return "11111111-1111-4111-8111-111111111111";}},audience:"app",now:()=>1500});assert.equal(await service.revoke("T".repeat(43)),true);assert.equal(args.values[0].length,64);assert.match(args.sql,/revoked_at/);});
 test("rejects malformed tokens and invalid session configuration",async()=>{const pool={async query(){return {rows:[]};}};const service=new PostgresSessionService({pool,userStore:{async resolveVerifiedIdentity(){return "11111111-1111-4111-8111-111111111111";}},audience:"app"});assert.equal(await service.verify("bad"),null);assert.equal(await service.revoke("bad"),false);assert.throws(()=>new PostgresSessionService({pool,userStore:{},audience:"app"}),/user store/);});
@@ -76,4 +76,41 @@ test("accepts a valid resolved user UUID for session issuance", async () => {
   });
   await service.issue({ issuer: "https://issuer.example", subject: "sub" });
   assert.equal(storedUserId, userId);
+});
+
+ 
+test("rejects invalid generated session UUID before generating token or writing a session", async () => {
+  for (const sessionId of [undefined, null, "", "session-uuid", "22222222-2222-4222-8222-22222222222"]) {
+    let tokenCalls = 0;
+    let databaseCalls = 0;
+    const service = new PostgresSessionService({
+      pool: { async query() { databaseCalls++; return { rows: [] }; } },
+      userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+      audience: "app",
+      now: () => 1000,
+      makeId: () => sessionId,
+      makeToken: () => { tokenCalls++; return "T".repeat(43); }
+    });
+    await assert.rejects(
+      () => service.issue({ issuer: "https://issuer.example", subject: "sub" }),
+      /Session identifier generation failed/
+    );
+    assert.equal(tokenCalls, 0);
+    assert.equal(databaseCalls, 0);
+  }
+});
+
+test("persists a valid generated session UUID", async () => {
+  let storedSessionId;
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const service = new PostgresSessionService({
+    pool: { async query(_sql, values) { storedSessionId = values[0]; return { rows: [] }; } },
+    userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+    audience: "app",
+    now: () => 1000,
+    makeId: () => sessionId,
+    makeToken: () => "T".repeat(43)
+  });
+  await service.issue({ issuer: "https://issuer.example", subject: "sub" });
+  assert.equal(storedSessionId, sessionId);
 });
