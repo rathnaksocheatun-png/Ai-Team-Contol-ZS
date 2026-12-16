@@ -25,18 +25,57 @@ const dependencies = () => ({
       return { rows: [] };
     }
   },
-  buildOidcAuthorizationUrl: parameters => { const url = new URL("https://identity.example.test/authorize"); url.searchParams.set("client_id", "staging-client"); url.searchParams.set("response_type", "code"); for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value); return url.href; },
-  completeOidcAuthorizationCode: async input => {
-    assert.equal(input.expectedState, new URL(input.currentUrl).searchParams.get("state"));
-    assert.equal(input.expectedNonce.length >= 32, true);
-    return {
-      iss: input.issuer, aud: input.clientId, nonce: input.expectedNonce,
-      sub: "staging-subject", iat: Math.floor(Date.now() / 1000) - 10,
-      exp: Math.floor(Date.now() / 1000) + 3600
-    };
+  oidcAdapter: {
+    buildAuthorizationUrl: parameters => {
+      const url = new URL("https://identity.example.test/authorize");
+      url.searchParams.set("client_id", "staging-client");
+      url.searchParams.set("response_type", "code");
+      for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
+      return url.href;
+    },
+    completeAuthorizationCode: async input => {
+      assert.equal(input.expectedState, new URL(input.currentUrl).searchParams.get("state"));
+      assert.equal(input.expectedNonce.length >= 32, true);
+      return {
+        iss: input.issuer, aud: input.clientId, nonce: input.expectedNonce,
+        sub: "staging-subject", iat: Math.floor(Date.now() / 1000) - 10,
+        exp: Math.floor(Date.now() / 1000) + 3600
+      };
+    }
   },
   isSecureRequest: () => true,
   authRateLimiter: async () => true
+});
+
+
+test("staging creates its OIDC adapter only after verifying the isolated TLS database", async () => {
+  const base = dependencies();
+  const originalQuery = base.pool.query;
+  const order = [];
+  base.pool.query = async sql => {
+    if (sql.includes("pg_stat_ssl")) order.push("database-verified");
+    return originalQuery(sql);
+  };
+  let factoryInput;
+  const adapter = base.oidcAdapter;
+  const runtime = await createStagingRuntime({
+    env: makeEnv(),
+    ...base,
+    oidcAdapter: undefined,
+    oidcAdapterFactory: async input => {
+      order.push("oidc-discovery");
+      factoryInput = input;
+      return adapter;
+    }
+  });
+  assert.deepEqual(order, ["database-verified", "oidc-discovery"]);
+  assert.deepEqual(factoryInput, {
+    issuer: "https://identity.example.test/",
+    clientId: "staging-client",
+    clientSecret: "a-staging-client-secret-long-enough",
+    redirectUri: "https://staging.example.test/auth/callback"
+  });
+  await runtime.close();
 });
 
 test("rejects production mode and never weakens the production environment boundary", async () => {
@@ -50,8 +89,8 @@ test("requires all trusted runtime adapters and a connected pool", async () => {
   await assert.rejects(createStagingRuntime({ env: makeEnv() }), /connected staging PostgreSQL pool/);
   const base = dependencies();
   await assert.rejects(createStagingRuntime({
-    env: makeEnv(), ...base, completeOidcAuthorizationCode: undefined
-  }), /discovered maintained OIDC authorization/);
+    env: makeEnv(), ...base, oidcAdapter: undefined, oidcAdapterFactory: null
+  }), /maintained OIDC adapter factory/);
   await assert.rejects(createStagingRuntime({
     env: makeEnv(), ...base, isSecureRequest: undefined
   }), /TLS transport verifier/);
