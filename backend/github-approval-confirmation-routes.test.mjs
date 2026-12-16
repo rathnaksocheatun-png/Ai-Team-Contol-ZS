@@ -16,7 +16,7 @@ function setup({authenticated=true,csrf=true,rateLimit=true,secure=true}={}){
    c.consumed=true;const approval={id:"approval-1",...c.review,status:"approved"};approvals.push(approval);return approval;
   }
  };
- const api=createGithubApprovalConfirmationApi({store,now:()=>new Date("2030-01-01T00:01:00.000Z"),randomToken:()=>token});
+ const api=createGithubApprovalConfirmationApi({store,verifyReview:async({submittedReview})=>submittedReview,now:()=>new Date("2030-01-01T00:01:00.000Z"),randomToken:()=>token});
  const server=createBackendServer({githubApprovalConfirmationApi:api,authenticate:async req=>{if(!authenticated)throw Object.assign(Error(),{code:"unauthorized"});req.auth={userId:"owner-1"};},allowedOrigin:origin,isSecureRequest:()=>secure,verifyCsrfToken:async({request})=>csrf&&request.headers["x-csrf-token"]==="csrf-token",authRateLimiter:rateLimit?async()=>true:undefined});
  return{server,challenges,approvals};
 }

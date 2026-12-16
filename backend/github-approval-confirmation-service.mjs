@@ -28,14 +28,20 @@ async function authenticatedOwner(authenticate,request){
  * re-check selected account ownership and revocation, create the approval from the
  * server-stored review fields, and mark the challenge consumed atomically.
  */
-export function createGithubApprovalConfirmationService({store,authenticate,now=()=>new Date(),randomToken=()=>randomBytes(32).toString("base64url")}={}){
+export function createGithubApprovalConfirmationService({store,authenticate,verifyReview,now=()=>new Date(),randomToken=()=>randomBytes(32).toString("base64url")}={}){
  if(!store||typeof store.createConfirmationChallenge!=="function"||typeof store.confirmAndCreateApproval!=="function")throw new TypeError("An atomic GitHub approval confirmation store is required.");
- if(typeof authenticate!=="function"||typeof now!=="function"||typeof randomToken!=="function")throw new TypeError("Authentication, clock, and token adapters are required.");
+ if(typeof authenticate!=="function"||typeof verifyReview!=="function"||typeof now!=="function"||typeof randomToken!=="function")throw new TypeError("Authentication, server-side review verification, clock, and token adapters are required.");
  return Object.freeze({
   async prepare(request={}){
    const userId=await authenticatedOwner(authenticate,request);if(!userId)return response(401,{error:"Authentication required."});
    const current=new Date(now());if(!Number.isFinite(current.getTime()))return response(503,{error:"Approval confirmation is unavailable."});
-   const review=validateReview(request.body??{},current);if(!review)return response(400,{error:"Invalid approval review."});
+   // Never create a challenge from browser-supplied approval metadata alone.
+   // The injected verifier must resolve the authenticated owner's current,
+   // server-authoritative account/repository/base/plan/manifest review.
+   let verifiedReview;
+   try{verifiedReview=await verifyReview({userId,submittedReview:request.body??{},request});}catch{return response(503,{error:"Approval review verification is unavailable."});}
+   if(!verifiedReview)return response(409,{error:"Approval review could not be verified against the server-side plan."});
+   const review=validateReview(verifiedReview,current);if(!review)return response(400,{error:"Invalid server-verified approval review."});
    const token=randomToken();if(typeof token!=="string"||token.length<32||token.length>256)return response(503,{error:"Approval confirmation is unavailable."});
    const challengeExpiresAt=new Date(Math.min(current.getTime()+MAX_CHALLENGE_TTL_MS,new Date(review.expiresAt).getTime())).toISOString();
    const challengeId=randomUUID();
