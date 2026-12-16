@@ -18,7 +18,15 @@ function json(response, status, body, headers={}) {
   response.writeHead(status, {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers});
   response.end(JSON.stringify(body));
 }
-export function createGitHubAppHttpApi({installationFlow, accountApi, authenticate, allowedOrigin, isSecureRequest, verifyCsrfToken}) {
+function rateLimitAction(pathname, method) {
+  if (pathname === "/api/github/connect" && method === "GET") return "github-app-connect";
+  if (pathname === "/api/github/callback" && method === "GET") return "github-app-callback";
+  if (pathname === "/api/github/accounts" && method === "GET") return "github-app-account-list";
+  if (new RegExp("^/api/github/accounts/[A-Za-z0-9_-]{1,128}/repositories$").test(pathname) && method === "GET") return "github-app-repository-list";
+  if (new RegExp("^/api/github/accounts/[A-Za-z0-9_-]{1,128}$").test(pathname) && method === "DELETE") return "github-app-disconnect";
+  return "github-app-other";
+}
+export function createGitHubAppHttpApi({installationFlow, accountApi, authenticate, allowedOrigin, isSecureRequest, verifyCsrfToken, authRateLimiter}) {
   if (!installationFlow || typeof installationFlow.begin !== "function" || typeof installationFlow.complete !== "function" || typeof installationFlow.disconnect !== "function") throw new TypeError("GitHub installation flow is required.");
   if (!accountApi || typeof accountApi.listAccounts !== "function" || typeof accountApi.listRepositories !== "function") throw new TypeError("GitHub account API is required.");
   if (typeof authenticate !== "function" || typeof isSecureRequest !== "function" || typeof allowedOrigin !== "string") throw new TypeError("Trusted authentication, origin, and transport checks are required.");
@@ -32,6 +40,11 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
     try {
       await authenticate(request);
       if (typeof request.auth?.userId !== "string" || !request.auth.userId) { json(response,401,{error:"unauthorized"}); return true; }
+      if (typeof authRateLimiter !== "function") { json(response,503,{error:"github_app_rate_limit_unavailable"}); return true; }
+      let allowed = false;
+      try { allowed = await authRateLimiter({request,action:rateLimitAction(url.pathname,method)}) === true; }
+      catch { json(response,503,{error:"github_app_rate_limit_unavailable"}); return true; }
+      if (!allowed) { json(response,429,{error:"rate_limited"}); return true; }
       if (url.pathname === "/api/github/connect" && method === "GET") {
         const binding = randomBytes(32).toString("base64url");
         const result = await installationFlow.begin({userId:request.auth.userId,browserBinding:binding});
@@ -42,7 +55,7 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
       if (url.pathname === "/api/github/callback" && method === "GET") {
         const binding = readCookie(request);
         clearBinding(response);
-        const result = await installationFlow.complete({userId:request.auth.userId,state:url.searchParams.get("state"),browserBinding:binding,installationId:url.searchParams.get("installation_id"),setupAction:url.searchParams.get("setup_action")});
+        await installationFlow.complete({userId:request.auth.userId,state:url.searchParams.get("state"),browserBinding:binding,installationId:url.searchParams.get("installation_id"),setupAction:url.searchParams.get("setup_action")});
         response.writeHead(302,{"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Location":allowedOrigin+"/?github=connected"});
         response.end();
         return true;
@@ -52,12 +65,12 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
         const result = await accountApi.listAccounts({auth:request.auth});
         json(response,result.status,result.body); return true;
       }
-      const repos = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{1,128})\/repositories$/);
+      const repos = url.pathname.match(new RegExp("^/api/github/accounts/([A-Za-z0-9_-]{1,128})/repositories$"));
       if (repos && method === "GET") {
         const result = await accountApi.listRepositories({auth:request.auth,params:{accountId:repos[1]}});
         json(response,result.status,result.body); return true;
       }
-      const disconnect = url.pathname.match(/^\/api\/github\/accounts\/([A-Za-z0-9_-]{1,128})$/);
+      const disconnect = url.pathname.match(new RegExp("^/api/github/accounts/([A-Za-z0-9_-]{1,128})$"));
       if (disconnect && method === "DELETE") {
         const result = await installationFlow.disconnect({userId:request.auth.userId,accountId:disconnect[1]});
         json(response,200,result); return true;
