@@ -20,6 +20,7 @@ function fakeClient(overrides = {}) {
   const calls = { discovery: [], authorization: [], grant: [], signature: [] };
   const config = { serverMetadata: () => ({ ...metadata, ...(overrides.metadata || {}) }) };
   const client = {
+    customFetch: Symbol.for("test.openid-client.customFetch"),
     ClientSecretBasic: () => ({ kind: "client_secret_basic" }),
     enableNonRepudiationChecks(configuration) { calls.signature.push(configuration); },
     async discovery(...args) { calls.discovery.push(args); return config; },
