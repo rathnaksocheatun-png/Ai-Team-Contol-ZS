@@ -106,3 +106,22 @@ test("requires an explicit private identity authorization policy",()=>{
 });
 
 test("requires a private identity authorization policy before constructing the OIDC flow",()=>{assert.throws(()=>setup({authorizeIdentity:undefined}),/authorizeIdentity adapter is required/);});
+
+
+test("callback clears transient login state cookie when its reader throws",async()=>{
+ let cleared=0,exchanged=0;
+ const {flow,transactions}=setup({
+  readLoginStateCookie:()=>{throw Error("private login state reader diagnostics");},
+  clearLoginStateCookie:()=>{cleared++;},
+  completeAuthorizationCode:async()=>{exchanged++;return{};}
+ });
+ const response={};const{redirectUrl}=await flow.beginLogin({response});
+ const state=new URL(redirectUrl).searchParams.get("state");
+ await assert.rejects(
+  ()=>flow.completeLogin({state,code:"auth-code",request:{},response:{}}),
+  /private login state reader diagnostics/
+ );
+ assert.equal(cleared,1);
+ assert.equal(exchanged,0);
+ assert.equal(transactions.size,1);
+});
