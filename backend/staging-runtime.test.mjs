@@ -21,7 +21,7 @@ const makeEnv = overrides => ({
 const dependencies = () => ({
   pool: {
     async query(sql) {
-      if (sql.includes("current_database")) return { rows: [{ database_name: "app_staging" }] };
+      if (sql.includes("pg_stat_ssl")) return { rows: [{ database_name: "app_staging", tls_enabled: true }] };
       if (sql.includes("SELECT 1")) return { rows: [{ ready: 1 }] };
       return { rows: [] };
     }
@@ -58,11 +58,17 @@ test("requires all trusted runtime adapters and a connected pool", async () => {
 
 test("rejects a pool connected to a different database even when the URL is labelled staging", async () => {
   const base = dependencies();
-  base.pool.query = async () => ({ rows: [{ database_name: "app_production" }] });
+  base.pool.query = async () => ({ rows: [{ database_name: "app_production", tls_enabled: true }] });
   await assert.rejects(
     createStagingRuntime({ env: makeEnv(), ...base }),
     /does not match the configured staging database/
   );
+});
+
+test("rejects a staging-named database connection without PostgreSQL TLS", async () => {
+  const base = dependencies();
+  base.pool.query = async () => ({ rows: [{ database_name: "app_staging", tls_enabled: false }] });
+  await assert.rejects(createStagingRuntime({ env: makeEnv(), ...base }), /must match the staging database and use TLS/);
 });
 
 test("composes staging login, session, CSRF, health, and readiness without privileged integrations", async () => {
