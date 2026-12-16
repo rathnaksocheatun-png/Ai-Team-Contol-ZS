@@ -96,11 +96,21 @@ Each decision must be recorded by the accountable product, privacy/legal, and op
 ## Security and release-readiness checklist
 
 ### Source and CI evidence
+
+**Phase 201 PR validation (2026-12-16):** The following workflows completed successfully for PR #157. The runs are associated with head commit `cb03f8283c35d4dbc6cd1f9d1d1787514fbc8178`; the Actions logs show the test and CodeQL jobs checked out GitHub's synthetic PR merge commit `6d22b6824f404ce986e1cf348808ec49fc94832b` (head merged into base `ba99194b74f8b958277abdb8d355461e755b6411`). This is PR validation evidence, not a claim that a future release commit has been tested.
+
+| Workflow | Run ID | Job conclusion | Evidence |
+|---|---:|---|---|
+| Backend Tests | `49893224876` | `test`: success; `postgres-integration`: success | Unit tests and disposable-PostgreSQL migrations/integration checks completed. |
+| CodeQL Security Analysis | `49893223677` | `Analyze JavaScript and TypeScript`: success | Analysis workflow completed; independent alert review remains required. |
+| Dependency Review | `49893223792` | `Review dependency changes`: success | No high-or-higher vulnerable packages or denied packages were reported for the reviewed dependency changes. This does not establish a full dependency-manifest inventory or transitive inventory. |
+
+- [x] Backend unit tests and disposable-PostgreSQL integration tests passed for the PR merge ref.
+- [x] CodeQL workflow completed successfully for the PR merge ref.
+- [x] Workflow run IDs, conclusions, and the tested merge-ref SHA are recorded above.
 - [ ] Re-run all required workflows on the exact proposed release commit.
-- [ ] Confirm backend unit tests and disposable-PostgreSQL integration tests pass.
-- [ ] Confirm CodeQL completes successfully and review any alerts.
-- [ ] Verify Dependency Review actually inventories the repository's supported dependency manifests. A successful run reporting `Scanned Files: None` is not proof of manifest coverage.
-- [ ] Record workflow run IDs, job conclusions, commit SHA, and any scan limitations in the release record.
+- [ ] Independently review CodeQL alerts and findings.
+- [ ] Verify Dependency Review actually inventories the repository's supported dependency manifests and transitive dependencies; a successful diff review is not proof of full manifest coverage.
 
 ### Human security review
 - [ ] Independent reviewer inspects the full PR chain and migration diffs.
