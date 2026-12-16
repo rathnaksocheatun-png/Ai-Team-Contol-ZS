@@ -37,7 +37,12 @@ export function createOidcLoginFlow({
     const createdAt = now();
     if (!Number.isFinite(createdAt)) throw new Error("Clock unavailable.");
     const stateHash = digest(state);
-    await transactionStore.put({ stateHash, nonce, codeVerifier: verifier, createdAt, expiresAt: createdAt + transactionTtlMs, issuer: issuerUrl.href });
+    try {
+      await transactionStore.put({ stateHash, nonce, codeVerifier: verifier, createdAt, expiresAt: createdAt + transactionTtlMs, issuer: issuerUrl.href });
+    } catch {
+      // Storage adapter diagnostics may contain infrastructure details; do not expose them.
+      throw Object.assign(new Error("Login request could not be completed."), { code: "unavailable" });
+    }
     try {
       writeLoginStateCookie(response, state);
       const redirect = buildAuthorizationUrl({

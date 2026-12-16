@@ -184,3 +184,22 @@ test("redacts login transaction storage errors before exposing them to callback 
  assert.equal(exchanged,0);
  assert.equal(issued,0);
 });
+
+test("redacts login transaction creation storage errors before exposing them to callers",async()=>{
+ const diagnostic="private database host, query, and connection credentials";
+ let cookieWrites=0,authorizationBuilds=0;
+ const {flow}=setup({
+  transactionStore:{
+   async put(){throw new Error(diagnostic);},
+   async consume(){throw new Error("cleanup must not run");}
+  },
+  writeLoginStateCookie:()=>{cookieWrites++;},
+  buildAuthorizationUrl:()=>{authorizationBuilds++;return "https://identity.example.test/authorize";}
+ });
+ await assert.rejects(
+  ()=>flow.beginLogin({response:{}}),
+  error=>error.code==="unavailable"&&error.message==="Login request could not be completed."&&!error.message.includes(diagnostic)
+ );
+ assert.equal(cookieWrites,0);
+ assert.equal(authorizationBuilds,0);
+});
