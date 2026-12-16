@@ -184,7 +184,11 @@ test("propagates caller cancellation to the bounded OIDC upstream request", asyn
     }
   });
   await createOpenIdClientAdapter({
-    issuer, clientId, clientSecret: "test-client-credential-value", redirectUri, client
+    issuer, clientId, clientSecret: "test-client-credential-value", redirectUri, client,
+    fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    })
   });
   const caller = new AbortController();
   const pending = boundedFetch("https://identity.example.test/metadata", {
