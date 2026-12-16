@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";import {createBackendServer} from "./server.mjs";
-async function withServer(options,run){const server=createBackendServer({verifyCsrfToken:async()=>true,...options});await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const address=server.address();try{await run("http://127.0.0.1:"+address.port);}finally{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}}
+async function withServer(options,run){const server=createBackendServer({verifyCsrfToken:async()=>true,authRateLimiter:async()=>true,...options});await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const address=server.address();try{await run("http://127.0.0.1:"+address.port);}finally{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}}
 const origin="https://app.example.test";
 test("login redirect writes browser state cookie and no-store headers",async()=>{let input;const flow={async beginLogin(v){input=v;return{redirectUrl:"https://identity.example.test/authorize?state=state"};}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/login",{redirect:"manual"});assert.equal(r.status,302);assert.ok(input.response);assert.equal(r.headers.get("cache-control"),"no-store");});});
 test("callback passes browser request and response to login flow",async()=>{let received;const flow={async completeLogin(v){received=v;},clearLoginStateCookie(){}};await withServer({oidcLoginFlow:flow,allowedOrigin:origin,isSecureRequest:()=>true},async base=>{const r=await fetch(base+"/auth/callback?state=state-value&code=auth-code",{redirect:"manual"});assert.equal(r.status,302);assert.equal(received.state,"state-value");assert.equal(received.code,"auth-code");assert.ok(received.request);assert.ok(received.response);});});
@@ -101,5 +101,20 @@ test("authentication rate limiter exceptions fail closed for login, callback, an
   assert.equal(r.status,429);assert.deepEqual(await r.json(),{error:"rate_limited"});
   assert.equal(logoutCalls,0);
   assert.equal(r.headers.get("cache-control"),"no-store");
+ });
+});
+
+
+test("OIDC login, callback, and logout fail closed when the shared rate limiter is missing",async()=>{
+ let loginCalls=0,callbackCalls=0,logoutCalls=0,cleared=0;
+ await withServer({oidcLoginFlow:{async beginLogin(){loginCalls++;},async completeLogin(){callbackCalls++;},async logout(){logoutCalls++;},clearLoginStateCookie(){cleared++;}},allowedOrigin:origin,isSecureRequest:()=>true,authRateLimiter:undefined},async base=>{
+  const login=await fetch(base+"/auth/login");
+  assert.equal(login.status,503);assert.deepEqual(await login.json(),{error:"rate_limit_unavailable"});
+  const callback=await fetch(base+"/auth/callback?state=s&code=c");
+  assert.equal(callback.status,503);assert.deepEqual(await callback.json(),{error:"rate_limit_unavailable"});
+  assert.equal(cleared,1);
+  const logout=await fetch(base+"/auth/logout",{method:"POST",headers:{Origin:origin}});
+  assert.equal(logout.status,503);assert.deepEqual(await logout.json(),{error:"rate_limit_unavailable"});
+  assert.equal(loginCalls,0);assert.equal(callbackCalls,0);assert.equal(logoutCalls,0);
  });
 });

@@ -19,10 +19,12 @@ async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,i
  if(url.pathname==="/auth/csrf"&&request.method==="GET"){if(!browserReadOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}if(typeof optionsIssueCsrfToken!=="function"){sendJson(response,503,{error:"csrf_unavailable"});return true;}try{const token=await optionsIssueCsrfToken({request});if(typeof token!=="string"||token.length<32||token.length>256){sendJson(response,401,{error:"unauthorized"});return true;}sendJson(response,200,{csrfToken:token});}catch{sendJson(response,401,{error:"unauthorized"});}return true;}
  if(url.pathname==="/auth/status"&&request.method==="GET"){try{const result=await oidcLoginFlow.getSessionStatus({request});sendJson(response,200,{authenticated:Boolean(result?.authenticated)});}catch{sendJson(response,200,{authenticated:false});}return true;}
  if(url.pathname==="/auth/login"&&request.method==="GET"){
+  if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"rate_limit_unavailable"});return true;}
   if(!await allowedByLimiter(authRateLimiter,request,"login")){sendJson(response,429,{error:"rate_limited"});return true;}
   try{const result=await oidcLoginFlow.beginLogin({response});response.writeHead(302,{...SECURITY_HEADERS,Location:result.redirectUrl});response.end();}catch{sendJson(response,503,{error:"login_unavailable"});}return true;
  }
  if(url.pathname==="/auth/callback"&&request.method==="GET"){
+  if(typeof authRateLimiter!=="function"){try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,503,{error:"rate_limit_unavailable"});return true;}
   if(!await allowedByLimiter(authRateLimiter,request,"callback")){try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,429,{error:"rate_limited"});return true;}
   try{if(url.searchParams.has("error"))throw Error("OIDC provider rejected login.");await oidcLoginFlow.completeLogin({state:url.searchParams.get("state"),code:url.searchParams.get("code"),request,response});response.writeHead(302,{...SECURITY_HEADERS,Location:allowedOrigin+"/"});response.end();}
   catch{try{oidcLoginFlow.clearLoginStateCookie(response);}catch{}sendJson(response,401,{error:"login_failed"});}return true;
@@ -30,6 +32,7 @@ async function dispatchOidcRoute(request,response,{oidcLoginFlow,allowedOrigin,i
  if(url.pathname==="/auth/logout"&&request.method==="POST"){
   if(!browserOriginAllowed(request,allowedOrigin)){sendJson(response,403,{error:"origin_not_allowed"});return true;}
   if(!await csrfAllowed(request,verifyCsrfToken)){sendJson(response,403,{error:"csrf_validation_failed"});return true;}
+  if(typeof authRateLimiter!=="function"){sendJson(response,503,{error:"rate_limit_unavailable"});return true;}
   if(!await allowedByLimiter(authRateLimiter,request,"logout")){sendJson(response,429,{error:"rate_limited"});return true;}
   try{await oidcLoginFlow.logout({request,response});sendJson(response,200,{authenticated:false});}catch{sendJson(response,401,{error:"logout_failed"});}return true;
  }
