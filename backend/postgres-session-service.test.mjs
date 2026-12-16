@@ -181,3 +181,40 @@ test("allows only one concurrent consumer to consume a session-bound CSRF token"
   assert.equal(storedHash, null);
   assert.equal(selectCount, 2);
 });
+
+
+test("fails closed on an invalid clock before generating or persisting a CSRF token", async () => {
+  let tokenCalls = 0;
+  let databaseCalls = 0;
+  const service = new PostgresSessionService({
+    pool: { async query() { databaseCalls++; return { rows: [{ id: "session" }] }; } },
+    userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+    audience: "app",
+    now: () => Number.NaN,
+    makeToken: () => { tokenCalls++; return "C".repeat(43); }
+  });
+
+  await assert.rejects(
+    () => service.issueCsrfToken("S".repeat(43)),
+    /Session clock unavailable/
+  );
+  assert.equal(tokenCalls, 0);
+  assert.equal(databaseCalls, 0);
+});
+
+test("rejects an invalid generated CSRF token before database persistence", async () => {
+  let databaseCalls = 0;
+  const service = new PostgresSessionService({
+    pool: { async query() { databaseCalls++; return { rows: [{ id: "session" }] }; } },
+    userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+    audience: "app",
+    now: () => 100,
+    makeToken: () => "short"
+  });
+
+  await assert.rejects(
+    () => service.issueCsrfToken("S".repeat(43)),
+    /CSRF token generation failed/
+  );
+  assert.equal(databaseCalls, 0);
+});
