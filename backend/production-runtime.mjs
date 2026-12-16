@@ -45,6 +45,7 @@ import { PostgresOfficeFileQuarantineRepository } from "./postgres-office-file-q
 import { createSecureOfficeObjectStorageAdapter } from "./secure-office-object-storage-adapter.mjs";
 import { createOfficeFileUploadApi } from "./office-file-upload-api.mjs";
 import { createProductionProviderExecutionAdapters } from "./production-provider-execution-adapters.mjs";
+import { createOpenIdClientAdapter } from "./openid-client-adapter.mjs";
 
 import { createSubscriptionEntitlementApi } from "./subscription-entitlement-api.mjs";
 
@@ -101,10 +102,31 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, buildOidcAuthorizationUrl, completeOidcAuthorizationCode, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
+
+/**
+ * Production bootstrap that creates one concrete OIDC adapter from trusted
+ * server-side configuration before composing the runtime.
+ */
+export async function createProductionRuntimeWithOidc(options = {}) {
+  const env = options.env ?? process.env;
+  const config = validateProductionConfig(env);
+  const adapterFactory = options.oidcAdapterFactory ?? createOpenIdClientAdapter;
+  if (typeof adapterFactory !== "function") {
+    throw new TypeError("A maintained OIDC adapter factory is required.");
+  }
+  const oidcAdapter = await adapterFactory({
+    issuer: config.oidcIssuer,
+    clientId: config.oidcClientId,
+    clientSecret: config.oidcClientSecret,
+    redirectUri: config.oidcRedirectUri
+  });
+  return createProductionRuntime({ ...options, env, oidcAdapter });
+}
+
+export function createProductionRuntime({ env = process.env, pool, oidcAdapter, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
-  if (typeof buildOidcAuthorizationUrl !== "function" || typeof completeOidcAuthorizationCode !== "function") throw new TypeError("A discovered maintained OIDC authorization and authorization-code validation adapter is required.");
+  if (!oidcAdapter || typeof oidcAdapter.buildAuthorizationUrl !== "function" || typeof oidcAdapter.completeAuthorizationCode !== "function") throw new TypeError("One discovered OIDC adapter with authorization and validated code-grant methods is required.");
   if (typeof isSecureRequest !== "function") throw new TypeError("A trusted TLS transport verifier is required.");
   if (typeof authRateLimiter !== "function") throw new TypeError("A shared authentication rate limiter is required.");
 
@@ -137,8 +159,8 @@ export function createProductionRuntime({ env = process.env, pool, buildOidcAuth
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer,
     clientId: config.oidcClientId, redirectUri: config.oidcRedirectUri, transactionStore,
-    buildAuthorizationUrl: buildOidcAuthorizationUrl,
-    completeAuthorizationCode: completeOidcAuthorizationCode, authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
+    buildAuthorizationUrl: parameters => oidcAdapter.buildAuthorizationUrl(parameters),
+    completeAuthorizationCode: input => oidcAdapter.completeAuthorizationCode(input), authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
     writeSessionCookie: cookies.writeSessionCookie, clearSessionCookie: cookies.clearSessionCookie,
     readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token),
     readLoginStateCookie: cookies.readLoginStateCookie, writeLoginStateCookie: cookies.writeLoginStateCookie,
