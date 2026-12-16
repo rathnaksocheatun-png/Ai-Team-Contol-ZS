@@ -17,7 +17,7 @@ test("rejects missing, malformed, or mismatched task selectors without trusting 
  let calls=0;
  const resolve=createGithubApprovalReviewResolver({changePlanVerifier:{async verify(input){calls++;return{...trusted,taskId:"44444444-4444-4444-8444-444444444444"};}}});
  assert.equal(await resolve({userId,submittedReview:{accountId:trusted.accountId}}),null);
- assert.equal(await resolve({userId,submittedReview:{taskId:"not-a-uuid",...trusted}}),null);
+ assert.equal(await resolve({userId,submittedReview:{...trusted,taskId:"not-a-uuid"}}),null);
  assert.equal(await resolve({userId,submittedReview:{taskId}}),null);
  assert.equal(calls,1);
 });
@@ -34,5 +34,5 @@ test("approval API can compose the trusted task verifier and stores only its res
  assert.equal(challenge.review.planDigest,trusted.planDigest);
 });
 test("API refuses ambiguous dual verifier configuration",()=>{
- assert.throws(()=>createGithubApprovalConfirmationApi({store:{createConfirmationChallenge:async()=>{},confirmAndCreateApproval:async()=>null},verifyReview:async()=>trusted,changePlanVerifier:{verify:async()=>trusted}}),/provide either/);
+ assert.throws(()=>createGithubApprovalConfirmationApi({store:{createConfirmationChallenge:async()=>{},confirmAndCreateApproval:async()=>null},verifyReview:async()=>trusted,changePlanVerifier:{verify:async()=>trusted}}),/Provide either/);
 });
