@@ -7,6 +7,7 @@ import { createSessionCookieAdapters } from "./session-cookie-adapters.mjs";
 import { createSessionCsrfAdapters } from "./session-csrf-adapters.mjs";
 import { createOidcLoginFlow } from "./oidc-login-flow.mjs";
 import { validateStagingEnvironment } from "./staging-environment-policy.mjs";
+import { createOpenIdClientAdapter } from "./openid-client-adapter.mjs";
 
 function required(env, key, maximum = 4096) {
   const value = env[key];
@@ -75,17 +76,14 @@ function validateRuntimeConfig(env) {
 export async function createStagingRuntime({
   env = process.env,
   pool,
-  buildOidcAuthorizationUrl,
-  completeOidcAuthorizationCode,
+  oidcAdapter: suppliedOidcAdapter,
+  oidcAdapterFactory = createOpenIdClientAdapter,
   isSecureRequest,
   authRateLimiter
 } = {}) {
   const config = validateRuntimeConfig(env);
   if (!pool || typeof pool.query !== "function") {
     throw new TypeError("A connected staging PostgreSQL pool is required.");
-  }
-  if (typeof buildOidcAuthorizationUrl !== "function" || typeof completeOidcAuthorizationCode !== "function") {
-    throw new TypeError("A discovered maintained OIDC authorization and authorization-code validation adapter is required.");
   }
   if (typeof isSecureRequest !== "function") {
     throw new TypeError("A trusted TLS transport verifier is required.");
@@ -100,6 +98,20 @@ export async function createStagingRuntime({
       databaseResult.rows[0].database_name !== config.databaseName ||
       databaseResult.rows[0].tls_enabled !== true) {
     throw new Error("Connected PostgreSQL database must match the staging database and use TLS.");
+  }
+
+  if (typeof oidcAdapterFactory !== "function") {
+    throw new TypeError("A maintained OIDC adapter factory is required.");
+  }
+  const oidcAdapter = suppliedOidcAdapter ?? await oidcAdapterFactory({
+    issuer: config.oidcIssuer,
+    clientId: config.oidcClientId,
+    clientSecret: config.oidcClientSecret,
+    redirectUri: config.oidcRedirectUri
+  });
+  if (!oidcAdapter || typeof oidcAdapter.buildAuthorizationUrl !== "function" ||
+      typeof oidcAdapter.completeAuthorizationCode !== "function") {
+    throw new TypeError("One discovered OIDC adapter with authorization and validated code-grant methods is required.");
   }
 
   const userStore = new PostgresUserStore({ pool });
@@ -135,8 +147,8 @@ export async function createStagingRuntime({
     clientId: config.oidcClientId,
     redirectUri: config.oidcRedirectUri,
     transactionStore,
-    buildAuthorizationUrl: buildOidcAuthorizationUrl,
-    completeAuthorizationCode: completeOidcAuthorizationCode,
+    buildAuthorizationUrl: parameters => oidcAdapter.buildAuthorizationUrl(parameters),
+    completeAuthorizationCode: input => oidcAdapter.completeAuthorizationCode(input),
     authorizeIdentity: ({ issuer, subject }) =>
       issuer === config.oidcIssuer && typeof subject === "string" &&
       subject.trim().length > 0 && subject === subject.trim() && subject.length <= 255,
