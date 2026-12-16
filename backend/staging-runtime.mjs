@@ -115,6 +115,21 @@ export async function createStagingRuntime({
     maxAgeSeconds: config.sessionLifetimeSeconds,
     loginStateTtlSeconds: 300
   });
+  const verifySessionToken = async token => {
+    if (typeof token !== "string") return null;
+    const claims = await sessionService.verify(token);
+    const now = Math.floor(Date.now() / 1000);
+    if (!claims || claims.iss !== config.oidcIssuer ||
+        claims.aud !== config.oidcAudience ||
+        !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
+        claims.iat > now + 60 || claims.exp <= now || claims.exp <= claims.iat) {
+      return null;
+    }
+    return {
+      issuer: claims.iss, subject: claims.sub,
+      audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp
+    };
+  };
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer,
     authorizationEndpoint: config.oidcAuthorizationEndpoint,
@@ -136,24 +151,12 @@ export async function createStagingRuntime({
     readLoginStateCookie: cookies.readLoginStateCookie,
     writeLoginStateCookie: cookies.writeLoginStateCookie,
     clearLoginStateCookie: cookies.clearLoginStateCookie,
-    verifySession: token => sessionService.verify(token)
+    verifySession: verifySessionToken
   });
 
   const verifySession = async request => {
     const token = cookies.readSessionToken(request);
-    if (!token) return null;
-    const claims = await sessionService.verify(token);
-    const now = Math.floor(Date.now() / 1000);
-    if (!claims || claims.iss !== config.oidcIssuer ||
-        claims.aud !== config.oidcAudience ||
-        !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
-        claims.iat > now + 60 || claims.exp <= now || claims.exp <= claims.iat) {
-      return null;
-    }
-    return {
-      issuer: claims.iss, subject: claims.sub,
-      audience: claims.aud, issuedAt: claims.iat, expiresAt: claims.exp
-    };
+    return token ? verifySessionToken(token) : null;
   };
   const authenticate = createVerifiedAuthContext({ userStore, verifySession });
   const csrf = createSessionCsrfAdapters({
