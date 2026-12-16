@@ -68,6 +68,7 @@ export function createGithubTaskChangePlanVerifier({taskStore,changePlanStore,ac
    const current=new Date(now());
    if(!Number.isFinite(current.getTime()))throw new Error("Approval review clock is unavailable.");
    return Object.freeze({
+    taskId,
     accountId:identity.selectedAccountId,
     repositoryId:identity.repositoryId,
     baseRef:identity.baseRef,
