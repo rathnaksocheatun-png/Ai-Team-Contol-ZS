@@ -15,13 +15,13 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 35);
+  assert.equal(report.count, 36);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
-  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 35 }, (_, index) => String(index + 1).padStart(3, "0")));
+  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 36 }, (_, index) => String(index + 1).padStart(3, "0")));
 });
 
 test("catalog review rejects duplicate versions and sequence gaps", () => {
@@ -54,7 +54,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 35);
+  assert.equal(report.checksums.length, 36);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -187,4 +187,17 @@ test("migration 035 persists owner-bound one-time GitHub approval confirmation c
   assert.ok(migration.includes("expires_at <= approval_expires_at"));
   assert.ok(migration.includes("consumed_at IS NULL AND approval_id IS NULL"));
   assert.equal(reviewMigrationCatalog(catalog).valid, true);
+});
+
+test("migration 036 stores only hashed authentication limiter keys and bounds actions", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "036_auth_rate_limit_buckets.sql").sql;
+  assert.ok(migration.includes("CREATE TABLE auth_rate_limit_buckets"));
+  assert.ok(migration.includes("bucket_hash CHAR(64) NOT NULL"));
+  assert.ok(migration.includes("CHECK (action IN ('login', 'callback'))"));
+  assert.ok(migration.includes("PRIMARY KEY (bucket_hash, action)"));
+  assert.ok(!migration.toLowerCase().includes("client_ip"));
+  assert.ok(!migration.toLowerCase().includes("forwarded_for"));
+  const report = reviewMigrationCatalog(catalog);
+  assert.equal(report.valid, true);
 });
