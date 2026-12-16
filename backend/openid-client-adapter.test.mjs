@@ -17,10 +17,11 @@ const claims = {
 };
 
 function fakeClient(overrides = {}) {
-  const calls = { discovery: [], authorization: [], grant: [] };
+  const calls = { discovery: [], authorization: [], grant: [], signature: [] };
   const config = { serverMetadata: () => ({ ...metadata, ...(overrides.metadata || {}) }) };
   const client = {
     ClientSecretBasic: () => ({ kind: "client_secret_basic" }),
+    enableNonRepudiationChecks(configuration) { calls.signature.push(configuration); },
     async discovery(...args) { calls.discovery.push(args); return config; },
     buildAuthorizationUrl(configuration, parameters) {
       calls.authorization.push({ configuration, parameters });
@@ -57,6 +58,7 @@ test("discovers issuer metadata with explicit client_secret_basic and bounded fe
     redirectUri, client
   });
   assert.equal(calls.discovery.length, 1);
+  assert.equal(calls.signature.length, 1);
   assert.equal(calls.discovery[0][0].href, issuer);
   assert.equal(calls.discovery[0][1], clientId);
   assert.equal(calls.discovery[0][2].client_secret, "test-client-credential-value");
