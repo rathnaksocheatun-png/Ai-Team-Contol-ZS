@@ -26,11 +26,16 @@ const dependencies = () => ({
       return { rows: [] };
     }
   },
-  exchangeOidcCode: async input => {
+  completeOidcAuthorizationCode: async input => {
     assert.equal(input.clientSecret, "a-staging-client-secret-long-enough");
-    return { idToken: "opaque-test-token" };
+    assert.equal(input.expectedState, new URL(input.currentUrl).searchParams.get("state"));
+    assert.equal(input.expectedNonce.length >= 32, true);
+    return {
+      iss: input.issuer, aud: input.clientId, nonce: input.expectedNonce,
+      sub: "staging-subject", iat: Math.floor(Date.now() / 1000) - 10,
+      exp: Math.floor(Date.now() / 1000) + 3600
+    };
   },
-  verifyOidcIdToken: async () => ({}),
   isSecureRequest: () => true,
   authRateLimiter: async () => true
 });
@@ -46,8 +51,8 @@ test("requires all trusted runtime adapters and a connected pool", async () => {
   await assert.rejects(createStagingRuntime({ env: makeEnv() }), /connected staging PostgreSQL pool/);
   const base = dependencies();
   await assert.rejects(createStagingRuntime({
-    env: makeEnv(), ...base, exchangeOidcCode: undefined
-  }), /OIDC authorization-code exchange/);
+    env: makeEnv(), ...base, completeOidcAuthorizationCode: undefined
+  }), /OIDC authorization-code and ID-token validation adapter/);
   await assert.rejects(createStagingRuntime({
     env: makeEnv(), ...base, isSecureRequest: undefined
   }), /TLS transport verifier/);
