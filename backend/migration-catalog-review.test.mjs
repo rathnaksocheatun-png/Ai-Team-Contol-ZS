@@ -189,13 +189,15 @@ test("migration 035 persists owner-bound one-time GitHub approval confirmation c
   assert.equal(reviewMigrationCatalog(catalog).valid, true);
 });
 
-test("migration 036 stores only hashed authentication limiter keys and bounds actions", async () => {
+test("migration 036 stores keyed HMAC client digests with window and action isolation", async () => {
   const catalog = await loadCatalog();
-  const migration = catalog.find(item => item.filename === "036_auth_rate_limit_buckets.sql").sql;
-  assert.ok(migration.includes("CREATE TABLE auth_rate_limit_buckets"));
-  assert.ok(migration.includes("bucket_hash CHAR(64) NOT NULL"));
-  assert.ok(migration.includes("CHECK (action IN ('login', 'callback'))"));
-  assert.ok(migration.includes("PRIMARY KEY (bucket_hash, action)"));
+  const migration = catalog.find(item => item.filename === "036_shared_auth_rate_limit_windows.sql").sql;
+  assert.ok(migration.includes("CREATE TABLE auth_rate_limit_windows"));
+  assert.ok(migration.includes("client_key_sha256 CHAR(64) NOT NULL"));
+  assert.ok(migration.includes("CHECK (action ~ '^[a-z][a-z0-9_-]{0,63}$')"));
+  assert.ok(migration.includes("window_started_at TIMESTAMPTZ NOT NULL"));
+  assert.ok(migration.includes("PRIMARY KEY (client_key_sha256, action, window_started_at)"));
+  assert.ok(migration.includes("auth_rate_limit_windows_expiry_idx"));
   assert.ok(!migration.toLowerCase().includes("client_ip"));
   assert.ok(!migration.toLowerCase().includes("forwarded_for"));
   const report = reviewMigrationCatalog(catalog);

@@ -10,6 +10,7 @@ test("accepts the exact complete ordered migration catalog and returns determini
   assert.equal(report.expectedCount, 36);
   assert.equal(report.suppliedCount, 36);
   assert.equal(report.checksums.length, 36);
+  assert.equal(EXPECTED_MIGRATION_VERSIONS.at(-1), "036_shared_auth_rate_limit_windows.sql");
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
 });
 
