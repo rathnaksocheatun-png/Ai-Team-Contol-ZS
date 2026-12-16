@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import * as openidClient from "openid-client";
 import { createOpenIdClientAdapter } from "./openid-client-adapter.mjs";
 
 const issuer = "https://identity.example.test/";
@@ -69,9 +70,24 @@ async function makeProvider({ wrongSigningKey = false } = {}) {
 
 test("real openid-client validates a local signed OIDC authorization-code response without external network", async () => {
   const provider = await makeProvider();
-  const adapter = await createOpenIdClientAdapter({
-    issuer, clientId, clientSecret, redirectUri, fetchImpl: provider.fetchImpl
-  });
+  let discoveryCause;
+  const diagnosticClient = {
+    ...openidClient,
+    discovery: async (...args) => {
+      try { return await openidClient.discovery(...args); }
+      catch (error) { discoveryCause = error; throw error; }
+    }
+  };
+  let adapter;
+  try {
+    adapter = await createOpenIdClientAdapter({
+      issuer, clientId, clientSecret, redirectUri, fetchImpl: provider.fetchImpl,
+      client: diagnosticClient
+    });
+  } catch (error) {
+    throw new Error(error.message + " [" + (discoveryCause?.message ?? "no discovery cause") +
+      "; requests=" + provider.calls.map(call => call.url).join(",") + "]");
+  }
   const redirect = new URL(adapter.buildAuthorizationUrl({
     redirect_uri: redirectUri,
     scope: "openid profile email",
