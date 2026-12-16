@@ -36,7 +36,7 @@ test("rejects persisted sessions whose lifetime exceeds the configured maximum",
   }
 
   const shorterConfiguredLifetime = new PostgresSessionService({
-    pool: { async query() { return { rows: [{ issuer: "https://issuer.example", subject: "sub", audience: "app", issued_at: 1000, expires_at: 4600 }] }; } },
+    pool: { async query() { return { rows: [{ issuer: "https://issuer.example", subject: "sub", audience: "app", issued_at: 1000, expires_at: 4601 }] }; } },
     userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
     audience: "app",
     lifetimeSeconds: 3600,
