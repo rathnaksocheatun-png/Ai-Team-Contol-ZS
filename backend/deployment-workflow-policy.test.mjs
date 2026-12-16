@@ -12,7 +12,16 @@ test("staging deployment is never triggered by a push", () => {
 test("staging deployment requires explicit manual boolean approval", () => {
   assert.match(workflow, /confirm_staging_deploy:/);
   assert.match(workflow, /required: true\s+type: boolean\s+default: false/);
-  assert.match(workflow, /if: inputs\.confirm_staging_deploy == true && github\.ref == 'refs\/heads\/staging'/);
+  assert.match(workflow, /if:\s*>-[\s\S]*?inputs\.confirm_staging_deploy == true/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/staging'/);
+});
+
+test("staging deployment requires reviewed runtime and isolated database readiness", () => {
+  assert.match(workflow, /vars\.STAGING_RUNTIME_READY == 'true'/);
+  assert.match(workflow, /vars\.STAGING_DATABASE_ISOLATED == 'true'/);
+  assert.match(workflow, /test -f staging-runtime\.mjs/);
+  assert.match(workflow, /test -f staging-runtime\.test\.mjs/);
+  assert.match(workflow, /node --test staging-runtime\.test\.mjs/);
 });
 
 test("staging deployment remains behind tests and protected environment", () => {
