@@ -18,7 +18,7 @@ function nonEmpty(env, name) {
 
 function validHttpsUrl(value, { originOnly = false } = {}) {
   try {
-    const url = new URL(value);
+    const url = new URL(value.trim());
     if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash) return false;
     if (originOnly && (url.pathname !== "/" || url.search || url.hash)) return false;
     return true;
@@ -29,7 +29,7 @@ function validHttpsUrl(value, { originOnly = false } = {}) {
 
 function validDatabaseUrl(value) {
   try {
-    const url = new URL(value);
+    const url = new URL(value.trim());
     return ["postgres:", "postgresql:"].includes(url.protocol) && Boolean(url.hostname);
   } catch {
     return false;
