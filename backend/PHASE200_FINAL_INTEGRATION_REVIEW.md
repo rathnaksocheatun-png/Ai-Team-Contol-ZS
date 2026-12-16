@@ -6,7 +6,7 @@ This review covers the approval lifecycle implementation chain and the separate 
 
 - PR #46 — Phase 196 CI and migration-catalog regression repair; reviewed head `fb605c2895f7236efe38a5249069ee8f71b052eb`.
 - PR #47 — Phase 197 approval expiry lifecycle; reviewed head `586b22d0082460b08798e8b2799cb7cda8287fc0`.
-- PR #48 — Phase 199 audit idempotency and owner isolation; reconciled head `23f9c85e3e595c3350085e33f569683dc258aadc`.
+- PR #48 — Phase 199 audit idempotency and owner isolation; reconciled head `99749553d546b1e3bb1f141f50f5fa49f38e7ac2`.
 - PR #152 — Phase 198 approval audit retention and lifecycle policy review; documentation-only head `5d2bb9d6469ce834bb6eab59a509c33d076e27c1`.
 - PR #155 — Phase 199 approval state-transition matrix review; documentation-only head `2518e39769b82916a331aba54545c6e42b04940e`.
 
@@ -20,7 +20,7 @@ Report workflow runs and jobs separately. Do not describe the combined workflow/
 | --- | ---: | ---: | --- |
 | #46 / `fb605c2895f7236efe38a5249069ee8f71b052eb` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
 | #47 / `586b22d0082460b08798e8b2799cb7cda8287fc0` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
-| #48 / `23f9c85e3e595c3350085e33f569683dc258aadc` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
+| #48 / `99749553d546b1e3bb1f141f50f5fa49f38e7ac2` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review; run IDs 49880776360, 49880776682, 49880776737 |
 | #152 / `5d2bb9d6469ce834bb6eab59a509c33d076e27c1` | 3 successful | 4 successful | Documentation-only PR CI |
 | #155 / `2518e39769b82916a331aba54545c6e42b04940e` | 3 successful | 4 successful | Documentation-only PR CI |
 
@@ -32,7 +32,7 @@ The Phase 196 Dependency Review log reported `Scanned Files: None`. Although the
 - Concurrent single-use consumption and revoke/consume races are covered by disposable-PostgreSQL integration tests.
 - Repeated revocation is expected to return false on the second call and create exactly one revoke event.
 - A foreign owner must not revoke another owner's approval or create a revoke event.
-- The integration assertion must retain the strict relationship between the consume result and the committed consumption event: `consumed_events === (consumed ? 1 : 0)`. A weaker upper-bound-only assertion is insufficient.
+- The integration assertion retains the strict relationship between the consume result and the committed consumption event: `consumed_events === (consumed ? 1 : 0)`. The redundant upper-bound assertion has been removed from the Phase 200 branch.
 
 ## Policy review conclusions from PR #152
 
@@ -61,7 +61,7 @@ CI success verifies only the tested code paths and disposable CI database. It do
 
 Before production consideration, require:
 
-1. Exact-head CI success after the branch reconciliation.
+1. Exact-head CI success after the latest Phase 200 cleanup commit; the previously verified Phase 200 head `575067939a2e9b9f0a1ea8cbb339939e676255af` passed 3 workflows and 4 jobs (Backend Tests run 49880875888, CodeQL run 49880876160, Dependency Review run 49880876436). The new cleanup commit must be rechecked.
 2. Independent human review of the complete diffs and dependency-scan coverage.
 3. Explicit owner decisions for retention/deletion, legal hold, revoke-after-consume, timestamp semantics, expiry maintenance, and database invariants.
 4. Separate authorization for any persistent migration, GitHub provider write, worker/scheduler activation, merge, or deployment.
