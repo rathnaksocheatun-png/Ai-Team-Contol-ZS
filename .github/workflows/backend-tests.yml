@@ -117,3 +117,6 @@ jobs:
       - name: Verify Train AI Admin and per-user row-level privacy isolation
         working-directory: backend
         run: node postgres-integration/actual-train-ai-rls.mjs
+      - name: Verify OIDC transaction expiry, exact boundary, invalid clock, and concurrent single-use on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-oidc-transaction-expiry.mjs
