@@ -240,7 +240,7 @@ test("migration 038 binds GitHub approval grants and challenges to owner-scoped 
   assert.ok(migration.includes("ALTER TABLE github_write_approvals"));
   assert.ok(migration.includes("ALTER TABLE github_write_approval_confirmation_challenges"));
   assert.ok(migration.includes("FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE"));
-  assert.ok(migration.includes("github_write_approvals_task_unique"));
-  assert.ok(migration.includes("WHERE task_id IS NOT NULL AND status = 'approved'"));
+  assert.ok(migration.includes("github_write_approvals_task_status_expiry_idx"));
+  assert.ok(migration.includes("ON github_write_approvals(task_id,status,expires_at)"));
   assert.equal(reviewMigrationCatalog(catalog).valid, true);
 });
