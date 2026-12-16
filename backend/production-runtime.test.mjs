@@ -82,7 +82,7 @@ test("production runtime enforces preflight database host and OIDC audience cons
 test("production runtime keeps GitHub approval confirmation API explicitly disabled and routes fail closed", async () => {
  const pool=makePool();
  const runtime=createProductionRuntime({
-  env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),
+  env,pool,oidcAdapter,
   isSecureRequest:()=>true,authRateLimiter:async()=>true,
   fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})
  });
