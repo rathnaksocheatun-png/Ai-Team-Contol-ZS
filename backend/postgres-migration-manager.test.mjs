@@ -2,12 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPostgresMigrationManager } from "./postgres-migration-manager.mjs";
 
-function fakePool({ applied = [], failSql = null } = {}) {
-  const state = { applied: [...applied], queries: [], released: 0 };
+function fakePool({ applied = [], failSql = null, hasTable = true } = {}) {
+  const state = { applied: [...applied], queries: [], released: 0, tableCreated: hasTable };
   const client = {
     async query(sql, params = []) {
       state.queries.push({ sql, params });
-      if (sql === "SELECT pg_advisory_lock($1)" || sql === "SELECT pg_advisory_unlock($1)" || sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.includes("CREATE TABLE IF NOT EXISTS schema_migrations")) return { rows: [] };
+      if (sql === "SELECT pg_advisory_lock($1)" || sql === "SELECT pg_advisory_unlock($1)" || sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+      if (sql === "SELECT to_regclass('schema_migrations') AS table_name") {
+        return { rows: [{ table_name: state.tableCreated ? "schema_migrations" : null }] };
+      }
+      if (sql.includes("CREATE TABLE IF NOT EXISTS schema_migrations")) {
+        state.tableCreated = true;
+        return { rows: [] };
+      }
       if (sql.startsWith("SELECT version, checksum")) return { rows: state.applied };
       if (sql.startsWith("INSERT INTO schema_migrations")) { state.applied.push({ version: params[0], checksum: params[1], applied_at: "now" }); return { rows: [] }; }
       if (failSql && sql === failSql) throw new Error("simulated migration failure");
@@ -19,15 +26,26 @@ function fakePool({ applied = [], failSql = null } = {}) {
 }
 const migrations = [{ version: "001_core.sql", sql: "CREATE TABLE example(id int);" }, { version: "002_more.sql", sql: "ALTER TABLE example ADD COLUMN value text;" }];
 
-test("status reports pending migrations without applying them", async () => {
-  const { pool, state } = fakePool();
+test("status reports pending migrations without applying or creating schema objects", async () => {
+  const { pool, state } = fakePool({ hasTable: false });
   const manager = createPostgresMigrationManager({ pool, migrations });
   const result = await manager.status();
   assert.deepEqual(result.pending, ["001_core.sql", "002_more.sql"]);
+  assert.equal(result.metadataTableExists, false);
   assert.equal(state.applied.length, 0);
+  assert.equal(state.tableCreated, false);
+  assert.equal(state.queries.some(query => query.sql.includes("CREATE TABLE")), false);
+});
+test("status reads an existing migration ledger without changing it", async () => {
+  const { pool, state } = fakePool({ applied: [{ version: "001_core.sql", checksum: "wrong" }] });
+  const manager = createPostgresMigrationManager({ pool, migrations });
+  const result = await manager.status();
+  assert.equal(result.metadataTableExists, true);
+  assert.deepEqual(result.drift, ["001_core.sql"]);
+  assert.equal(state.queries.some(query => query.sql.includes("CREATE TABLE")), false);
 });
 test("apply requires explicit confirmation and applies each migration transactionally", async () => {
-  const { pool, state } = fakePool();
+  const { pool, state } = fakePool({ hasTable: false });
   const manager = createPostgresMigrationManager({ pool, migrations });
   await assert.rejects(manager.applyPending(), /confirm: true/);
   const result = await manager.applyPending({ confirm: true });
