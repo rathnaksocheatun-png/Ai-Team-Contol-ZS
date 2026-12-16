@@ -55,3 +55,6 @@ Session verification applies the same 512-character issuer bound used when issui
 
 ## Phase 274 — canonical persisted session timestamps
 Session verification accepts PostgreSQL integer timestamps only as safe non-negative integers or canonical base-10 integer strings. Ambiguous coercions (including whitespace, signs, exponent, hexadecimal, decimal, booleans, and null) fail closed rather than being silently converted into claim timestamps.
+
+## Phase 275 — session issuer URL validation
+Session issuance and verification require issuer claims to be exact absolute HTTPS URLs with a hostname and without credentials, query strings, fragments, or whitespace/control characters. Invalid issuer values fail closed before trusted identity lookup or are rejected when read from persisted sessions.
