@@ -8,6 +8,26 @@ sessionService:{async issue(identity){calls.issued.push(identity);return"s".repe
 writeSessionCookie:async(response,token)=>{calls.sessionCookies.push({response,token});},clearSessionCookie:async()=>{calls.sessionClears++;},readSessionToken:async request=>request?.sessionToken??null,revokeSession:async token=>{calls.revoked.push(token);},
 readLoginStateCookie:request=>request?.loginState??null,writeLoginStateCookie:(response,state)=>{response.loginState=state;},clearLoginStateCookie:response=>{response.loginStateCleared=true;calls.loginClears++;},verifySession:async token=>token==="s".repeat(40)?{subject:"subject-123"}:null,...overrides});
 return{flow,calls,transactions,setTime(value){clock=value;}};}
+test("rolls back the login transaction and clears state cookie when authorization URL validation fails",async()=>{
+ const {flow,transactions,calls}=setup({buildAuthorizationUrl:parameters=>{
+  const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","app-client");url.searchParams.set("response_type","code");
+  for(const [key,value] of Object.entries(parameters))url.searchParams.set(key,value);
+  url.searchParams.set("state","wrong-state");return url.href;
+ }});
+ const response={};
+ await assert.rejects(()=>flow.beginLogin({response}),{code:"unauthorized"});
+ assert.equal(transactions.size,0);
+ assert.equal(response.loginStateCleared,true);
+ assert.equal(calls.loginClears,1);
+});
+test("rolls back the login transaction when writing the state cookie fails",async()=>{
+ const {flow,transactions,calls}=setup({writeLoginStateCookie:()=>{throw Error("private cookie adapter detail");}});
+ const response={};
+ await assert.rejects(()=>flow.beginLogin({response}),/private cookie adapter detail/);
+ assert.equal(transactions.size,0);
+ assert.equal(response.loginStateCleared,true);
+ assert.equal(calls.loginClears,1);
+});
 test("creates authorization URL and writes browser-bound state cookie",async()=>{const{flow,transactions}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const url=new URL(redirectUrl);assert.equal(url.origin,"https://identity.example.test");assert.equal(url.searchParams.get("response_type"),"code");assert.equal(url.searchParams.get("code_challenge_method"),"S256");assert.ok(url.searchParams.get("state").length>=32);assert.equal(response.loginState,url.searchParams.get("state"));assert.equal(transactions.size,1);});
 test("revokes the newly issued session when writing the browser cookie fails",async()=>{
  const privateDetail="private cookie adapter diagnostics";
