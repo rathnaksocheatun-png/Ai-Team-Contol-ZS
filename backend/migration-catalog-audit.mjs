@@ -19,10 +19,27 @@ export const EXPECTED_MIGRATION_VERSIONS = Object.freeze([
   "016_provider_limit_monitor.sql",
   "017_shared_ai_learning_memory.sql",
   "018_office_processing_jobs.sql",
-  "019_office_file_quarantine.sql"
+  "019_office_file_quarantine.sql",
+  "020_provider_failover_assignments.sql",
+  "021_execution_stage_ledger.sql",
+  "022_provider_failover_outbox.sql",
+  "023_provider_failover_evidence.sql",
+  "024_approved_plan_failover_binding.sql",
+  "025_failover_failed_stage_binding.sql",
+  "026_durable_stage_attempt_ledger.sql",
+  "027_private_train_ai_isolation.sql",
+  "028_provider_failover_retry_budget.sql",
+  "029_subscription_entitlements.sql",
+  "030_task_project_type.sql",
+  "031_private_execution_artifacts.sql",
+  "032_preserve_task_description.sql",
+  "033_atomic_execution_admission.sql",
+  "034_github_write_approvals.sql",
+  "035_github_approval_confirmation_challenges.sql",
+  "036_auth_rate_limit_buckets.sql"
 ]);
 
-const DESTRUCTIVE_SQL = /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i;
+const DESTRUCTIVE_SQL = /\\bDROP\\s+TABLE\\b|\\bDROP\\s+COLUMN\\b|\\bTRUNCATE\\b|\\bDELETE\\s+FROM\\b/i;
 
 export function auditMigrationCatalog(migrations) {
   if (!Array.isArray(migrations)) throw new TypeError("Migration catalog must be an array.");
