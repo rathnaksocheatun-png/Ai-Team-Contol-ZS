@@ -21,6 +21,7 @@ Report workflow runs and jobs separately. Do not describe the combined workflow/
 | #46 / `fb605c2895f7236efe38a5249069ee8f71b052eb` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
 | #47 / `586b22d0082460b08798e8b2799cb7cda8287fc0` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
 | #48 / `99749553d546b1e3bb1f141f50f5fa49f38e7ac2` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review; run IDs 49880776360, 49880776682, 49880776737 |
+| #49 / `8ca346175b087e77ecd024eca3d5525a4722ca8c` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review; run IDs 49891875914, 49891876067, 49891875933 |
 | #152 / `5d2bb9d6469ce834bb6eab59a509c33d076e27c1` | 3 successful | 4 successful | Documentation-only PR CI |
 | #155 / `2518e39769b82916a331aba54545c6e42b04940e` | 3 successful | 4 successful | Documentation-only PR CI |
 
@@ -29,6 +30,7 @@ The Phase 196 Dependency Review log reported `Scanned Files: None`. Although the
 ## Approval lifecycle implementation findings
 
 - Expired approvals are transitioned from `approved` to `expired` when a consume attempt observes expiry, with the state change and expiry event committed in one transaction.
+- HTTP integration tests on PR #49 verify approval-route exact-origin and Fetch Metadata checks, secure-transport enforcement, authenticated identity requirement, CSRF rejection for mutations, rate limiting (including fail-closed behavior when the limiter is absent), bounded JSON parsing, malformed-body rejection, and disabled behavior when the API is not injected.
 - Concurrent single-use consumption and revoke/consume races are covered by disposable-PostgreSQL integration tests.
 - Repeated revocation is expected to return false on the second call and create exactly one revoke event.
 - A foreign owner must not revoke another owner's approval or create a revoke event.
@@ -61,7 +63,7 @@ CI success verifies only the tested code paths and disposable CI database. It do
 
 Before production consideration, require:
 
-1. Exact-head CI success after the latest Phase 200 cleanup commit; the previously verified Phase 200 head `575067939a2e9b9f0a1ea8cbb339939e676255af` passed 3 workflows and 4 jobs (Backend Tests run 49880875888, CodeQL run 49880876160, Dependency Review run 49880876436). The new cleanup commit must be rechecked.
+1. Exact-head CI success is verified for PR #49 head `8ca346175b087e77ecd024eca3d5525a4722ca8c`: Backend Tests run `49891875914` (unit + disposable-PostgreSQL jobs), CodeQL run `49891876067`, and Dependency Review run `49891875933`; all 3 workflows and 4 jobs completed successfully.
 2. Independent human review of the complete diffs and dependency-scan coverage.
 3. Explicit owner decisions for retention/deletion, legal hold, revoke-after-consume, timestamp semantics, expiry maintenance, and database invariants.
 4. Separate authorization for any persistent migration, GitHub provider write, worker/scheduler activation, merge, or deployment.
