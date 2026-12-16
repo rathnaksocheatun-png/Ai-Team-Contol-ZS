@@ -24,7 +24,7 @@ function fixture({accountExists=true,challengeExists=true,tokenHash=hash,expires
   if(sql==="COMMIT"){state.committed++;return{rowCount:0,rows:[]};}
   if(sql==="ROLLBACK"){state.rolledBack++;return{rowCount:0,rows:[]};}
   if(sql.includes("FROM github_accounts"))return{rowCount:accountExists?1:0,rows:accountExists?[{id:account}]:[]};
-  if(sql.includes("FROM github_write_approval_confirmation_challenges WHERE id="))return{rowCount:state.challenge?1:0,rows:state.challenge?[state.challenge]:[]};
+  if(sql.includes("FROM github_write_approval_confirmation_challenges WHERE id=")){const match=Boolean(state.challenge&&state.challenge.id===params[0]&&state.challenge.user_id===params[1]);return{rowCount:match?1:0,rows:match?[state.challenge]:[]};}
   if(sql.startsWith("INSERT INTO github_write_approval_confirmation_challenges"))return{rowCount:1,rows:[]};
   if(sql.startsWith("INSERT INTO github_write_approvals")){state.approval={id:params[0],user_id:params[1],github_account_id:params[2],repository_id:params[3],base_ref:params[4],base_sha:params[5],plan_sha256:params[6],manifest_sha256:params[7],scopes:params[8],status:"approved",created_at:params[9],expires_at:params[10]};return{rowCount:1,rows:[state.approval]};}
   if(sql.startsWith("INSERT INTO github_write_approval_events"))return{rowCount:1,rows:[]};
