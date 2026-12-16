@@ -72,6 +72,7 @@ export async function createOpenIdClientAdapter({
   }
   const requiredApi = ["discovery", "ClientSecretBasic", "buildAuthorizationUrl", "authorizationCodeGrant", "enableNonRepudiationChecks"];
   for (const name of requiredApi) if (typeof client?.[name] !== "function") throw new TypeError("Maintained openid-client API is incomplete.");
+  if (typeof client.customFetch !== "symbol") throw new TypeError("Maintained openid-client customFetch symbol is unavailable.");
 
   const customFetch = createBoundedFetch({ fetchImpl, timeoutMs, maxResponseBytes });
   let configuration;
