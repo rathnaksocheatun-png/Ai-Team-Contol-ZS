@@ -22,8 +22,8 @@ function rateLimitAction(pathname, method) {
   if (pathname === "/api/github/connect" && method === "GET") return "github-app-connect";
   if (pathname === "/api/github/callback" && method === "GET") return "github-app-callback";
   if (pathname === "/api/github/accounts" && method === "GET") return "github-app-account-list";
-  if (/^\\/api\\/github\\/accounts\\/[A-Za-z0-9_-]{1,128}\\/repositories$/.test(pathname) && method === "GET") return "github-app-repository-list";
-  if (/^\\/api\\/github\\/accounts\\/[A-Za-z0-9_-]{1,128}$/.test(pathname) && method === "DELETE") return "github-app-disconnect";
+  if (new RegExp("^/api/github/accounts/[A-Za-z0-9_-]{1,128}/repositories$").test(pathname) && method === "GET") return "github-app-repository-list";
+  if (new RegExp("^/api/github/accounts/[A-Za-z0-9_-]{1,128}$").test(pathname) && method === "DELETE") return "github-app-disconnect";
   return "github-app-other";
 }
 export function createGitHubAppHttpApi({installationFlow, accountApi, authenticate, allowedOrigin, isSecureRequest, verifyCsrfToken, authRateLimiter}) {
@@ -65,12 +65,12 @@ export function createGitHubAppHttpApi({installationFlow, accountApi, authentica
         const result = await accountApi.listAccounts({auth:request.auth});
         json(response,result.status,result.body); return true;
       }
-      const repos = url.pathname.match(/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})\\/repositories$/);
+      const repos = url.pathname.match(new RegExp("^/api/github/accounts/([A-Za-z0-9_-]{1,128})/repositories$"));
       if (repos && method === "GET") {
         const result = await accountApi.listRepositories({auth:request.auth,params:{accountId:repos[1]}});
         json(response,result.status,result.body); return true;
       }
-      const disconnect = url.pathname.match(/^\\/api\\/github\\/accounts\\/([A-Za-z0-9_-]{1,128})$/);
+      const disconnect = url.pathname.match(new RegExp("^/api/github/accounts/([A-Za-z0-9_-]{1,128})$"));
       if (disconnect && method === "DELETE") {
         const result = await installationFlow.disconnect({userId:request.auth.userId,accountId:disconnect[1]});
         json(response,200,result); return true;
