@@ -97,17 +97,17 @@ Each decision must be recorded by the accountable product, privacy/legal, and op
 
 ### Source and CI evidence
 
-**Phase 201 PR validation (2026-12-16):** The following workflows completed successfully for PR #157. The runs are associated with head commit `cb03f8283c35d4dbc6cd1f9d1d1787514fbc8178`; the Actions logs show the test and CodeQL jobs checked out GitHub's synthetic PR merge commit `6d22b6824f404ce986e1cf348808ec49fc94832b` (head merged into base `ba99194b74f8b958277abdb8d355461e755b6411`). This is PR validation evidence, not a claim that a future release commit has been tested.
+**Phase 201 PR validation (2026-12-16):** The following workflows completed successfully for PR #157 head commit `93431785e6acc74b2dd23e648b2525be7f2f536d`. Backend unit tests, PostgreSQL integration tests, and CodeQL checked out GitHub's synthetic PR merge commit `1d9e754` (merge of the PR head into base `ba99194b74f8b958277abdb8d355461e755b6411`). This is PR validation evidence, not a claim that a future release commit has been tested.
 
 | Workflow | Run ID | Job conclusion | Evidence |
 |---|---:|---|---|
-| Backend Tests | `49893224876` | `test`: success; `postgres-integration`: success | Unit tests and disposable-PostgreSQL migrations/integration checks completed. |
-| CodeQL Security Analysis | `49893223677` | `Analyze JavaScript and TypeScript`: success | Analysis workflow completed; independent alert review remains required. |
-| Dependency Review | `49893223792` | `Review dependency changes`: success | No high-or-higher vulnerable packages or denied packages were reported for the reviewed dependency changes. This does not establish a full dependency-manifest inventory or transitive inventory. |
+| Backend Tests | `49893600830` | `test`: success; `postgres-integration`: success | Unit tests and disposable-PostgreSQL migrations/integration checks completed. The integration job covered approval single-use, expiry and revoke races among other store-level checks. |
+| CodeQL Security Analysis | `49893601124` | `Analyze JavaScript and TypeScript`: success | CodeQL analysis completed successfully; independent alert review remains required. |
+| Dependency Review | `49893600926` | `Review dependency changes`: success | Logs report no high-or-higher vulnerable packages and no denied packages among reviewed dependency changes. The log does not establish a full repository manifest or transitive-dependency inventory. |
 
 - [x] Backend unit tests and disposable-PostgreSQL integration tests passed for the PR merge ref.
 - [x] CodeQL workflow completed successfully for the PR merge ref.
-- [x] Workflow run IDs, conclusions, and the tested merge-ref SHA are recorded above.
+- [x] Workflow run IDs, conclusions, PR head SHA, base SHA, and tested merge-ref identifier are recorded above.
 - [ ] Re-run all required workflows on the exact proposed release commit.
 - [ ] Independently review CodeQL alerts and findings.
 - [ ] Verify Dependency Review actually inventories the repository's supported dependency manifests and transitive dependencies; a successful diff review is not proof of full manifest coverage.
