@@ -3,6 +3,7 @@ import {createHash,randomBytes,randomUUID} from "node:crypto";
 const DIGEST=/^[a-f0-9]{64}$/i;
 const COMMIT=/^[a-f0-9]{40}$/i;
 const IDENT=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const TASK_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SCOPES=Object.freeze(["contents:write","pull_requests:write"]);
 const MAX_APPROVAL_TTL_MS=15*60*1000;
 const MAX_CHALLENGE_TTL_MS=5*60*1000;
@@ -10,9 +11,9 @@ const MAX_CHALLENGE_TTL_MS=5*60*1000;
 function valid(value,pattern){return typeof value==="string"&&pattern.test(value);}
 function response(status,body){return Object.freeze({status,body:Object.freeze(body)});}
 function hashToken(token){return createHash("sha256").update(token,"utf8").digest("hex");}
-function safeReview(v){return Object.freeze({accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha,planDigest:v.planDigest,manifestDigest:v.manifestDigest,scopes:[...SCOPES],expiresAt:v.expiresAt});}
+function safeReview(v){return Object.freeze({taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha,planDigest:v.planDigest,manifestDigest:v.manifestDigest,scopes:[...SCOPES],expiresAt:v.expiresAt});}
 function validateReview(v,now){
- if(!valid(v.accountId,IDENT)||!valid(v.repositoryId,IDENT)||typeof v.baseRef!=="string"||!v.baseRef.trim()||v.baseRef.length>255||
+ if(!valid(v.taskId,TASK_UUID)||!valid(v.accountId,IDENT)||!valid(v.repositoryId,IDENT)||typeof v.baseRef!=="string"||!v.baseRef.trim()||v.baseRef.length>255||
  !valid(v.baseSha,COMMIT)||!valid(v.planDigest,DIGEST)||!valid(v.manifestDigest,DIGEST))return null;
  const expiry=new Date(v.expiresAt);
  if(!Number.isFinite(expiry.getTime())||expiry<=now||expiry.getTime()-now.getTime()>MAX_APPROVAL_TTL_MS)return null;
