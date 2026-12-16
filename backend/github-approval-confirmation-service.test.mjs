@@ -31,7 +31,7 @@ test("requires an explicit server-side review verifier at construction",()=>{
 });
 test("prepares a review challenge but creates no approval until explicit confirmation",async()=>{
  const f=setup();const r=await f.api.prepare({body:review});
- assert.equal(r.status,201);assert.equal(r.body.challenge.requiresExplicitConfirmation,true);
+ assert.equal(r.status,201);assert.equal(r.body.challenge.requiresExplicitConfirmation,true);assert.equal(r.body.challenge.review.taskId,review.taskId);
  assert.equal(r.body.challenge.token,token);assert.equal(f.approvals.length,0);assert.equal(f.calls.join(","),"prepare");
 });
 test("confirmation creates one approval from server-stored review and is one-time",async()=>{
