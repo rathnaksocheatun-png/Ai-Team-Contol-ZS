@@ -45,6 +45,23 @@ test("catalog review detects missing critical provider and queue schema constrai
   assert.ok(report.schemaIssues.some(issue => issue.file === "018_office_processing_jobs.sql" && issue.fragment.includes("UNIQUE (owner_user_id, idempotency_key)")));
 });
 
+test("catalog review enforces PostgreSQL session UUID and owner foreign-key constraints", async () => {
+  const catalog = await loadCatalog();
+  const withoutUuid = catalog.map(item => item.filename === "004_oidc_login_sessions.sql"
+    ? { ...item, sql: item.sql.replace("id UUID PRIMARY KEY", "id TEXT PRIMARY KEY") }
+    : item);
+  const uuidReport = reviewMigrationCatalog(withoutUuid);
+  assert.equal(uuidReport.valid, false);
+  assert.ok(uuidReport.schemaIssues.some(issue => issue.file === "004_oidc_login_sessions.sql" && issue.fragment === "id UUID PRIMARY KEY"));
+
+  const withoutOwnerBinding = catalog.map(item => item.filename === "004_oidc_login_sessions.sql"
+    ? { ...item, sql: item.sql.replace("user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE", "user_id UUID NOT NULL") }
+    : item);
+  const ownerReport = reviewMigrationCatalog(withoutOwnerBinding);
+  assert.equal(ownerReport.valid, false);
+  assert.ok(ownerReport.schemaIssues.some(issue => issue.file === "004_oidc_login_sessions.sql" && issue.fragment.includes("REFERENCES app_users(id)")));
+});
+
 test("catalog review rejects unsafe filenames", () => {
   assert.throws(() => reviewMigrationCatalog([
     { filename: "../001_base.sql", sql: "SELECT 1;" }
