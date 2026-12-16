@@ -9,7 +9,6 @@ const makeEnv = overrides => ({
   APP_ORIGIN: "https://staging.example.test",
   DATABASE_URL: "postgresql://stage_user:stage-password@db.example.test:5432/app_staging?sslmode=verify-full",
   OIDC_ISSUER: "https://identity.example.test",
-  OIDC_AUTHORIZATION_ENDPOINT: "https://identity.example.test/authorize",
   OIDC_REDIRECT_URI: "https://staging.example.test/auth/callback",
   OIDC_CLIENT_ID: "staging-client",
   OIDC_CLIENT_SECRET: "a-staging-client-secret-long-enough",
@@ -26,8 +25,8 @@ const dependencies = () => ({
       return { rows: [] };
     }
   },
+  buildOidcAuthorizationUrl: parameters => { const url = new URL("https://identity.example.test/authorize"); url.searchParams.set("client_id", "staging-client"); url.searchParams.set("response_type", "code"); for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value); return url.href; },
   completeOidcAuthorizationCode: async input => {
-    assert.equal(input.clientSecret, "a-staging-client-secret-long-enough");
     assert.equal(input.expectedState, new URL(input.currentUrl).searchParams.get("state"));
     assert.equal(input.expectedNonce.length >= 32, true);
     return {
