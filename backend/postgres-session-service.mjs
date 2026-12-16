@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 const required=(v,n,max=512)=>{if(typeof v!=="string"||!v.trim()||v.length>max)throw new TypeError(n+" is invalid.");return v;};
 const hash=v=>createHash("sha256").update(v,"utf8").digest("hex");
-const validIssuer=value=>{if(typeof value!=="string"||!value.trim()||value.length>512||/[\\u0000-\\u0020\\u007f]/.test(value))return false;try{const url=new URL(value);return url.protocol==="https:"&&Boolean(url.hostname)&&!url.username&&!url.password&&!url.search&&!url.hash&&url.href===value;}catch{return false;}};
+const validIssuer=value=>{if(typeof value!=="string"||!value.trim()||value.length>512||/[\u0000-\u0020\u007f]/.test(value))return false;try{const url=new URL(value);return url.protocol==="https:"&&Boolean(url.hostname)&&!url.username&&!url.password&&!url.search&&!url.hash&&url.href===value;}catch{return false;}};
 const clockSeconds=now=>{const value=Number(now());if(!Number.isSafeInteger(value)||value<0)throw new Error("Session clock unavailable.");return value;};
 const persistedSeconds=value=>{if(typeof value==="number")return Number.isSafeInteger(value)&&value>=0?value:null;if(typeof value!=="string"||!/^(0|[1-9]\d*)$/.test(value))return null;const parsed=Number(value);return Number.isSafeInteger(parsed)?parsed:null;};
 export class PostgresSessionService {
