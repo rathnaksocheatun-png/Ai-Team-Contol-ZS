@@ -50,8 +50,14 @@ export function createOidcLoginFlow({
       });
       const redirectUrl = redirect instanceof URL ? redirect.href : redirect;
       const parsedRedirect = safeUrl(redirectUrl, "OIDC authorization URL");
-      if (!parsedRedirect.searchParams.has("client_id") || parsedRedirect.searchParams.get("response_type") !== "code" ||
-          parsedRedirect.searchParams.get("state") !== state || parsedRedirect.searchParams.get("nonce") !== nonce) throw invalid();
+      if (parsedRedirect.searchParams.get("client_id") !== clientId ||
+          parsedRedirect.searchParams.get("response_type") !== "code" ||
+          parsedRedirect.searchParams.get("redirect_uri") !== callbackUrl.href ||
+          parsedRedirect.searchParams.get("scope")?.split(/\\s+/).includes("openid") !== true ||
+          parsedRedirect.searchParams.get("state") !== state ||
+          parsedRedirect.searchParams.get("nonce") !== nonce ||
+          parsedRedirect.searchParams.get("code_challenge") !== challenge ||
+          parsedRedirect.searchParams.get("code_challenge_method") !== "S256") throw invalid();
       return Object.freeze({ redirectUrl: parsedRedirect.href });
     } catch (error) {
       // Roll back the one-time transaction and browser cookie if login setup cannot finish.
