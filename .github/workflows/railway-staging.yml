@@ -35,7 +35,11 @@ jobs:
   deploy-staging:
     name: Deploy to Railway staging
     needs: test
-    if: inputs.confirm_staging_deploy == true && github.ref == 'refs/heads/staging'
+    if: >-
+      inputs.confirm_staging_deploy == true &&
+      github.ref == 'refs/heads/staging' &&
+      vars.STAGING_RUNTIME_READY == 'true' &&
+      vars.STAGING_DATABASE_ISOLATED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: railway-staging
@@ -46,6 +50,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Verify reviewed staging runtime exists
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          test -f staging-runtime.mjs || {
+            echo "::error::A reviewed staging-runtime.mjs is required before deployment."
+            exit 1
+          }
+          test -f staging-runtime.test.mjs || {
+            echo "::error::Staging runtime tests are required before deployment."
+            exit 1
+          }
+          node --check staging-runtime.mjs
+          node --test staging-runtime.test.mjs
       - name: Validate staging deployment configuration
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
