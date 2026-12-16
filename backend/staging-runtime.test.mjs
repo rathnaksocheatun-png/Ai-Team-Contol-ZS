@@ -111,6 +111,39 @@ test("composes staging login, session, CSRF, health, and readiness without privi
   }
 });
 
+test("session status rejects rows with a mismatched issuer or audience", async () => {
+  const base = dependencies();
+  let sessionRow = null;
+  const originalQuery = base.pool.query;
+  base.pool.query = async sql => {
+    if (sql.includes("SELECT issuer,subject,audience,issued_at,expires_at")) {
+      return { rows: sessionRow ? [sessionRow] : [] };
+    }
+    return originalQuery(sql);
+  };
+  const runtime = await createStagingRuntime({ env: makeEnv(), ...base });
+  await new Promise(resolve => runtime.server.listen(0, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:" + runtime.server.address().port + "/auth/status";
+  const now = Math.floor(Date.now() / 1000);
+  const cookie = "__Host-ai-team-session=" + "A".repeat(43);
+  try {
+    for (const mismatch of [
+      { issuer: "https://untrusted.example/", audience: "ai-team-control-staging" },
+      { issuer: "https://identity.example.test/", audience: "wrong-audience" }
+    ]) {
+      sessionRow = {
+        issuer: mismatch.issuer, subject: "member-1", audience: mismatch.audience,
+        issued_at: now - 10, expires_at: now + 300
+      };
+      const response = await fetch(url, { headers: { cookie } });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { authenticated: false });
+    }
+  } finally {
+    await runtime.close();
+  }
+});
+
 test("readiness fails closed when PostgreSQL becomes unavailable", async () => {
   const base = dependencies();
   const runtime = await createStagingRuntime({ env: makeEnv(), ...base });
