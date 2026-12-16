@@ -148,3 +148,54 @@ test("bounds upstream response size before passing it to openid-client", async (
     /size limit/
   );
 });
+
+
+test("bounds discovery network time and returns a sanitized failure without provider details", async () => {
+  const secret = "private-provider-error-detail";
+  const { client } = fakeClient({
+    client: {
+      async discovery(issuerUrl, id, credentials, auth, options) {
+        await options[this.customFetch]("https://identity.example.test/.well-known/openid-configuration", {});
+        throw new Error(secret);
+      }
+    }
+  });
+  await assert.rejects(
+    createOpenIdClientAdapter({
+      issuer, clientId, clientSecret: "test-client-credential-value",
+      redirectUri, client, timeoutMs: 1000,
+      fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })
+    }),
+    error => error.message === "OIDC provider discovery failed." && !error.message.includes(secret)
+  );
+});
+
+test("propagates caller cancellation to the bounded OIDC upstream request", async () => {
+  const { client, calls } = fakeClient();
+  await createOpenIdClientAdapter({
+    issuer, clientId, clientSecret: "test-client-credential-value", redirectUri, client
+  });
+  const boundedFetch = calls.discovery[0][4][client.customFetch];
+  const caller = new AbortController();
+  const pending = boundedFetch("https://identity.example.test/metadata", { signal: caller.signal });
+  caller.abort(new Error("caller cancelled"));
+  await assert.rejects(pending, /caller cancelled/);
+});
+
+test("rejects discovery network errors with a stable message that does not expose credentials", async () => {
+  const credential = "test-client-credential-value";
+  const { client } = fakeClient({
+    client: {
+      async discovery() { throw new Error("request failed while using " + credential); }
+    }
+  });
+  await assert.rejects(
+    createOpenIdClientAdapter({
+      issuer, clientId, clientSecret: credential, redirectUri, client
+    }),
+    error => error.message === "OIDC provider discovery failed." && !error.message.includes(credential)
+  );
+});
