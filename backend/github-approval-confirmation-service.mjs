@@ -17,7 +17,7 @@ function validateReview(v,now){
  !valid(v.baseSha,COMMIT)||!valid(v.planDigest,DIGEST)||!valid(v.manifestDigest,DIGEST))return null;
  const expiry=new Date(v.expiresAt);
  if(!Number.isFinite(expiry.getTime())||expiry<=now||expiry.getTime()-now.getTime()>MAX_APPROVAL_TTL_MS)return null;
- return {accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha.toLowerCase(),planDigest:v.planDigest.toLowerCase(),manifestDigest:v.manifestDigest.toLowerCase(),scopes:[...SCOPES],expiresAt:expiry.toISOString()};
+ return {taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha.toLowerCase(),planDigest:v.planDigest.toLowerCase(),manifestDigest:v.manifestDigest.toLowerCase(),scopes:[...SCOPES],expiresAt:expiry.toISOString()};
 }
 async function authenticatedOwner(authenticate,request){
  try{const identity=await authenticate(request);return valid(identity?.userId,IDENT)?identity.userId:null;}catch{return null;}
