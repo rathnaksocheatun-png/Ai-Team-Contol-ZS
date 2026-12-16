@@ -178,19 +178,40 @@ export async function createStagingRuntime({
     issueCsrfToken: csrf.issueCsrfToken,
     checkReadiness
   });
+  let lifecycle = "created";
+  let closePromise = null;
 
   return Object.freeze({
     server,
     listen() {
-      if (server.listening) throw new Error("Staging server is already listening.");
-      server.listen(config.port, config.host);
+      if (lifecycle !== "created" || server.listening) {
+        throw new Error("Staging server can only be started once before shutdown.");
+      }
+      lifecycle = "listening";
+      try {
+        server.listen(config.port, config.host);
+      } catch (error) {
+        lifecycle = "closed";
+        throw error;
+      }
       return server;
     },
-    async close() {
-      if (!server.listening) return;
-      await new Promise((resolve, reject) =>
-        server.close(error => error ? reject(error) : resolve())
-      );
+    close() {
+      if (closePromise) return closePromise;
+      if (lifecycle === "closed") return;
+      if (lifecycle === "created" && !server.listening) {
+        lifecycle = "closed";
+        return;
+      }
+      lifecycle = "closing";
+      closePromise = new Promise((resolve, reject) => {
+        server.close(error => {
+          lifecycle = "closed";
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+      return closePromise;
     },
     stores: Object.freeze({ userStore, transactionStore, sessionService }),
     security: Object.freeze({
