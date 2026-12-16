@@ -4,7 +4,7 @@
 
 - Migration 038 adds task references to GitHub approval challenges and approval grants.
 - Composite foreign keys bind both records to the same owner as the Build task.
-- A partial unique index permits at most one task-bound GitHub approval grant per task while preserving compatibility with any historical unbound rows.
+- A partial unique index permits at most one active approved GitHub grant per task, while allowing a new grant after a prior one is revoked, expired, or consumed while preserving compatibility with any historical unbound rows.
 - The trusted review contract now requires a valid task UUID; the read-only base verifier returns that task ID from the server-side stored plan.
 - Challenge creation locks and verifies the active owner account and the exact task/account/repository relationship.
 - Confirmation re-locks and re-checks the account and task before creating the grant, writes task identity into the audit event, and consumes the challenge with a task-bound conditional update in one transaction.
