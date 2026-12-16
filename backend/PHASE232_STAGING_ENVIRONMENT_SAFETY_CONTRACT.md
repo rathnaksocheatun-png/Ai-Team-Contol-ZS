@@ -9,7 +9,7 @@ Prepare a safe, separate staging environment before asking the repository owner 
 - Use a dedicated staging application origin with HTTPS.
 - Use a separate PostgreSQL database whose database name contains a clear `staging` marker.
 - Use a database-specific staging credential, not a production credential.
-- Require PostgreSQL TLS through `sslmode=require`, `verify-ca`, or `verify-full`.
+- Require PostgreSQL TLS with certificate-chain and hostname verification through exactly one `sslmode=verify-full` parameter.
 - Use staging-only OIDC client configuration and callback URL.
 - If a GitHub App is later connected, use a dedicated staging installation and the minimum required repository permissions.
 - Store all credentials only in the hosting provider's secret manager. Never commit them or send them in chat.

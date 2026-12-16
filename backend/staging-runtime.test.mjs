@@ -7,7 +7,7 @@ const makeEnv = overrides => ({
   NODE_ENV: "staging",
   STAGING_ENVIRONMENT_ID: "preview-staging-02",
   APP_ORIGIN: "https://staging.example.test",
-  DATABASE_URL: "postgresql://stage_user:stage-password@db.example.test:5432/app_staging?sslmode=require",
+  DATABASE_URL: "postgresql://stage_user:stage-password@db.example.test:5432/app_staging?sslmode=verify-full",
   OIDC_ISSUER: "https://identity.example.test",
   OIDC_AUTHORIZATION_ENDPOINT: "https://identity.example.test/authorize",
   OIDC_REDIRECT_URI: "https://staging.example.test/auth/callback",
