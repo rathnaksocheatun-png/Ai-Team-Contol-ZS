@@ -139,3 +139,45 @@ test("persists a valid generated session UUID", async () => {
   await service.issue({ issuer: "https://issuer.example", subject: "sub" });
   assert.equal(storedSessionId, sessionId);
 });
+
+
+test("allows only one concurrent consumer to consume a session-bound CSRF token", async () => {
+  const csrfToken = "C".repeat(43);
+  const sessionToken = "S".repeat(43);
+  const csrfHash = createHash("sha256").update(csrfToken).digest("hex");
+  let storedHash = csrfHash;
+  let selectCount = 0;
+  let releaseSelects;
+  const bothSelected = new Promise(resolve => { releaseSelects = resolve; });
+  const pool = {
+    async query(sql, values) {
+      if (sql.startsWith("SELECT csrf_token_hash")) {
+        selectCount++;
+        if (selectCount === 2) releaseSelects();
+        await bothSelected;
+        return { rows: [{ csrf_token_hash: storedHash }] };
+      }
+      if (sql.startsWith("UPDATE app_sessions SET csrf_token_hash=NULL")) {
+        if (storedHash !== values[1]) return { rows: [] };
+        storedHash = null;
+        return { rows: [{ id: "session" }] };
+      }
+      throw new Error("Unexpected query in CSRF concurrency test.");
+    }
+  };
+  const service = new PostgresSessionService({
+    pool,
+    userStore: { async resolveVerifiedIdentity() { return "11111111-1111-4111-8111-111111111111"; } },
+    audience: "app",
+    now: () => 100
+  });
+
+  const outcomes = await Promise.all([
+    service.consumeCsrfToken(sessionToken, csrfToken),
+    service.consumeCsrfToken(sessionToken, csrfToken)
+  ]);
+
+  assert.deepEqual(outcomes.sort(), [false, true]);
+  assert.equal(storedHash, null);
+  assert.equal(selectCount, 2);
+});
