@@ -47,3 +47,31 @@ test("maps cryptographic verifier failures to a generic error", async () => {
   const verify = setup({ verifier: async () => { throw new Error("private signature details"); } });
   await assert.rejects(() => verify({}), error => error.code === "unauthorized" && error.message === "Session is invalid.");
 });
+
+test("maps secure session reader failures to a generic unauthorized error", async () => {
+  const verify = createOidcSessionVerifier({
+    readSessionToken: async () => { throw new Error("private cookie adapter detail"); },
+    verifyToken: async () => { throw new Error("must not run"); },
+    issuer: baseClaims.iss, audience: "ai-team-control-center", now: () => current
+  });
+  await assert.rejects(() => verify({}), error =>
+    error.code === "unauthorized" && error.message === "Session is invalid."
+  );
+});
+
+test("maps clock failures to a generic unauthorized error after token verification", async () => {
+  for (const now of [
+    () => { throw new Error("private clock detail"); },
+    () => Number.NaN,
+    () => Infinity
+  ]) {
+    const verify = createOidcSessionVerifier({
+      readSessionToken: async () => "a".repeat(32),
+      verifyToken: async () => baseClaims,
+      issuer: baseClaims.iss, audience: "ai-team-control-center", now
+    });
+    await assert.rejects(() => verify({}), error =>
+      error.code === "unauthorized" && error.message === "Session is invalid."
+    );
+  }
+});
