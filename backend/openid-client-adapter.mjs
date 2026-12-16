@@ -10,32 +10,40 @@ const safeHttpsUrl = value => {
 
 function createBoundedFetch({ fetchImpl, timeoutMs, maxResponseBytes }) {
   return async (input, init = {}) => {
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
-    const response = await fetchImpl(input, { ...init, signal });
-    const declaredLength = response.headers.get("content-length");
-    if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
-      await response.body?.cancel().catch(() => {});
-      throw new Error("OIDC upstream response exceeded the configured size limit.");
-    }
-    if (response.body) {
-      const reader = response.clone().body.getReader();
-      let size = 0;
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > maxResponseBytes) {
-            await reader.cancel().catch(() => {});
-            throw new Error("OIDC upstream response exceeded the configured size limit.");
-          }
-        }
-      } finally {
-        try { reader.releaseLock(); } catch {}
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort(init.signal?.reason);
+    if (init.signal?.aborted) abortFromCaller();
+    else init.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    const timeout = setTimeout(() => controller.abort(new Error("OIDC upstream request timed out.")), timeoutMs);
+    try {
+      const response = await fetchImpl(input, { ...init, signal: controller.signal });
+      const declaredLength = response.headers.get("content-length");
+      if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error("OIDC upstream response exceeded the configured size limit.");
       }
+      if (response.body) {
+        const reader = response.clone().body.getReader();
+        let size = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > maxResponseBytes) {
+              await reader.cancel().catch(() => {});
+              throw new Error("OIDC upstream response exceeded the configured size limit.");
+            }
+          }
+        } finally {
+          try { reader.releaseLock(); } catch {}
+        }
+      }
+      return response;
+    } finally {
+      clearTimeout(timeout);
+      init.signal?.removeEventListener("abort", abortFromCaller);
     }
-    return response;
   };
 }
 
