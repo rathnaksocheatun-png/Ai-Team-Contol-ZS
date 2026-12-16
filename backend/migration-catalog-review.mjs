@@ -122,7 +122,7 @@ export function reviewMigrationCatalog(migrations) {
     { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TRIGGER github_task_change_plans_immutable" },
     { file: "038_bind_github_approvals_to_tasks.sql", fragment: "ADD COLUMN task_id UUID" },
     { file: "038_bind_github_approvals_to_tasks.sql", fragment: "FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE" },
-    { file: "038_bind_github_approvals_to_tasks.sql", fragment: "CREATE UNIQUE INDEX github_write_approvals_task_unique" }
+    { file: "038_bind_github_approvals_to_tasks.sql", fragment: "CREATE INDEX github_write_approvals_task_status_expiry_idx" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
