@@ -37,7 +37,7 @@ function makeVerifier({branchSha=baseSha,updateBytes=baseBytes,createExists=fals
  };
  const verifier=createGithubTaskChangePlanVerifier({
   taskStore:{async getForUser(user,id){return user===ownerId&&id===taskId?task:null;}},
-  changePlanStore:{async getForUser({userId,taskId}){return userId===ownerId&&taskId===taskId?stored:null;}},
+  changePlanStore:{async getForUser({userId,taskId:requestedTaskId}){return userId===ownerId&&requestedTaskId===taskId?stored:null;}},
   accountStore:{async getForUser(){return revokedAt?{revokedAt}:{revokedAt:null};}},
   accountApi:{async listRepositories(){return{status:200,body:{repositories:repository?[{id:"repo-293",fullName:"owner/repo"}]:[]}};}},
   createInstallationClient:async()=>client,
