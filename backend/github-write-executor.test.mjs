@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {createGithubWriteExecutor} from "./github-write-executor.mjs";
 import {computeGithubChangeManifestDigest} from "./github-write-approval-gate.mjs";
-const payloads=[{path:"src/app.mjs",content:"export const ready = true;"}];
-const changes=[{operation:"update",path:"src/app.mjs",contentSha256:"d".repeat(64)}];
+const content="export const ready = true;";
+const sha=value=>createHash("sha256").update(value,"utf8").digest("hex");
+const payloads=[{path:"src/app.mjs",content}];
+const changes=[{operation:"update",path:"src/app.mjs",contentSha256:sha(content)}];
 const request={ownerId:"owner-1",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:computeGithubChangeManifestDigest(changes),changes};
 function fixture(){
  const calls={authorize:0,write:0,provider:0};
@@ -34,6 +37,7 @@ test("rejects missing, extra, duplicate, or changed file payloads",async()=>{
 });
 test("enforces per-file and total payload size limits",async()=>{
  const f=fixture();await assert.rejects(f.executor.preview({approval:f.approval,request:f.request,payloads:[{path:"src/app.mjs",content:"x".repeat(256*1024+1)}]}),/per-file/);
+ const mismatched=fixture();await assert.rejects(mismatched.executor.preview({approval:mismatched.approval,request:mismatched.request,payloads:[{path:"src/app.mjs",content:"different approved content"}]}),/SHA-256/);
  const g=fixture(),manyChanges=Array.from({length:5},(_,i)=>({operation:"update",path:"src/file"+i+".mjs",contentSha256:String(i).repeat(64)}));
  g.request={...g.request,changes:manyChanges};
  const manyPayloads=manyChanges.map(x=>({path:x.path,content:"x".repeat(220*1024)}));
