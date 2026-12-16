@@ -71,8 +71,8 @@ export function createPostgresAuthRateLimiter({
     throw new TypeError("Rate-limit policies must be an object.");
   }
   const policies = Object.freeze(Object.fromEntries(
-    Object.entries(limits).map(([name, policy]) => {
-      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name) || name === "default") {
+    Object.entries(limits).filter(([name]) => name !== "default").map(([name, policy]) => {
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
         throw new TypeError("Rate-limit action name is invalid.");
       }
       return [name, validPolicy(policy, name)];
@@ -106,7 +106,6 @@ export function createPostgresAuthRateLimiter({
     if (!Number.isSafeInteger(current) || current < 0) return false;
     const policy = actionPolicies[action] ?? defaultPolicy;
     const windowStartedAt = Math.floor(current / policy.windowMs) * policy.windowMs;
-    const windowExpiresAt = windowStartedAt + policy.windowMs;
     const clientKeyHash = createHmac("sha256", keyMaterial)
       .update(action, "utf8").update("\0", "utf8")
       .update(clientKey, "utf8").digest("hex");
