@@ -70,7 +70,7 @@ export async function createOpenIdClientAdapter({
       !Number.isInteger(maxResponseBytes) || maxResponseBytes < 16384 || maxResponseBytes > 4 * 1024 * 1024) {
     throw new TypeError("OIDC client adapter configuration is invalid.");
   }
-  const requiredApi = ["discovery", "ClientSecretBasic", "buildAuthorizationUrl", "authorizationCodeGrant"];
+  const requiredApi = ["discovery", "ClientSecretBasic", "buildAuthorizationUrl", "authorizationCodeGrant", "enableNonRepudiationChecks"];
   for (const name of requiredApi) if (typeof client?.[name] !== "function") throw new TypeError("Maintained openid-client API is incomplete.");
 
   const customFetch = createBoundedFetch({ fetchImpl, timeoutMs, maxResponseBytes });
@@ -86,6 +86,9 @@ export async function createOpenIdClientAdapter({
   } catch {
     throw new Error("OIDC provider discovery failed.");
   }
+
+  try { client.enableNonRepudiationChecks(configuration); }
+  catch { throw invalid(); }
 
   const metadata = configuration?.serverMetadata?.();
   if (!metadata || metadata.issuer !== issuerUrl.href) throw invalid();
