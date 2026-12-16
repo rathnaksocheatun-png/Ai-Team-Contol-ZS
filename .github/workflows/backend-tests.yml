@@ -135,3 +135,6 @@ jobs:
       - name: Verify CSRF issuance rejects revoked and expired sessions on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-csrf-issuance-lifecycle.mjs
+      - name: Race CSRF issuance against session revocation on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-csrf-revocation-issuance-race.mjs
