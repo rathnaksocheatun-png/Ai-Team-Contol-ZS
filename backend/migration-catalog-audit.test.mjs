@@ -7,10 +7,10 @@ const complete = EXPECTED_MIGRATION_VERSIONS.map(version => ({ version, sql: "--
 test("accepts the exact complete ordered migration catalog and returns deterministic checksums", () => {
   const report = auditMigrationCatalog(complete);
   assert.equal(report.ready, true);
-  assert.equal(report.expectedCount, 37);
-  assert.equal(report.suppliedCount, 37);
-  assert.equal(report.checksums.length, 37);
-  assert.equal(EXPECTED_MIGRATION_VERSIONS.at(-1), "037_immutable_github_task_change_plans.sql");
+  assert.equal(report.expectedCount, 38);
+  assert.equal(report.suppliedCount, 38);
+  assert.equal(report.checksums.length, 38);
+  assert.equal(EXPECTED_MIGRATION_VERSIONS.at(-1), "038_bind_github_approvals_to_tasks.sql");
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
 });
 
