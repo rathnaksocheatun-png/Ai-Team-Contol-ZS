@@ -129,3 +129,6 @@ jobs:
       - name: Verify concurrent CSRF single-use and replay rejection on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-csrf-single-use-race.mjs
+      - name: Verify CSRF rotation cannot be cleared by a stale concurrent consumer on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-csrf-rotation-race.mjs
