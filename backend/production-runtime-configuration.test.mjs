@@ -231,3 +231,16 @@ test("preflight rejects OIDC issuers longer than the runtime identity policy lim
   env.OIDC_ISSUER = "https://identity.example.test/";
   assert.equal(inspectProductionRuntimeConfiguration(env).invalid.includes("OIDC_ISSUER"), false);
 });
+
+
+test("preflight trims URL environment values consistently with production runtime", () => {
+  const env = validEnv();
+  env.APP_ORIGIN = "  " + env.APP_ORIGIN + "  ";
+  env.DATABASE_URL = "  " + env.DATABASE_URL + "  ";
+  env.OIDC_ISSUER = "  " + env.OIDC_ISSUER + "  ";
+  env.OIDC_AUTHORIZATION_ENDPOINT = "  " + env.OIDC_AUTHORIZATION_ENDPOINT + "  ";
+  env.OIDC_REDIRECT_URI = "  " + env.OIDC_REDIRECT_URI + "  ";
+  const report = inspectProductionRuntimeConfiguration(env);
+  assert.deepEqual(report.invalid, []);
+  assert.equal(report.configured, true);
+});
