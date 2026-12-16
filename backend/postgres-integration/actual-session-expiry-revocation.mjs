@@ -48,11 +48,11 @@ try {
   assert.equal(await service.consumeCsrfToken(revokedToken, csrf), false,
     "revoked session must not consume a previously issued CSRF token");
 
-  // Keep expires_at strictly after issued_at to satisfy the session table constraint.
+  // Keep expires_at strictly after issued_at while making each row expired.
   // The cleanup predicate uses <= now, so now - 1 is already expired.
   await pool.query(
-    "UPDATE app_sessions SET expires_at=$2 WHERE token_hash = ANY($1::char(64)[])",
-    [expired, now - 1]
+    "UPDATE app_sessions SET issued_at=$2,expires_at=$3 WHERE token_hash = ANY($1::char(64)[])",
+    [expired, now - 2, now - 1]
   );
   const deletedCounts = await Promise.all([
     service.cleanupExpired({ limit: 2 }),
