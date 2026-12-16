@@ -60,6 +60,10 @@ export function reviewMigrationCatalog(migrations) {
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
   const requiredSqlFragments = [
+    { file: "004_oidc_login_sessions.sql", fragment: "id UUID PRIMARY KEY" },
+    { file: "004_oidc_login_sessions.sql", fragment: "user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE" },
+    { file: "004_oidc_login_sessions.sql", fragment: "token_hash CHAR(64) NOT NULL UNIQUE" },
+    { file: "004_oidc_login_sessions.sql", fragment: "CHECK (expires_at > issued_at)" },
     { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE provider_profiles ADD CONSTRAINT provider_profiles_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
     { file: "011_provider_modes_and_xai.sql", fragment: "ALTER TABLE encrypted_provider_secrets ADD CONSTRAINT encrypted_provider_secrets_provider_id_check CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai'))" },
     { file: "016_provider_limit_monitor.sql", fragment: "ADD CONSTRAINT provider_profiles_id_user_id_unique UNIQUE (id, user_id)" },
