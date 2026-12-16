@@ -7,3 +7,21 @@ test("clears login state cookie and rejects malformed values",()=>{const a=creat
 test("clears session cookie with matching security attributes",()=>{const a=createSessionCookieAdapters(),res=response();a.clearSessionCookie(res);const h=res.cookies()[0];assert.ok(h.includes("Max-Age=0"));assert.ok(h.includes("HttpOnly"));assert.ok(h.includes("Secure"));});
 test("preserves both transient login and session Set-Cookie headers",()=>{const a=createSessionCookieAdapters(),res=response();a.clearLoginStateCookie(res);a.writeSessionCookie(res,"C".repeat(43));assert.equal(res.cookies().length,2);assert.ok(res.cookies()[0].includes(LOGIN_STATE_COOKIE_NAME));assert.ok(res.cookies()[1].includes(SESSION_COOKIE_NAME));});
 test("rejects invalid cookie lifetimes and session tokens",()=>{assert.throws(()=>createSessionCookieAdapters({maxAgeSeconds:1}),/lifetime/);assert.throws(()=>createSessionCookieAdapters({loginStateTtlSeconds:1}),/lifetime/);const a=createSessionCookieAdapters();assert.throws(()=>a.writeSessionCookie({setHeader(){}},"bad"),/token/);});
+
+test("rejects oversized cookie headers and cookie-name prefix lookalikes",()=>{
+ const a=createSessionCookieAdapters(),token="D".repeat(43);
+ assert.equal(a.readSessionToken({headers:{cookie:"x"+SESSION_COOKIE_NAME+"="+token}}),null);
+ assert.equal(a.readSessionToken({headers:{cookie:"x".repeat(8193)+"; "+SESSION_COOKIE_NAME+"="+token}}),null);
+ assert.equal(a.readLoginStateCookie({headers:{cookie:"x"+LOGIN_STATE_COOKIE_NAME+"="+"E".repeat(43)}}),null);
+});
+test("rejects ambiguous duplicate login and session cookies even when values match",()=>{
+ const a=createSessionCookieAdapters(),token="F".repeat(43);
+ assert.equal(a.readSessionToken({headers:{cookie:SESSION_COOKIE_NAME+"="+token+"; "+SESSION_COOKIE_NAME+"="+token}}),null);
+ assert.equal(a.readLoginStateCookie({headers:{cookie:LOGIN_STATE_COOKIE_NAME+"="+token+"; "+LOGIN_STATE_COOKIE_NAME+"="+token}}),null);
+});
+test("preserves an existing scalar Set-Cookie header when appending a session cookie",()=>{
+ const a=createSessionCookieAdapters();let value="existing=one; Path=/";
+ const res={getHeader(name){return name==="Set-Cookie"?value:undefined;},setHeader(name,next){if(name==="Set-Cookie")value=next;}};
+ a.writeSessionCookie(res,"G".repeat(43));
+ assert.deepEqual(value,["existing=one; Path=/",SESSION_COOKIE_NAME+"="+"G".repeat(43)+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"]);
+});
