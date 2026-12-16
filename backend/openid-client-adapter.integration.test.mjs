@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import * as openidClient from "openid-client";
 import { createOpenIdClientAdapter } from "./openid-client-adapter.mjs";
 
 const issuer = "https://identity.example.test/";
@@ -52,6 +51,7 @@ async function makeProvider({ wrongSigningKey = false } = {}) {
   const fetchImpl = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     calls.push({ url: url.href, method: init.method ?? "GET", headers: new Headers(init.headers), body: init.body });
+    if (url.pathname === "/.well-known/openid-configuration") return jsonResponse(metadata);
     if (url.pathname === "/jwks") return jsonResponse({ keys: [{ ...jwk, kid: "local-test-key", use: "sig", alg: "RS256" }] });
     if (url.pathname === "/token") {
       const form = new URLSearchParams(init.body);
@@ -67,26 +67,10 @@ async function makeProvider({ wrongSigningKey = false } = {}) {
   return { fetchImpl, calls, metadata };
 }
 
-function clientUsingLocalMetadata(provider) {
-  return {
-    ...openidClient,
-    async discovery(server, requestedClientId, clientMetadata, clientAuthentication, options) {
-      assert.equal(server.href, issuer);
-      assert.equal(requestedClientId, clientId);
-      const configuration = new openidClient.Configuration(
-        provider.metadata, requestedClientId, clientMetadata, clientAuthentication
-      );
-      configuration[openidClient.customFetch] = options[openidClient.customFetch];
-      return configuration;
-    }
-  };
-}
-
 async function makeAdapter(provider) {
   return createOpenIdClientAdapter({
     issuer, clientId, clientSecret, redirectUri,
-    fetchImpl: provider.fetchImpl,
-    client: clientUsingLocalMetadata(provider)
+    fetchImpl: provider.fetchImpl
   });
 }
 
