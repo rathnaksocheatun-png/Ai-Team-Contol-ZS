@@ -62,3 +62,10 @@ test("rejects malformed or expired challenges",async()=>{
  const expired=setup();const prepared=await expired.api.prepare({body:review});expired.setClock("2030-01-01T00:06:01.000Z");
  assert.equal((await expired.api.confirm({body:{challengeId:prepared.body.challenge.id,token}})).status,409);
 });
+
+test("requires the trusted review to include a valid Build task UUID",async()=>{
+ const f=setup();
+ assert.equal((await f.api.prepare({body:{...review,taskId:"not-a-task-id"}})).status,400);
+ assert.equal((await f.api.prepare({body:{accountId:review.accountId,repositoryId:review.repositoryId,baseRef:review.baseRef,baseSha:review.baseSha,planDigest:review.planDigest,manifestDigest:review.manifestDigest,expiresAt:review.expiresAt}})).status,400);
+ assert.equal(f.challenges.size,0);
+});
