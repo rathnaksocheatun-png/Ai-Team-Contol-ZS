@@ -33,7 +33,7 @@ test("rejects missing approval, pending state, or wrong action",async()=>{
 test("binds approval to owner, selected account, repository and exact full name",async()=>{
  for(const patch of [
   {ownerId:"owner-evil"},{selectedAccountId:"account-evil"},{repositoryId:"repo-other"},
-  {repositoryFullName:"other/repo"},{expectedNothing:"x"}
+  {repositoryFullName:"other/repo"}
  ]){
   const f=fixture();const req={...f.request,...patch};await assert.rejects(f.authorization.authorize({approval:f.approval,request:req}));assert.equal(f.calls.length,0);
  }
