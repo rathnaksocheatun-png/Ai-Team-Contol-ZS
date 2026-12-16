@@ -51,12 +51,14 @@ function normalizeChanges(changes){
   if(item.isSymlink===true||item.isSubmodule===true||item.mode==="120000"||item.mode==="160000")reject("symlinks and submodules are not permitted");
   if(item.contentEncoding!==undefined&&item.contentEncoding!=="utf-8")reject("only UTF-8 text content is permitted");
   const contentSha256=validDigest(item.contentSha256,"file content digest");
+  const baseContentSha256=item.operation==="update"?validDigest(item.baseContentSha256,"base file content digest"):null;
+  if(item.operation==="create"&&item.baseContentSha256!==undefined&&item.baseContentSha256!==null)reject("create cannot bind an existing base file digest");
   const bytes=item.bytes;
   if(!Number.isSafeInteger(bytes)||bytes<0||bytes>MAX_FILE_BYTES)reject("invalid or oversized file byte count");
   total+=bytes;if(total>MAX_TOTAL_BYTES)reject("total file payload exceeds the limit");
   if(item.operation==="create"&&item.baseExists!==false)reject("create must target a path confirmed absent at the immutable base");
   if(item.operation==="update"&&item.baseExists!==true)reject("update must target a regular file confirmed present at the immutable base");
-  return Object.freeze({operation:item.operation,path,contentSha256,bytes});
+  return Object.freeze({operation:item.operation,path,contentSha256,baseContentSha256,bytes});
  }).sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  return {changes:Object.freeze(normalized),totalBytes:total};
 }
