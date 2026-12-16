@@ -61,7 +61,7 @@ test("rejects a pool connected to a different database even when the URL is labe
   base.pool.query = async () => ({ rows: [{ database_name: "app_production", tls_enabled: true }] });
   await assert.rejects(
     createStagingRuntime({ env: makeEnv(), ...base }),
-    /does not match the configured staging database/
+    /must match the staging database and use TLS/
   );
 });
 
