@@ -76,7 +76,7 @@ function clientUsingLocalMetadata(provider) {
       const configuration = new openidClient.Configuration(
         provider.metadata, requestedClientId, clientMetadata, clientAuthentication
       );
-      configuration[openidClient.customFetch] = options.customFetch;
+      configuration[openidClient.customFetch] = options[openidClient.customFetch];
       return configuration;
     }
   };
