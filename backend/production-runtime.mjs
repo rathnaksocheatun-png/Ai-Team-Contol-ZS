@@ -207,6 +207,6 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
     stores: Object.freeze({ userStore, profileStore, secretStorage, transactionStore, sessionService, learningMemoryStore, githubAccountStore, taskStore, executionRunStore, executionConfirmationStore, executionQueueStore, providerExecutionAdapters, providerSecretCleanupQueue, subscriptionStore, subscriptionApi, officeFileQuarantineRepository, officeStorage }),
     executionWorker,
     providerExecutionAdapters,
-    security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited" })
+    security: Object.freeze({ appOrigin: config.appOrigin, oidcIssuer: config.oidcIssuer, port: config.port, host: config.host, sessionLifetimeSeconds: config.sessionLifetimeSeconds, singleAdminConfigured: Boolean(config.adminOidcSubject), privateAccessConfigured: true, memberCapacity: "unlimited", githubWriteApprovalApiEnabled: false, githubWritesEnabled: false })
   });
 }
