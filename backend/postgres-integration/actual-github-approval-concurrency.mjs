@@ -90,11 +90,13 @@ try {
     store.revoke({ approvalId: revokeRace.id, userId: ownerId })
   ]);
   assert.equal(revoked, true);
-  assert.ok(consumed === true || consumed === false);
+  assert.equal(typeof consumed, "boolean");
   assert.equal(await store.consumeOnce(consumeInput(revokeRace)), false);
   state = await stateFor(revokeRace.id);
   assert.equal(state.status, "revoked");
   assert.equal(state.revoked_events, 1);
+  assert.equal(state.consumed_events, consumed ? 1 : 0,
+    "the consume result must match the single committed consumption audit event");
   assert.ok(state.consumed_events <= 1);
 
   process.stdout.write(
