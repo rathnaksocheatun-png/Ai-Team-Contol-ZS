@@ -57,3 +57,34 @@ test("production runtime enforces preflight database host and OIDC audience cons
  assert.throws(() => validateProductionConfig({...env, OIDC_AUDIENCE:"a".repeat(257)}), /OIDC_AUDIENCE is too long/);
  assert.equal(validateProductionConfig({...env, OIDC_AUDIENCE:"a".repeat(256)}).oidcAudience, "a".repeat(256));
 });
+
+
+test("production runtime keeps GitHub approval confirmation API explicitly disabled and routes fail closed", async () => {
+ const pool=makePool();
+ const runtime=createProductionRuntime({
+  env,pool,exchangeOidcCode:async()=>({idToken:"fake"}),verifyOidcIdToken:async()=>({}),
+  isSecureRequest:()=>true,authRateLimiter:async()=>true,
+  fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})
+ });
+ assert.equal(runtime.security.githubWriteApprovalApiEnabled,false);
+ assert.equal(runtime.security.githubWritesEnabled,false);
+ await new Promise(resolve=>runtime.server.listen(0,"127.0.0.1",resolve));
+ const origin="https://app.example.test";
+ const base="http://127.0.0.1:"+runtime.server.address().port;
+ try {
+  for (const path of [
+   "/api/github/write-approvals/confirmation",
+   "/api/github/write-approvals/confirmation/confirm"
+  ]) {
+   const response=await fetch(base+path,{
+    method:"POST",
+    headers:{origin,"content-type":"application/json","x-csrf-token":"not-used-because-route-is-disabled"},
+    body:JSON.stringify({})
+   });
+   assert.equal(response.status,503);
+   assert.deepEqual(await response.json(),{error:"github_approval_confirmation_unavailable"});
+  }
+ } finally {
+  await new Promise((resolve,reject)=>runtime.server.close(error=>error?reject(error):resolve()));
+ }
+});
