@@ -49,7 +49,7 @@ export function createGithubWriteApprovalGate({store,now=()=>Date.now()}={}){
   if(computedManifestDigest!==manifestDigest)fail("actual change manifest does not match its digest");
   const expiresAt=timestamp(approval.expiresAt,"approval expiry");
   if(expiresAt<=now())fail("approval expired");
-  if(approval.ownerId!==ownerId||approval.accountId!==accountId||approval.repositoryId!==repositoryId)fail("owner, selected account, or repository mismatch");
+  const approvalOwnerId=approval.ownerId??approval.userId;\n  if(approvalOwnerId!==ownerId||approval.accountId!==accountId||approval.repositoryId!==repositoryId)fail("owner, selected account, or repository mismatch");
   if(approval.baseRef!==baseRef||String(approval.baseSha).toLowerCase()!==baseSha)fail("base ref or immutable commit mismatch");
   if(String(approval.planDigest).toLowerCase()!==planDigest||String(approval.manifestDigest).toLowerCase()!==manifestDigest)fail("approved plan or file manifest changed");
   if(!Array.isArray(approval.scopes)||approval.scopes.length!==2||new Set(approval.scopes).size!==2||approval.scopes.some(scope=>!ALLOWED_SCOPES.has(scope))||!ALLOWED_SCOPES.has("contents:write")||!ALLOWED_SCOPES.has("pull_requests:write"))fail("approval scopes are not the exact permitted set");
