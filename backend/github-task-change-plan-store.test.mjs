@@ -46,3 +46,10 @@ test("rejects task/repository mismatch before inserting a plan",async()=>{
  await assert.rejects(store.persistForTask({userId:"33333333-3333-4333-8333-333333333333",taskId:plan.taskId,plan}),{statusCode:409});
  assert.equal(inserted,false);
 });
+
+test("rejects a persisted payload whose task identity differs from its database row",async()=>{
+ const plan=makePlan();
+ const row={id:"44444444-4444-4444-8444-444444444444",task_id:"99999999-9999-4999-8999-999999999999",user_id:"33333333-3333-4333-8333-333333333333",github_account_id:plan.identity.selectedAccountId,repository_id:plan.identity.repositoryId,repository_full_name:plan.identity.repositoryFullName,base_ref:plan.identity.baseRef,base_sha:plan.identity.baseSha,plan_sha256:plan.planDigest,manifest_sha256:plan.manifestDigest,plan_payload:plan,created_at:new Date("2026-01-01T00:00:00Z")};
+ const store=new PostgresGithubTaskChangePlanStore({pool:{async query(){return{rows:[row]};},async connect(){throw new Error("not used");}}});
+ await assert.rejects(store.getForUser({userId:row.user_id,taskId:row.task_id}),/integrity verification/);
+});
