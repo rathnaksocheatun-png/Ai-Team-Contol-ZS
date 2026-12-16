@@ -61,3 +61,6 @@ Session issuance and verification require issuer claims to be exact absolute HTT
 
 ## Phase 276 — canonical issuer URL regression coverage
 Issuer URL regression tests cover exact canonical HTTPS origins and paths, and reject alternative spellings that the URL parser would normalize (including scheme/hostname case, explicit default ports, and dot-segment paths). Issuance rejects these values before trusted identity lookup or database writes; verification rejects matching malformed persisted claims.
+
+## Phase 277 — OIDC subject claim validation
+Session issuance and verification accept subject identifiers only as non-empty printable ASCII strings of at most 255 characters, matching the OpenID Connect subject claim boundary. Non-ASCII, control-character, blank, and oversized subjects fail closed; accepted values are preserved exactly.
