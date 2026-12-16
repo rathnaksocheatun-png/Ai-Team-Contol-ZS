@@ -6,6 +6,8 @@ const required = (value, name, max = 512) => {
   }
   return value;
 };
+const validUserId = value => typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export class PostgresUserStore {
   constructor({ pool, makeId = randomUUID }) {
@@ -33,7 +35,8 @@ export class PostgresUserStore {
        RETURNING id`,
       [this.makeId(), authSubject]
     );
-    if (!result.rows?.[0]?.id) throw new Error("Unable to resolve authenticated user.");
-    return result.rows[0].id;
+    const userId = result.rows?.[0]?.id;
+    if (!validUserId(userId)) throw new Error("Unable to resolve authenticated user.");
+    return userId;
   }
 }

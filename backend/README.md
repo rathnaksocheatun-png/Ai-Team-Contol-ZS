@@ -68,3 +68,7 @@ Session issuance and verification accept subject identifiers only as non-empty p
 
 ## Phase 278 — OIDC audience configuration boundary
 The configured session audience must be a non-empty printable ASCII identifier of at most 255 characters, with no spaces or control characters. Invalid configuration is rejected during service construction before identity-provider or database operations; accepted audience values are preserved exactly and remain matched exactly against persisted sessions.
+
+
+## Phase 279 — resolved PostgreSQL user identity validation
+The PostgreSQL user store accepts a resolved identity only when the returned `app_users.id` is a canonical UUID string, matching the database column type. Missing or malformed adapter results fail closed rather than being propagated as authenticated user identifiers.
