@@ -174,13 +174,22 @@ test("bounds discovery network time and returns a sanitized failure without prov
 });
 
 test("propagates caller cancellation to the bounded OIDC upstream request", async () => {
-  const { client, calls } = fakeClient();
+  let boundedFetch;
+  const { client } = fakeClient({
+    client: {
+      async discovery(...args) {
+        boundedFetch = args[4][this.customFetch];
+        return { serverMetadata: () => ({ ...metadata }) };
+      }
+    }
+  });
   await createOpenIdClientAdapter({
     issuer, clientId, clientSecret: "test-client-credential-value", redirectUri, client
   });
-  const boundedFetch = calls.discovery[0][4][client.customFetch];
   const caller = new AbortController();
-  const pending = boundedFetch("https://identity.example.test/metadata", { signal: caller.signal });
+  const pending = boundedFetch("https://identity.example.test/metadata", {
+    signal: caller.signal
+  });
   caller.abort(new Error("caller cancelled"));
   await assert.rejects(pending, /caller cancelled/);
 });
