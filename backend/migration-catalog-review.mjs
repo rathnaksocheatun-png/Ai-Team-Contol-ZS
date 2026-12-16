@@ -50,7 +50,12 @@ export function reviewMigrationCatalog(migrations) {
     { file: "026_durable_stage_attempt_ledger.sql", prior: "025_failover_failed_stage_binding.sql", object: "task_provider_failover_outbox" },
     { file: "027_private_train_ai_isolation.sql", prior: "001_initial_schema.sql", object: "app_users" },
     { file: "028_provider_failover_retry_budget.sql", prior: "021_execution_stage_ledger.sql", object: "task_execution_stages" },
-    { file: "033_atomic_execution_admission.sql", prior: "010_execution_confirmation_challenges.sql", object: "task_execution_runs" }
+    { file: "033_atomic_execution_admission.sql", prior: "010_execution_confirmation_challenges.sql", object: "task_execution_runs" },
+    { file: "034_github_write_approvals.sql", prior: "001_initial_schema.sql", object: "app_users" },
+    { file: "034_github_write_approvals.sql", prior: "005_github_app_installations.sql", object: "github_accounts" },
+    { file: "034_github_write_approvals.sql", prior: "013_owner_consistency_constraints.sql", object: "github_accounts" },
+    { file: "035_github_approval_confirmation_challenges.sql", prior: "034_github_write_approvals.sql", object: "github_write_approvals" },
+    { file: "035_github_approval_confirmation_challenges.sql", prior: "005_github_app_installations.sql", object: "github_accounts" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -92,7 +97,16 @@ export function reviewMigrationCatalog(migrations) {
     { file: "033_atomic_execution_admission.sql", fragment: "CREATE TABLE task_execution_authorizations" },
     { file: "033_atomic_execution_admission.sql", fragment: "FOREIGN KEY (execution_run_id,user_id) REFERENCES task_execution_runs(id,user_id) ON DELETE CASCADE" },
     { file: "033_atomic_execution_admission.sql", fragment: "CREATE TABLE task_execution_admission_outbox" },
-    { file: "033_atomic_execution_admission.sql", fragment: "event_type TEXT NOT NULL CHECK (event_type='execution.admitted')" }
+    { file: "033_atomic_execution_admission.sql", fragment: "event_type TEXT NOT NULL CHECK (event_type='execution.admitted')" },
+    { file: "034_github_write_approvals.sql", fragment: "CREATE TABLE github_write_approvals" },
+    { file: "034_github_write_approvals.sql", fragment: "CREATE TABLE github_write_approval_events" },
+    { file: "034_github_write_approvals.sql", fragment: "CHECK (cardinality(scopes)=2 AND scopes @> ARRAY['contents:write','pull_requests:write']::text[] AND scopes <@ ARRAY['contents:write','pull_requests:write']::text[])" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CREATE TABLE github_write_approval_confirmation_challenges" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "token_sha256 CHAR(64) NOT NULL UNIQUE" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES github_write_approvals(id) ON DELETE CASCADE" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CHECK (expires_at <= approval_expires_at)" },
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CHECK ((consumed_at IS NULL AND approval_id IS NULL) OR (consumed_at IS NOT NULL AND approval_id IS NOT NULL))" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
