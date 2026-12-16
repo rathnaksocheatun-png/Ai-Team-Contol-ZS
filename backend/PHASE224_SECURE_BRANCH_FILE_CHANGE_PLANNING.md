@@ -13,7 +13,7 @@ This phase adds a deterministic, pure planning layer for a future branch and fil
 ## Repository and base binding
 
 - Requires an explicit manually selected GitHub account identifier.
-- Requires the repository context to carry the same account identifier, immutable repository ID, and canonical `owner/name` full name.
+- Requires a separate trusted expected-repository snapshot from the server-side selected-account/repository selection. The submitted repository context must exactly match its account identifier, immutable repository ID, and canonical `owner/name` full name.
 - Binds the plan to a validated base ref and immutable 40-character commit SHA.
 - Rejects malformed refs and account/repository/base mismatches.
 
