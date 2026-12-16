@@ -5,7 +5,7 @@ import {createGithubApprovalConfirmationApi} from "./github-approval-confirmatio
 
 const userId="11111111-1111-4111-8111-111111111111";
 const taskId="22222222-2222-4222-8222-222222222222";
-const trusted={taskId,accountId:"33333333-3333-4333-8333-333333333333",repositoryId:"98765",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),expiresAt:"2030-01-01T00:10:00.000Z"};
+const trusted={taskId,accountId:"33333333-3333-4333-8333-333333333333",repositoryId:"98765",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),changes:[{operation:"create",path:"src/app.js",contentSha256:"d".repeat(64),baseContentSha256:null,bytes:120}],totalFiles:1,totalBytes:120,expiresAt:"2030-01-01T00:10:00.000Z"};
 test("uses only the browser task selector and returns server-verified review fields",async()=>{
  let call;
  const resolve=createGithubApprovalReviewResolver({changePlanVerifier:{async verify(input){call=input;return trusted;}}});

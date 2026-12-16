@@ -1,37 +1,72 @@
 const SCOPES=["contents:write","pull_requests:write"];
-const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i;
+const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
-function validReview(r){return r&&typeof r.accountId==="string"&&typeof r.repositoryId==="string"&&typeof r.baseRef==="string"&&COMMIT.test(r.baseSha)&&DIGEST.test(r.planDigest)&&DIGEST.test(r.manifestDigest)&&Number.isFinite(new Date(r.expiresAt).getTime());}
+function validReview(r){
+ if(!r||!UUID.test(r.taskId??"")||typeof r.accountId!=="string"||typeof r.repositoryId!=="string"||typeof r.baseRef!=="string"||
+    !COMMIT.test(r.baseSha)||!DIGEST.test(r.planDigest)||!DIGEST.test(r.manifestDigest)||!Number.isFinite(new Date(r.expiresAt).getTime())||
+    !Array.isArray(r.changes)||r.changes.length<1||r.changes.length>20||r.totalFiles!==r.changes.length)return false;
+ let total=0,previous="",seen=new Set();
+ for(const item of r.changes){
+  if(!item||(item.operation!=="create"&&item.operation!=="update")||typeof item.path!=="string"||!item.path||item.path.length>240||
+     item.path.startsWith("/")||item.path.includes("\\")||item.path.split("/").some(part=>!part||part==="."||part==="..")||
+     !DIGEST.test(item.contentSha256??"")||!Number.isSafeInteger(item.bytes)||item.bytes<0||item.bytes>256*1024)return false;
+  const key=item.path.toLowerCase();if(seen.has(key)||previous&&item.path<=previous)return false;seen.add(key);previous=item.path;
+  if(item.operation==="update"&&!DIGEST.test(item.baseContentSha256??""))return false;
+  if(item.operation==="create"&&item.baseContentSha256!==null)return false;
+  total+=item.bytes;if(total>1024*1024)return false;
+ }
+ return r.totalBytes===total;
+}
 async function jsonRequest(path,method,body,csrfToken){
  const response=await fetch(path,{method,credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(body)});
  const data=await response.json().catch(()=>({error:"invalid_response"}));
  if(!response.ok)throw new Error(data.error||"Approval request failed.");
  return data;
 }
-
-/**
- * Mounts a review-only confirmation screen. The caller must supply the exact
- * server-verified review object. No approval is created until the user clicks
- * the final, separately rendered Confirm approval button.
- */
-export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
- if(!root||typeof root.replaceChildren!=="function"||!validReview(review))throw new TypeError("A root element and approval review object are required.");
- root.replaceChildren();
- const panel=node("section","github-approval-review");
- panel.append(node("p","eyebrow","GITHUB WRITE APPROVAL"));
- panel.append(node("h2","","Review exact repository permissions"));
- panel.append(node("p","muted","Nothing is approved by opening this screen or preparing the confirmation challenge."));
+function renderReview(root,review){
  const fields=[
-  ["GitHub account",review.accountId],["Repository ID",review.repositoryId],
+  ["Build task",review.taskId],["GitHub account",review.accountId],["Repository ID",review.repositoryId],
   ["Base branch",review.baseRef],["Pinned base commit",review.baseSha],
   ["Plan SHA-256",review.planDigest],["Manifest SHA-256",review.manifestDigest],
   ["Requested scopes",SCOPES.join(", ")],["Approval expires",new Date(review.expiresAt).toISOString()]
  ];
  const list=node("dl","github-approval-review-list");
  for(const [label,value] of fields){list.append(node("dt","",label),node("dd","",value));}
- panel.append(list);
- const status=node("p","status","Review the details, then prepare a one-time confirmation challenge.");
- const prepare=node("button","primary","Prepare confirmation");
+ root.append(list);
+ const manifest=node("section","github-approval-manifest");
+ manifest.append(node("h3","","Exact files and operations"));
+ manifest.append(node("p","muted",review.totalFiles+" file(s) · "+review.totalBytes+" proposed byte(s)"));
+ const items=node("ol","github-approval-change-list");
+ for(const change of review.changes){
+  const entry=node("li","github-approval-change");
+  entry.append(node("strong","",change.operation.toUpperCase()+" · "+change.path));
+  entry.append(node("span","", "Proposed SHA-256: "+change.contentSha256));
+  if(change.operation==="update")entry.append(node("span","", "Base SHA-256: "+change.baseContentSha256));
+  else entry.append(node("span","", "Base state: path absent"));
+  entry.append(node("span","", "Proposed size: "+change.bytes+" bytes"));
+  items.append(entry);
+ }
+ manifest.append(items);
+ root.append(manifest);
+}
+
+/**
+ * Mounts a review-only confirmation screen. It first asks the server to resolve
+ * the selected task, then displays the server-verified challenge review. No
+ * approval is created until the user clicks the final Confirm approval button.
+ */
+export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
+ if(!root||typeof root.replaceChildren!=="function"||!validReview(review))throw new TypeError("A root element and valid approval task preview are required.");
+ root.replaceChildren();
+ const panel=node("section","github-approval-review");
+ panel.append(node("p","eyebrow","GITHUB WRITE APPROVAL"));
+ panel.append(node("h2","","Review exact repository changes"));
+ panel.append(node("p","muted","The final review is reloaded from the server before confirmation. Opening this screen does not approve anything."));
+ const details=node("div","github-approval-review-details");
+ renderReview(details,review);
+ panel.append(details);
+ const status=node("p","status","Prepare a one-time challenge to load the authoritative server review.");
+ const prepare=node("button","primary","Prepare server review");
  const confirm=node("button","danger","Confirm approval");
  confirm.disabled=true;confirm.hidden=true;
  const cancel=node("button","secondary","Cancel");
@@ -44,15 +79,18 @@ export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
    const csrf=await fetch("/auth/csrf",{credentials:"same-origin",headers:{"accept":"application/json"}});
    if(!csrf.ok)throw Error("Sign-in or CSRF verification is unavailable.");
    const csrfData=await csrf.json();csrfToken=csrfData.csrfToken;
-   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",review,csrfToken);
-   challenge=result.challenge;status.textContent="Challenge prepared. No approval exists yet. Verify every field above before confirming.";
+   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",{taskId:review.taskId},csrfToken);
+   if(!result.challenge||!validReview(result.challenge.review))throw Error("The server returned an invalid approval review.");
+   challenge=result.challenge;review=challenge.review;
+   details.replaceChildren();renderReview(details,review);
+   status.textContent="Server-verified challenge prepared. Check every file path, operation, digest, target, and scope before confirming.";
    prepare.hidden=true;confirm.hidden=false;confirm.disabled=false;cancel.disabled=false;
   }catch(error){status.textContent=error.message||"Unable to prepare confirmation.";prepare.disabled=false;cancel.disabled=false;}
   finally{busy=false;}
  });
  confirm.addEventListener("click",async()=>{
   if(busy||!challenge||!csrfToken)return;
-  const accepted=globalThis.confirm("Create this time-limited GitHub write approval for the exact account, repository, commit, plan, manifest, and scopes shown?");
+  const accepted=globalThis.confirm("Create this time-limited GitHub write approval for the exact Build task, repository, base commit, file operations, manifest, and scopes shown?");
   if(!accepted)return;
   setBusy(true);
   try{

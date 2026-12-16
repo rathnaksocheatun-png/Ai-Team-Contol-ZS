@@ -11,13 +11,27 @@ const MAX_CHALLENGE_TTL_MS=5*60*1000;
 function valid(value,pattern){return typeof value==="string"&&pattern.test(value);}
 function response(status,body){return Object.freeze({status,body:Object.freeze(body)});}
 function hashToken(token){return createHash("sha256").update(token,"utf8").digest("hex");}
-function safeReview(v){return Object.freeze({taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha,planDigest:v.planDigest,manifestDigest:v.manifestDigest,scopes:[...SCOPES],expiresAt:v.expiresAt});}
+function safeReview(v){return Object.freeze({taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha,planDigest:v.planDigest,manifestDigest:v.manifestDigest,changes:v.changes.map(change=>Object.freeze({...change})),totalFiles:v.totalFiles,totalBytes:v.totalBytes,scopes:[...SCOPES],expiresAt:v.expiresAt});}
 function validateReview(v,now){
  if(!valid(v.taskId,TASK_UUID)||!valid(v.accountId,IDENT)||!valid(v.repositoryId,IDENT)||typeof v.baseRef!=="string"||!v.baseRef.trim()||v.baseRef.length>255||
- !valid(v.baseSha,COMMIT)||!valid(v.planDigest,DIGEST)||!valid(v.manifestDigest,DIGEST))return null;
+ !valid(v.baseSha,COMMIT)||!valid(v.planDigest,DIGEST)||!valid(v.manifestDigest,DIGEST)||!Array.isArray(v.changes)||v.changes.length<1||v.changes.length>20)return null;
  const expiry=new Date(v.expiresAt);
  if(!Number.isFinite(expiry.getTime())||expiry<=now||expiry.getTime()-now.getTime()>MAX_APPROVAL_TTL_MS)return null;
- return {taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha.toLowerCase(),planDigest:v.planDigest.toLowerCase(),manifestDigest:v.manifestDigest.toLowerCase(),scopes:[...SCOPES],expiresAt:expiry.toISOString()};
+ let totalBytes=0,previousPath="",totalFiles=v.changes.length;const seen=new Set();
+ const changes=[];
+ for(const item of v.changes){
+  if(!item||typeof item!=="object"||(item.operation!=="create"&&item.operation!=="update")||typeof item.path!=="string"||
+     !item.path||item.path.length>240||item.path.startsWith("/")||item.path.includes("\\")||item.path.split("/").some(part=>!part||part==="."||part==="..")||
+     !valid(item.contentSha256,DIGEST)||!Number.isSafeInteger(item.bytes)||item.bytes<0||item.bytes>256*1024)return null;
+  const key=item.path.toLowerCase();if(seen.has(key)||previousPath&&item.path<=previousPath)return null;seen.add(key);previousPath=item.path;
+  const baseContentSha256=item.operation==="update"?item.baseContentSha256:null;
+  if(item.operation==="update"&&!valid(baseContentSha256,DIGEST))return null;
+  if(item.operation==="create"&&item.baseContentSha256!==null)return null;
+  totalBytes+=item.bytes;if(totalBytes>1024*1024)return null;
+  changes.push(Object.freeze({operation:item.operation,path:item.path,contentSha256:item.contentSha256.toLowerCase(),baseContentSha256:baseContentSha256?baseContentSha256.toLowerCase():null,bytes:item.bytes}));
+ }
+ if(v.totalFiles!==totalFiles||v.totalBytes!==totalBytes)return null;
+ return {taskId:v.taskId,accountId:v.accountId,repositoryId:v.repositoryId,baseRef:v.baseRef,baseSha:v.baseSha.toLowerCase(),planDigest:v.planDigest.toLowerCase(),manifestDigest:v.manifestDigest.toLowerCase(),changes,totalFiles,totalBytes,scopes:[...SCOPES],expiresAt:expiry.toISOString()};
 }
 async function authenticatedOwner(authenticate,request){
  try{const identity=await authenticate(request);return valid(identity?.userId,IDENT)?identity.userId:null;}catch{return null;}

@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {createGithubApprovalConfirmationService} from "./github-approval-confirmation-service.mjs";
 
 const digest="a".repeat(64),sha="b".repeat(40),expiresAt="2030-01-01T00:10:00.000Z";
-const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt};
+const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,changes:[{operation:"create",path:"src/app.js",contentSha256:digest,baseContentSha256:null,bytes:120}],totalFiles:1,totalBytes:120,expiresAt};
 const token="t".repeat(48);
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false,verifyReview=async({submittedReview})=>submittedReview}={}){
@@ -31,7 +31,7 @@ test("requires an explicit server-side review verifier at construction",()=>{
 });
 test("prepares a review challenge but creates no approval until explicit confirmation",async()=>{
  const f=setup();const r=await f.api.prepare({body:review});
- assert.equal(r.status,201);assert.equal(r.body.challenge.requiresExplicitConfirmation,true);assert.equal(r.body.challenge.review.taskId,review.taskId);
+ assert.equal(r.status,201);assert.equal(r.body.challenge.requiresExplicitConfirmation,true);assert.equal(r.body.challenge.review.taskId,review.taskId);assert.equal(r.body.challenge.review.changes[0].path,"src/app.js");
  assert.equal(r.body.challenge.token,token);assert.equal(f.approvals.length,0);assert.equal(f.calls.join(","),"prepare");
 });
 test("confirmation creates one approval from server-stored review and is one-time",async()=>{
@@ -68,4 +68,14 @@ test("requires the trusted review to include a valid Build task UUID",async()=>{
  assert.equal((await f.api.prepare({body:{...review,taskId:"not-a-task-id"}})).status,400);
  assert.equal((await f.api.prepare({body:{accountId:review.accountId,repositoryId:review.repositoryId,baseRef:review.baseRef,baseSha:review.baseSha,planDigest:review.planDigest,manifestDigest:review.manifestDigest,expiresAt:review.expiresAt}})).status,400);
  assert.equal(f.challenges.size,0);
+});
+
+
+test("rejects malformed or incomplete file manifests before creating a challenge",async()=>{
+ const f=setup();
+ const malformed=await f.api.prepare({body:{...review,totalBytes:121}});
+ assert.equal(malformed.status,400);
+ const unsafe=await f.api.prepare({body:{...review,changes:[{...review.changes[0],path:"../secret.js"}]}});
+ assert.equal(unsafe.status,400);
+ assert.equal(f.challenges.size,0);assert.equal(f.approvals.length,0);
 });

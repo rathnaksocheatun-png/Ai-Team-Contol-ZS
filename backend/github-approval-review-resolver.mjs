@@ -21,6 +21,9 @@ export function createGithubApprovalReviewResolver({changePlanVerifier}={}){
    baseSha:verified.baseSha,
    planDigest:verified.planDigest,
    manifestDigest:verified.manifestDigest,
+   changes:verified.changes,
+   totalFiles:verified.totalFiles,
+   totalBytes:verified.totalBytes,
    expiresAt:verified.expiresAt
   });
  };
