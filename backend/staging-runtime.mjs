@@ -199,7 +199,7 @@ export async function createStagingRuntime({
     async close() {
       if (closePromise) return closePromise;
       if (lifecycle === "closed") return;
-      if (lifecycle === "created") {
+      if (lifecycle === "created" && !server.listening) {
         lifecycle = "closed";
         return;
       }
