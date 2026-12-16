@@ -15,7 +15,7 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 36);
+  assert.equal(report.count, 37);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
@@ -219,4 +219,16 @@ test("migration 036 stores keyed HMAC client digests with window and action isol
   assert.ok(!migration.toLowerCase().includes("forwarded_for"));
   const report = reviewMigrationCatalog(catalog);
   assert.equal(report.valid, true);
+});
+
+
+test("migration 037 persists owner-bound immutable canonical GitHub task change plans", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "037_immutable_github_task_change_plans.sql").sql;
+  assert.ok(migration.includes("CREATE TABLE github_task_change_plans"));
+  assert.ok(migration.includes("FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE"));
+  assert.ok(migration.includes("FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT"));
+  assert.ok(migration.includes("CREATE TRIGGER github_task_change_plans_immutable"));
+  assert.ok(migration.includes("plan_payload JSONB NOT NULL"));
+  assert.equal(reviewMigrationCatalog(catalog).valid, true);
 });
