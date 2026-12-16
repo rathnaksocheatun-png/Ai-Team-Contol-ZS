@@ -40,3 +40,6 @@ State-changing cookie-authenticated routes fail closed unless a trusted session-
 
 ## Phase 269 — session issuance clock boundary
 Session issuance validates the injected clock before calling the trusted identity resolver or writing to PostgreSQL. An invalid clock fails closed without invoking either dependency. This is a source-level guard; default application startup and production session issuance remain disabled until separately composed and reviewed.
+
+## Phase 270 — session expiry arithmetic boundary
+Session issuance rejects an expiry timestamp that is not a safe integer or does not advance beyond the issue timestamp. This validation occurs before trusted identity lookup and database insertion, preventing unsafe arithmetic from crossing the session persistence boundary.
