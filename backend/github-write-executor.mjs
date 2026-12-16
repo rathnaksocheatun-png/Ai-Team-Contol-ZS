@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 const MAX_FILES=20;
 const MAX_FILE_BYTES=256*1024;
 const MAX_TOTAL_BYTES=1024*1024;
@@ -7,9 +8,9 @@ function safeText(value,label,max){if(typeof value!=="string"||!value.trim()||va
 function validatePayload(changes,payloads){
  if(!Array.isArray(changes)||!Array.isArray(payloads)||changes.length!==payloads.length||changes.length<1||changes.length>MAX_FILES)throw new TypeError("The exact approved file payload set is required.");
  const byPath=new Map();
- for(const item of payloads){if(!item||typeof item!=="object"||Array.isArray(item))throw new TypeError("Invalid file payload.");const path=safeText(item.path,"file path",512);if(byPath.has(path))throw new TypeError("Duplicate file payload path.");if(typeof item.content!=="string")throw new TypeError("File content must be UTF-8 text.");const bytes=Buffer.byteLength(item.content,"utf8");if(bytes>MAX_FILE_BYTES)throw new TypeError("A file exceeds the per-file size limit.");byPath.set(path,{content:item.content,bytes});}
+ for(const item of payloads){if(!item||typeof item!=="object"||Array.isArray(item))throw new TypeError("Invalid file payload.");const path=safeText(item.path,"file path",512);if(byPath.has(path))throw new TypeError("Duplicate file payload path.");if(typeof item.content!=="string")throw new TypeError("File content must be UTF-8 text.");const bytes=Buffer.byteLength(item.content,"utf8");const contentSha256=createHash("sha256").update(item.content,"utf8").digest("hex");if(bytes>MAX_FILE_BYTES)throw new TypeError("A file exceeds the per-file size limit.");byPath.set(path,{content:item.content,bytes,contentSha256});}
  let total=0;
- const files=changes.map(change=>{const payload=byPath.get(change.path);if(!payload)throw new TypeError("A payload is missing for an approved path.");total+=payload.bytes;if(total>MAX_TOTAL_BYTES)throw new TypeError("The total payload exceeds the size limit.");return Object.freeze({operation:change.operation,path:change.path,content:payload.content,contentSha256:change.contentSha256,bytes:payload.bytes});});
+ const files=changes.map(change=>{const payload=byPath.get(change.path);if(!payload)throw new TypeError("A payload is missing for an approved path.");total+=payload.bytes;if(total>MAX_TOTAL_BYTES)throw new TypeError("The total payload exceeds the size limit.");if(payload.contentSha256!==change.contentSha256)throw new TypeError("File content does not match the approved SHA-256 digest.");return Object.freeze({operation:change.operation,path:change.path,content:payload.content,contentSha256:payload.contentSha256,bytes:payload.bytes});});
  if(byPath.size!==files.length)throw new TypeError("Unapproved extra file payload detected.");
  return Object.freeze(files);
 }
