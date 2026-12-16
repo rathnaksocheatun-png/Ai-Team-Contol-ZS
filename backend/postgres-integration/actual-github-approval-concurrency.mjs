@@ -97,7 +97,6 @@ try {
   assert.equal(state.revoked_events, 1);
   assert.equal(state.consumed_events, consumed ? 1 : 0,
     "the consume result must match the single committed consumption audit event");
-  assert.ok(state.consumed_events <= 1);
 
   // Repeated revocation is idempotent: only the first call changes state
   // and creates an audit event.
