@@ -121,6 +121,7 @@ export async function createStagingRuntime({
     const now = Math.floor(Date.now() / 1000);
     if (!claims || claims.iss !== config.oidcIssuer ||
         claims.aud !== config.oidcAudience ||
+        typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 ||
         !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
         claims.iat > now + 60 || claims.exp <= now || claims.exp <= claims.iat) {
       return null;
