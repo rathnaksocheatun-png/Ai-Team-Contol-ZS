@@ -1,89 +1,120 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 
-const ACTIONS = new Set(["login", "callback"]);
-const DEFAULT_WINDOW_MS = 5 * 60 * 1000;
-const DEFAULT_MAX_ATTEMPTS = 10;
+const DEFAULT_POLICY = Object.freeze({
+  login: Object.freeze({ limit: 12, windowMs: 60_000 }),
+  callback: Object.freeze({ limit: 20, windowMs: 60_000 }),
+  logout: Object.freeze({ limit: 30, windowMs: 60_000 }),
+  default: Object.freeze({ limit: 60, windowMs: 60_000 })
+});
 
-function validatePositiveInteger(value, name, minimum, maximum) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw new RangeError(name + " is outside the allowed range.");
+const UPSERT_SQL = `
+WITH expired AS (
+  DELETE FROM auth_rate_limit_windows
+  WHERE ctid IN (
+    SELECT ctid
+    FROM auth_rate_limit_windows
+    WHERE expires_at <= to_timestamp($3 / 1000.0)
+    ORDER BY expires_at
+    LIMIT 100
+  )
+  RETURNING 1
+),
+rate AS (
+  INSERT INTO auth_rate_limit_windows (
+    client_key_sha256, action, window_started_at, request_count, expires_at
+  )
+  VALUES (
+    $1, $2, to_timestamp($3 / 1000.0),
+    1, to_timestamp(($3 + $4) / 1000.0)
+  )
+  ON CONFLICT (client_key_sha256, action, window_started_at)
+  DO UPDATE SET request_count = auth_rate_limit_windows.request_count + 1
+  RETURNING request_count
+)
+SELECT request_count FROM rate
+`;
+
+function validPolicy(value, name) {
+  if (!value || typeof value !== "object" ||
+      !Number.isSafeInteger(value.limit) || value.limit < 1 || value.limit > 10000 ||
+      !Number.isSafeInteger(value.windowMs) || value.windowMs < 1000 || value.windowMs > 3600000) {
+    throw new TypeError(name + " rate-limit policy is invalid.");
   }
-  return value;
-}
-
-function digest(value) {
-  return createHash("sha256").update(value, "utf8").digest("hex");
+  return Object.freeze({ limit: value.limit, windowMs: value.windowMs });
 }
 
 /**
- * Creates a fixed-window authentication limiter backed by PostgreSQL.
+ * Shared PostgreSQL fixed-window limiter.
  *
- * keyResolver must derive a stable identifier from a trusted transport or
- * edge adapter. This module deliberately does not trust forwarded headers.
- * Any storage or key-resolution failure rejects the authentication attempt.
+ * resolveClientKey MUST return an identity derived only from a trusted
+ * transport/proxy source. Never trust arbitrary X-Forwarded-For or caller
+ * supplied headers. Only an HMAC of the returned identity is persisted.
+ * Database errors fail closed.
  */
 export function createPostgresAuthRateLimiter({
   pool,
-  keyResolver,
-  now = () => Date.now(),
-  windowMs = DEFAULT_WINDOW_MS,
-  maxAttempts = DEFAULT_MAX_ATTEMPTS
+  resolveClientKey,
+  keyMaterial,
+  limits = {},
+  now = () => Date.now()
 } = {}) {
   if (!pool || typeof pool.query !== "function") {
     throw new TypeError("A PostgreSQL query pool is required.");
   }
-  if (typeof keyResolver !== "function") {
-    throw new TypeError("A trusted authentication rate-limit key resolver is required.");
+  if (typeof resolveClientKey !== "function") {
+    throw new TypeError("A trusted client identity resolver is required.");
   }
-  validatePositiveInteger(windowMs, "windowMs", 1000, 60 * 60 * 1000);
-  validatePositiveInteger(maxAttempts, "maxAttempts", 1, 1000);
+  if (typeof keyMaterial !== "string" || keyMaterial.length < 32 || keyMaterial.length > 4096) {
+    throw new TypeError("A dedicated rate-limit HMAC key is required.");
+  }
+  if (!limits || typeof limits !== "object" || Array.isArray(limits)) {
+    throw new TypeError("Rate-limit policies must be an object.");
+  }
+  const policies = Object.freeze(Object.fromEntries(
+    Object.entries(limits).filter(([name]) => name !== "default").map(([name, policy]) => {
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
+        throw new TypeError("Rate-limit action name is invalid.");
+      }
+      return [name, validPolicy(policy, name)];
+    })
+  ));
+  const defaultPolicy = limits.default === undefined
+    ? DEFAULT_POLICY.default
+    : validPolicy(limits.default, "default");
+  const actionPolicies = Object.freeze({
+    login: limits.login === undefined ? DEFAULT_POLICY.login : validPolicy(limits.login, "login"),
+    callback: limits.callback === undefined ? DEFAULT_POLICY.callback : validPolicy(limits.callback, "callback"),
+    logout: limits.logout === undefined ? DEFAULT_POLICY.logout : validPolicy(limits.logout, "logout"),
+    ...policies
+  });
 
-  return async function allowAuthenticationAttempt({ request, action } = {}) {
-    if (!ACTIONS.has(action)) return false;
-
-    let identity;
+  return async function allowRequest({ request, action } = {}) {
+    if (!request || typeof request !== "object" ||
+        typeof action !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(action)) {
+      return false;
+    }
+    let clientKey;
     try {
-      identity = await keyResolver({ request, action });
+      clientKey = await resolveClientKey({ request, action });
     } catch {
       return false;
     }
-    if (typeof identity !== "string" || !identity.trim() ||
-        identity.length > 512 || /[\r\n]/.test(identity)) {
+    if (typeof clientKey !== "string" || !clientKey.trim() || clientKey.length > 512) {
       return false;
     }
-
-    const timestamp = now();
-    if (!Number.isSafeInteger(timestamp) || timestamp < 0) return false;
-
-    const bucketHash = digest(action + "|" + identity);
-    const expiresAt = timestamp + windowMs * 2;
+    const current = now();
+    if (!Number.isSafeInteger(current) || current < 0) return false;
+    const policy = actionPolicies[action] ?? defaultPolicy;
+    const windowStartedAt = Math.floor(current / policy.windowMs) * policy.windowMs;
+    const clientKeyHash = createHmac("sha256", keyMaterial)
+      .update(action, "utf8").update("\0", "utf8")
+      .update(clientKey, "utf8").digest("hex");
     try {
-      const result = await pool.query(
-        `INSERT INTO auth_rate_limit_buckets
-           (bucket_hash, action, window_started_at_ms, attempt_count, expires_at_ms)
-         VALUES ($1, $2, $3, 1, $4)
-         ON CONFLICT (bucket_hash, action) DO UPDATE SET
-           window_started_at_ms = CASE
-             WHEN auth_rate_limit_buckets.window_started_at_ms <= $3 - $5
-             THEN $3
-             ELSE auth_rate_limit_buckets.window_started_at_ms
-           END,
-           attempt_count = CASE
-             WHEN auth_rate_limit_buckets.window_started_at_ms <= $3 - $5
-             THEN 1
-             ELSE auth_rate_limit_buckets.attempt_count + 1
-           END,
-           expires_at_ms = CASE
-             WHEN auth_rate_limit_buckets.window_started_at_ms <= $3 - $5
-             THEN $4
-             ELSE auth_rate_limit_buckets.expires_at_ms
-           END
-         RETURNING attempt_count`,
-        [bucketHash, action, timestamp, expiresAt, windowMs]
-      );
-      const attempts = result.rows?.[0]?.attempt_count;
-      return Number.isSafeInteger(Number(attempts)) &&
-        Number(attempts) >= 1 && Number(attempts) <= maxAttempts;
+      const result = await pool.query(UPSERT_SQL, [
+        clientKeyHash, action, windowStartedAt, policy.windowMs
+      ]);
+      const count = Number(result.rows?.[0]?.request_count);
+      return Number.isSafeInteger(count) && count >= 1 && count <= policy.limit;
     } catch {
       return false;
     }
