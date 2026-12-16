@@ -38,7 +38,7 @@ test("rejects missing, extra, duplicate, or changed file payloads",async()=>{
 test("enforces per-file and total payload size limits",async()=>{
  const f=fixture();await assert.rejects(f.executor.preview({approval:f.approval,request:f.request,payloads:[{path:"src/app.mjs",content:"x".repeat(256*1024+1)}]}),/per-file/);
  const mismatched=fixture();await assert.rejects(mismatched.executor.preview({approval:mismatched.approval,request:mismatched.request,payloads:[{path:"src/app.mjs",content:"different approved content"}]}),/SHA-256/);
- const g=fixture(),manyChanges=Array.from({length:5},(_,i)=>({operation:"update",path:"src/file"+i+".mjs",contentSha256:String(i).repeat(64)}));
+ const g=fixture(),manyChanges=Array.from({length:5},(_,i)=>({operation:"update",path:"src/file"+i+".mjs",contentSha256:sha("x".repeat(220*1024))}));
  g.request={...g.request,changes:manyChanges};
  const manyPayloads=manyChanges.map(x=>({path:x.path,content:"x".repeat(220*1024)}));
  const fakeGate={async authorize(){return{authorizedForPreflight:true,approvalId:"a",ownerId:"o",accountId:"a",repositoryId:"r",baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),changes:manyChanges,githubWritesEnabled:false,providerCallsEnabled:false};}};
