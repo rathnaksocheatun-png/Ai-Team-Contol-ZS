@@ -123,3 +123,6 @@ jobs:
       - name: Verify bounded concurrent OIDC expired-transaction cleanup on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-oidc-expired-transaction-cleanup.mjs
+      - name: Verify session expiry cleanup, revocation, and CSRF invalidation on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-session-expiry-revocation.mjs
