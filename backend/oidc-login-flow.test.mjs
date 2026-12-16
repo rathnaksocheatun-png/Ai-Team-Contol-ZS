@@ -203,3 +203,24 @@ test("redacts login transaction creation storage errors before exposing them to 
  assert.equal(cookieWrites,0);
  assert.equal(authorizationBuilds,0);
 });
+
+
+test("maps login-start clock exceptions to a stable error before storing a transaction",async()=>{
+ const {flow,transactions}=setup({now:()=>{throw new Error("private clock diagnostics");}});
+ await assert.rejects(()=>flow.beginLogin({response:{}}),error=>error.message==="Clock unavailable."&&!error.message.includes("private clock"));
+ assert.equal(transactions.size,0);
+});
+
+test("maps callback clock exceptions to generic unauthorized after consuming the one-time transaction",async()=>{
+ let calls=0;
+ const {flow,transactions,calls:effects}=setup({now:()=>{calls++;if(calls>1)throw new Error("private clock diagnostics");return 1800000000000;}});
+ const response={};
+ const {redirectUrl}=await flow.beginLogin({response});
+ const state=new URL(redirectUrl).searchParams.get("state");
+ await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),error=>
+  error.code==="unauthorized"&&error.message==="Login request is invalid or expired."&&!error.message.includes("private clock")
+ );
+ assert.equal(transactions.size,0);
+ assert.equal(effects.exchange.length,0);
+ assert.equal(effects.issued.length,0);
+});
