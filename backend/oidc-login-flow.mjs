@@ -77,7 +77,14 @@ export function createOidcLoginFlow({
     if (readError) throw readError;
     if (!sameSecret(state, browserState) || typeof state !== "string" || state.length < 32 || state.length > 256 ||
         typeof code !== "string" || !code.trim() || code.length > 4096) throw invalid();
-    const transaction = await transactionStore.consume({ stateHash: digest(state) });
+    let transaction;
+    try {
+      transaction = await transactionStore.consume({ stateHash: digest(state) });
+    } catch {
+      // Storage adapter diagnostics may contain infrastructure details; expose only a
+      // stable availability error while failing closed before token exchange or issuance.
+      throw Object.assign(new Error("Login request could not be completed."), { code: "unavailable" });
+    }
     const current = now();
     if (!transaction || transaction.issuer !== issuerUrl.href || !Number.isFinite(current) ||
         transaction.expiresAt <= current || transaction.createdAt > current + 30000 ||

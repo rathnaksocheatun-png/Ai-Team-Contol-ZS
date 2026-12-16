@@ -159,3 +159,28 @@ test("preserves the login state reader error when cookie cleanup also fails",asy
  );
  assert.equal(cleanupAttempted,true);
 });
+
+
+test("redacts login transaction storage errors before exposing them to callback callers",async()=>{
+ const diagnostic="private database host, query, and connection credentials";
+ let exchanged=0,issued=0,cleared=0;
+ const {flow}=setup({
+  transactionStore:{
+   async put(){},
+   async consume(){throw new Error(diagnostic);}
+  },
+  completeAuthorizationCode:async()=>{exchanged++;return{};},
+  sessionService:{async issue(){issued++;return "s".repeat(40);}},
+  clearLoginStateCookie:()=>{cleared++;}
+ });
+ const response={};
+ const {redirectUrl}=await flow.beginLogin({response});
+ const state=new URL(redirectUrl).searchParams.get("state");
+ await assert.rejects(
+  ()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),
+  error=>error.code==="unavailable"&&error.message==="Login request could not be completed."&&!error.message.includes(diagnostic)
+ );
+ assert.equal(cleared,1);
+ assert.equal(exchanged,0);
+ assert.equal(issued,0);
+});
