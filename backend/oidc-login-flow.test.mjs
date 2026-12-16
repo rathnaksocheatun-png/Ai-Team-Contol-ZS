@@ -145,3 +145,17 @@ test("callback clears transient login state cookie when its reader throws",async
  assert.equal(exchanged,0);
  assert.equal(transactions.size,1);
 });
+
+test("preserves the login state reader error when cookie cleanup also fails",async()=>{
+ const readerError=Error("state reader failed"),cleanupError=Error("cookie cleanup failed");
+ let cleanupAttempted=false;
+ const {flow}=setup({
+  readLoginStateCookie:()=>{throw readerError;},
+  clearLoginStateCookie:()=>{cleanupAttempted=true;throw cleanupError;}
+ });
+ await assert.rejects(
+  ()=>flow.completeLogin({state:"s".repeat(43),code:"auth-code",request:{},response:{}}),
+  error=>error===readerError
+ );
+ assert.equal(cleanupAttempted,true);
+});

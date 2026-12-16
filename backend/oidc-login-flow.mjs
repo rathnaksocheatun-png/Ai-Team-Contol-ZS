@@ -62,13 +62,19 @@ export function createOidcLoginFlow({
   }
 
   async function completeLogin({ state, code, request, response }) {
-    let browserState;
+    let browserState, readError;
     try {
       browserState = readLoginStateCookie(request);
-    } finally {
-      // Clear transient browser state even when its reader dependency fails.
-      clearLoginStateCookie(response);
+    } catch (error) {
+      readError = error;
     }
+    try {
+      // Always attempt cleanup; a cleanup failure must not hide an earlier read failure.
+      clearLoginStateCookie(response);
+    } catch (error) {
+      if (!readError) throw error;
+    }
+    if (readError) throw readError;
     if (!sameSecret(state, browserState) || typeof state !== "string" || state.length < 32 || state.length > 256 ||
         typeof code !== "string" || !code.trim() || code.length > 4096) throw invalid();
     const transaction = await transactionStore.consume({ stateHash: digest(state) });
