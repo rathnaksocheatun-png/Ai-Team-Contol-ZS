@@ -72,3 +72,6 @@ The configured session audience must be a non-empty printable ASCII identifier o
 
 ## Phase 279 — resolved PostgreSQL user identity validation
 The PostgreSQL user store accepts a resolved identity only when the returned `app_users.id` is a canonical UUID string, matching the database column type. Missing or malformed adapter results fail closed rather than being propagated as authenticated user identifiers.
+
+## Phase 280 — session issuance user identity boundary
+Before generating an opaque session token or writing an `app_sessions` row, the session service validates that the trusted user-store result is a UUID string matching the `app_users.id` PostgreSQL type. Invalid adapter results fail closed before token generation and session persistence.
