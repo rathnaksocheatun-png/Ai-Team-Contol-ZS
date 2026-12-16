@@ -102,10 +102,10 @@ export function validateProductionConfig(env = process.env) {
   return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, exchangeOidcCode, verifyOidcIdToken, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
+export function createProductionRuntime({ env = process.env, pool, completeOidcAuthorizationCode, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
-  if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
+  if (typeof completeOidcAuthorizationCode !== "function") throw new TypeError("One maintained OIDC authorization-code and ID-token validation adapter is required.");
   if (typeof isSecureRequest !== "function") throw new TypeError("A trusted TLS transport verifier is required.");
   if (typeof authRateLimiter !== "function") throw new TypeError("A shared authentication rate limiter is required.");
 
@@ -138,7 +138,7 @@ export function createProductionRuntime({ env = process.env, pool, exchangeOidcC
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer, authorizationEndpoint: config.oidcAuthorizationEndpoint,
     clientId: config.oidcClientId, redirectUri: config.oidcRedirectUri, transactionStore,
-    exchangeCode: exchangeOidcCode, verifyIdToken: verifyOidcIdToken, authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
+    completeAuthorizationCode: input => completeOidcAuthorizationCode({ ...input, clientSecret: config.oidcClientSecret }), authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
     writeSessionCookie: cookies.writeSessionCookie, clearSessionCookie: cookies.clearSessionCookie,
     readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token),
     readLoginStateCookie: cookies.readLoginStateCookie, writeLoginStateCookie: cookies.writeLoginStateCookie,
