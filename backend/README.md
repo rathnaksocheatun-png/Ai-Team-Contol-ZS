@@ -37,3 +37,6 @@ Production login/session issuance, OIDC signature verification library integrati
  
 ## Phase 42 — CSRF and request validation
 State-changing cookie-authenticated routes fail closed unless a trusted session-bound CSRF verifier is injected. Mutations also require exact Origin and reject cross-site Fetch Metadata. The verifier must check an unpredictable session-bound token from a custom header, compare safely, and never log or expose tokens. Default startup still keeps integrations disabled; OIDC callback remains protected by its state/nonce flow.
+
+## Phase 269 — session issuance clock boundary
+Session issuance validates the injected clock before calling the trusted identity resolver or writing to PostgreSQL. An invalid clock fails closed without invoking either dependency. This is a source-level guard; default application startup and production session issuance remain disabled until separately composed and reviewed.
