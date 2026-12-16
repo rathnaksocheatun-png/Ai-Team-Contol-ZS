@@ -95,3 +95,5 @@ test("requires an explicit private identity authorization policy",()=>{
  assert.equal(typeof flow.completeLogin,"function");
  assert.throws(()=>setup({authorizeIdentity:undefined}),/authorizeIdentity adapter is required/);
 });
+
+test("requires a private identity authorization policy before constructing the OIDC flow",()=>{assert.throws(()=>setup({authorizeIdentity:undefined}),/authorizeIdentity adapter is required/);});
