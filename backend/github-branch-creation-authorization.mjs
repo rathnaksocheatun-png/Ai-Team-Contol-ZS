@@ -10,7 +10,7 @@ function fail(message){throw new Error("GitHub branch creation authorization rej
 function id(value,label){if(typeof value!=="string"||!ID.test(value))fail("invalid "+label);return value;}
 function digest(value,label){if(typeof value!=="string"||!SHA256.test(value))fail("invalid "+label);return value.toLowerCase();}
 function expiry(value){const parsed=Date.parse(value);if(!Number.isFinite(parsed))fail("invalid approval expiry");return parsed;}
-function baseRef(value){if(typeof value!=="string"||!value||value.length>200||value.startsWith("/")||value.endsWith("/")||value.includes("//")||value.includes("..")||value.includes("@{")||/[\\u0000-\\u0020~^:?*\\[\\\\]/.test(value)||value.split("/").some(part=>!part||part.startsWith(".")||part.endsWith(".lock")))fail("invalid base ref");return value;}
+function baseRef(value){const invalidChars=[" ","~","^",":","?","*","[","\\\\"];if(typeof value!=="string"||!value||value.length>200||value.startsWith("/")||value.endsWith("/")||value.includes("//")||value.includes("..")||value.includes("@{")||value.split("").some(char=>char.charCodeAt(0)<33||char.charCodeAt(0)===127)||invalidChars.some(char=>value.includes(char))||value.split("/").some(part=>!part||part.startsWith(".")||part.endsWith(".")||part.endsWith(".lock")))fail("invalid base ref");return value;}
 function branchName(value){if(typeof value!=="string"||value.length>120||!BRANCH.test(value)||value.includes("..")||value.endsWith(".lock"))fail("invalid planned branch name");return value;}
 function repoName(value){if(typeof value!=="string"||!REPOSITORY.test(value)||value.startsWith(".")||value.includes(".."))fail("invalid repository full name");return value;}
 
