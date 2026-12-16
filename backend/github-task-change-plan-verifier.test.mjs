@@ -48,7 +48,7 @@ function makeVerifier({branchSha=baseSha,updateBytes=baseBytes,createExists=fals
 test("verifies branch head and exact base file state without returning file content",async()=>{
  const {verifier,plan}=makeVerifier();
  const result=await verifier.verify({userId:ownerId,taskId});
- assert.equal(result.planDigest,plan.planDigest);assert.equal(result.manifestDigest,plan.manifestDigest);
+ assert.equal(result.taskId,taskId);assert.equal(result.planDigest,plan.planDigest);assert.equal(result.manifestDigest,plan.manifestDigest);
  assert.equal(result.baseSha,baseSha);assert.equal(result.expiresAt,"2026-12-17T00:10:00.000Z");
  assert.equal(Object.hasOwn(result,"files"),false);
 });
