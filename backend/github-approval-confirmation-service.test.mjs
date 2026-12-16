@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {createGithubApprovalConfirmationService} from "./github-approval-confirmation-service.mjs";
 
 const digest="a".repeat(64),sha="b".repeat(40),expiresAt="2030-01-01T00:10:00.000Z";
-const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt};
+const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,changes:[{operation:"create",path:"src/app.js",contentSha256:digest,baseContentSha256:null,bytes:120}],totalFiles:1,totalBytes:120,expiresAt};
 const token="t".repeat(48);
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false,verifyReview=async({submittedReview})=>submittedReview}={}){
