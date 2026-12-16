@@ -37,7 +37,8 @@ export const EXPECTED_MIGRATION_VERSIONS = Object.freeze([
   "034_github_write_approvals.sql",
   "035_github_approval_confirmation_challenges.sql",
   "036_shared_auth_rate_limit_windows.sql",
-  "037_immutable_github_task_change_plans.sql"
+  "037_immutable_github_task_change_plans.sql",
+  "038_bind_github_approvals_to_tasks.sql"
 ]);
 
 const DESTRUCTIVE_SQL = /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i;
