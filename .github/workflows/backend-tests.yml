@@ -87,6 +87,9 @@ jobs:
       - name: Test actual PostgreSQL GitHub approval single-use, expiry, and revoke races
         working-directory: backend
         run: node postgres-integration/actual-github-approval-concurrency.mjs
+      - name: Test actual PostgreSQL GitHub approval confirmation, replay, expiry, owner isolation, and revocation
+        working-directory: backend
+        run: node postgres-integration/actual-github-approval-confirmation.mjs
       - name: Race duplicate outbox delivery through the actual store implementation
         working-directory: backend
         run: node postgres-integration/actual-store-race.mjs
