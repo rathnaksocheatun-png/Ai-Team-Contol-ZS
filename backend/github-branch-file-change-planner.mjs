@@ -67,14 +67,20 @@ function hash(value){return createHash("sha256").update(JSON.stringify(value),"u
  * pull request, provider, worker, merge, or deployment adapter is accepted.
  */
 export function createGithubBranchFileChangePlanner(){
- function plan({taskId,selectedAccountId,repository,baseRef,baseSha,changes,existingBranches=[]}={}){
+ function plan({taskId,selectedAccountId,repository,expectedRepository,baseRef,baseSha,changes,existingBranches=[]}={}){
   const safeTaskId=validId(taskId,"task id");
   const accountId=validId(selectedAccountId,"selected account id");
   if(!repository||typeof repository!=="object"||Array.isArray(repository))reject("repository identity is required");
   const repositoryAccountId=validId(repository.accountId,"repository account id");
   const repositoryId=validId(repository.repositoryId,"repository id");
-  if(repositoryAccountId!==accountId)reject("selected GitHub account does not own the repository context");
+  if(!expectedRepository||typeof expectedRepository!=="object"||Array.isArray(expectedRepository))reject("trusted expected repository identity is required");
+  const expectedAccountId=validId(expectedRepository.accountId,"expected repository account id");
+  const expectedRepositoryId=validId(expectedRepository.repositoryId,"expected repository id");
+  const expectedFullName=expectedRepository.fullName;
+  if(typeof expectedFullName!=="string"||!REPOSITORY.test(expectedFullName)||expectedFullName.startsWith(".")||expectedFullName.includes(".."))reject("invalid expected full repository identity");
+  if(repositoryAccountId!==accountId||expectedAccountId!==accountId)reject("selected GitHub account does not match the trusted repository selection");
   if(typeof repository.fullName!=="string"||!REPOSITORY.test(repository.fullName)||repository.fullName.startsWith(".")||repository.fullName.includes(".."))reject("invalid full repository identity");
+  if(repositoryId!==expectedRepositoryId||repository.fullName.toLowerCase()!==expectedFullName.toLowerCase())reject("repository does not match the trusted selected repository identity");
   const safeBaseRef=validBaseRef(baseRef);
   if(typeof baseSha!=="string"||!COMMIT.test(baseSha))reject("invalid immutable base commit SHA");
   const normalized=normalizeChanges(changes);
