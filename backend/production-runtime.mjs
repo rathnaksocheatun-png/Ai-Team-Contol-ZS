@@ -126,7 +126,7 @@ export async function createProductionRuntimeWithOidc(options = {}) {
   const oidcAdapter = await adapterFactory({
     issuer: config.oidcIssuer,
     clientId: config.oidcClientId,
-    clientSecret: config.oidcClientSecret,
+    clientSecret: required(env, "OIDC_CLIENT_SECRET"),
     redirectUri: config.oidcRedirectUri
   });
   return createProductionRuntime({ ...options, env, oidcAdapter });
