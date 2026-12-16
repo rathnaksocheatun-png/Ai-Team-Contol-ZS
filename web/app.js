@@ -219,7 +219,7 @@ sourcePreviewButton.addEventListener("click",async()=>{
  finally{if(requestId===sourcePreviewRequest)updateSourcePreviewButton();}
 });
 
-byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);clearSourcePreview("GitHub account disconnected.");githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
+byId("github-disconnect-button").addEventListener("click",async()=>{if(!selectedAccountId)return;const account=connectedAccounts.find(x=>x.id===selectedAccountId);if(!account||!window.confirm("Disconnect the GitHub App from "+account.login+"? This does not delete repositories."))return;const button=byId("github-disconnect-button");button.disabled=true;try{await githubApi.disconnect(selectedAccountId);clearGithubApprovalReview();clearSourcePreview("GitHub account disconnected.");githubStatus.textContent="GitHub account disconnected.";selectedAccountId="";selectedRepositoryId="";selectedRepository="";await loadAccounts();}catch(error){githubStatus.textContent=error.message;button.disabled=false;}});
 function updatePlanButton(){
  const selected=providerProfiles.find(p=>p.id===byId("provider-profile-select").value);
  const acknowledged=byId("plan-free-tier-ack").checked;
