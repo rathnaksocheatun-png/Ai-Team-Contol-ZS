@@ -76,8 +76,7 @@ function validateRuntimeConfig(env) {
 export async function createStagingRuntime({
   env = process.env,
   pool,
-  exchangeOidcCode,
-  verifyOidcIdToken,
+  completeOidcAuthorizationCode,
   isSecureRequest,
   authRateLimiter
 } = {}) {
@@ -85,8 +84,8 @@ export async function createStagingRuntime({
   if (!pool || typeof pool.query !== "function") {
     throw new TypeError("A connected staging PostgreSQL pool is required.");
   }
-  if (typeof exchangeOidcCode !== "function" || typeof verifyOidcIdToken !== "function") {
-    throw new TypeError("Maintained OIDC authorization-code exchange and ID-token verifier adapters are required.");
+  if (typeof completeOidcAuthorizationCode !== "function") {
+    throw new TypeError("One maintained OIDC authorization-code and ID-token validation adapter is required.");
   }
   if (typeof isSecureRequest !== "function") {
     throw new TypeError("A trusted TLS transport verifier is required.");
@@ -137,10 +136,9 @@ export async function createStagingRuntime({
     clientId: config.oidcClientId,
     redirectUri: config.oidcRedirectUri,
     transactionStore,
-    exchangeCode: input => exchangeOidcCode({
+    completeAuthorizationCode: input => completeOidcAuthorizationCode({
       ...input, clientSecret: config.oidcClientSecret
     }),
-    verifyIdToken: verifyOidcIdToken,
     authorizeIdentity: ({ issuer, subject }) =>
       issuer === config.oidcIssuer && typeof subject === "string" &&
       subject.trim().length > 0 && subject === subject.trim() && subject.length <= 255,
