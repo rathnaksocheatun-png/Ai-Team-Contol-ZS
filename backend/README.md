@@ -64,3 +64,6 @@ Issuer URL regression tests cover exact canonical HTTPS origins and paths, and r
 
 ## Phase 277 — OIDC subject claim validation
 Session issuance and verification accept subject identifiers only as non-empty printable ASCII strings of at most 255 characters, matching the OpenID Connect subject claim boundary. Non-ASCII, control-character, blank, and oversized subjects fail closed; accepted values are preserved exactly.
+
+\n## Phase 278 — OIDC audience configuration boundary
+The configured session audience must be a non-empty printable ASCII identifier of at most 255 characters, with no spaces or control characters. Invalid configuration is rejected during service construction before identity-provider or database operations; accepted audience values are preserved exactly and remain matched exactly against persisted sessions.
