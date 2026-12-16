@@ -27,10 +27,17 @@ test("staging deployment requires reviewed runtime and isolated database readine
   assert.match(workflow, /node --test staging-runtime\.test\.mjs/);
 });
 
+test("staging deploy requires explicit Railway project and service targets", () => {
+  assert.match(workflow, /RAILWAY_PROJECT_ID: \$\{\{ vars\.RAILWAY_PROJECT_ID \}\}/);
+  assert.match(workflow, /RAILWAY_SERVICE_ID: \$\{\{ vars\.RAILWAY_SERVICE_ID \}\}/);
+  assert.match(workflow, /Missing RAILWAY_PROJECT_ID/);
+  assert.match(workflow, /Missing RAILWAY_SERVICE_ID/);
+  assert.match(workflow, /railway up --project "\$\{RAILWAY_PROJECT_ID\}" --service "\$\{RAILWAY_SERVICE_ID\}" --environment staging --ci/);
+});
+
 test("staging deployment remains behind tests and protected environment", () => {
   assert.match(workflow, /deploy-staging:[\s\S]*?needs: test/);
   assert.match(workflow, /deploy-staging:[\s\S]*?environment: railway-staging/);
-  assert.match(workflow, /railway up --service "\$\{RAILWAY_SERVICE_ID\}" --environment staging --ci/);
   assert.doesNotMatch(workflow, /--environment production/);
 });
 
