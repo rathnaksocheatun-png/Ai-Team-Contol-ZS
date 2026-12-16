@@ -110,6 +110,15 @@ export function validateProductionConfig(env = process.env) {
 export async function createProductionRuntimeWithOidc(options = {}) {
   const env = options.env ?? process.env;
   const config = validateProductionConfig(env);
+  if (!options.pool || typeof options.pool.query !== "function") {
+    throw new TypeError("A connected PostgreSQL pool is required.");
+  }
+  if (typeof options.isSecureRequest !== "function") {
+    throw new TypeError("A trusted TLS transport verifier is required.");
+  }
+  if (typeof options.authRateLimiter !== "function") {
+    throw new TypeError("A shared authentication rate limiter is required.");
+  }
   const adapterFactory = options.oidcAdapterFactory ?? createOpenIdClientAdapter;
   if (typeof adapterFactory !== "function") {
     throw new TypeError("A maintained OIDC adapter factory is required.");
