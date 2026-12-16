@@ -68,6 +68,7 @@ jobs:
           }
           node --check staging-runtime.mjs
           node --check staging-server.mjs
+          node -e 'const p = require("./package.json"); if (p.scripts?.start !== "node staging-server.mjs") process.exit(1)'
           node --test staging-runtime.test.mjs
       - name: Validate staging deployment configuration
         env:
