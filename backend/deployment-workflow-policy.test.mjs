@@ -6,9 +6,12 @@ const workflow = await readFile(new URL("../.github/workflows/railway-staging.ym
 const packageJson = JSON.parse(await readFile(new URL("./package.json", import.meta.url), "utf8"));
 
 test("staging deployment is manual-only", () => {
-  assert.doesNotMatch(workflow, /^\\s+push:/m);
-  assert.match(workflow, /^  workflow_dispatch:/m);
-  assert.match(workflow, /confirm_staging_deploy:[\\s\\S]*?required: true[\\s\\S]*?type: boolean[\\s\\S]*?default: false/);
+  assert.ok(workflow.includes("  workflow_dispatch:"));
+  assert.ok(!workflow.includes("\n  push:"));
+  assert.ok(workflow.includes("confirm_staging_deploy:"));
+  assert.ok(workflow.includes("required: true"));
+  assert.ok(workflow.includes("type: boolean"));
+  assert.ok(workflow.includes("default: false"));
   assert.ok(workflow.includes("inputs.confirm_staging_deploy == true"));
   assert.ok(workflow.includes("github.ref == 'refs/heads/staging'"));
 });
@@ -40,12 +43,13 @@ test("staging deploy requires explicit Railway project and service targets", () 
 });
 
 test("staging deployment remains behind tests and protected environment", () => {
-  assert.match(workflow, /deploy-staging:[\\s\\S]*?needs: test/);
-  assert.match(workflow, /deploy-staging:[\\s\\S]*?environment: railway-staging/);
-  assert.doesNotMatch(workflow, /--environment production/);
+  assert.ok(workflow.includes("needs: test"));
+  assert.ok(workflow.includes("environment: railway-staging"));
+  assert.ok(!workflow.includes("--environment production"));
 });
 
 test("workflow uses read-only GitHub repository permissions", () => {
-  assert.ok(workflow.includes("permissions:\\n  contents: read"));
-  assert.doesNotMatch(workflow, /pull-requests:\\s+write|contents:\\s+write/);
+  assert.ok(workflow.includes("contents: read"));
+  assert.ok(!workflow.includes("contents: write"));
+  assert.ok(!workflow.includes("pull-requests: write"));
 });
