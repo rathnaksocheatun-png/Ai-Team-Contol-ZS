@@ -15,7 +15,7 @@ async function jsonRequest(path,method,body,csrfToken){
  * the final, separately rendered Confirm approval button.
  */
 export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
- if(!root||typeof root.replaceChildren!=="function"||!validReview(review))throw new TypeError("A root element and verified approval review are required.");
+ if(!root||typeof root.replaceChildren!=="function"||!validReview(review))throw new TypeError("A root element and approval review object are required.");
  root.replaceChildren();
  const panel=node("section","github-approval-review");
  panel.append(node("p","eyebrow","GITHUB WRITE APPROVAL"));
