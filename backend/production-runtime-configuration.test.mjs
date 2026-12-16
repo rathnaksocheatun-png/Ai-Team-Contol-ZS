@@ -9,7 +9,6 @@ function validEnv() {
     APP_ORIGIN: "https://app.example.test",
     DATABASE_URL: "postgresql://app_user:placeholder-password@db.example.test:5432/app",
     VAULT_MASTER_KEY: randomBytes(32).toString("base64"),
-    OIDC_AUTHORIZATION_ENDPOINT: "https://identity.example.test/authorize",
     OIDC_REDIRECT_URI: "https://app.example.test/auth/callback",
     OIDC_AUDIENCE: "ai-team-control-center",
     OIDC_ISSUER: "https://identity.example.test/",
@@ -36,7 +35,7 @@ test("missing required values are reported by name only", () => {
   assert.equal(report.configured, false);
   assert.deepEqual(report.missing, [
     "APP_ORIGIN", "DATABASE_URL", "VAULT_MASTER_KEY", "OIDC_ISSUER",
-    "OIDC_AUTHORIZATION_ENDPOINT", "OIDC_REDIRECT_URI", "OIDC_CLIENT_ID",
+    "OIDC_REDIRECT_URI", "OIDC_CLIENT_ID",
     "OIDC_CLIENT_SECRET", "OIDC_AUDIENCE", "ADMIN_OIDC_SUBJECT"
   ]);
 });
@@ -95,24 +94,21 @@ test("unlimited registration requires only one protected Admin identity", () => 
   assert.equal(JSON.stringify(inspectProductionRuntimeConfiguration(env)).includes("admin-subject"), false);
 });
 
-test("preflight uses the same OIDC endpoint and audience names as production runtime", () => {
+test("preflight requires redirect URI and audience while authorization endpoint comes from discovery", () => {
   const env = validEnv();
-  delete env.OIDC_AUTHORIZATION_ENDPOINT;
   delete env.OIDC_REDIRECT_URI;
   delete env.OIDC_AUDIENCE;
   env.SESSION_AUDIENCE = "legacy-name";
   const report = inspectProductionRuntimeConfiguration(env);
-  assert.deepEqual(report.missing, ["OIDC_AUTHORIZATION_ENDPOINT", "OIDC_REDIRECT_URI", "OIDC_AUDIENCE"]);
+  assert.deepEqual(report.missing, ["OIDC_REDIRECT_URI", "OIDC_AUDIENCE"]);
   assert.equal(report.configured, false);
 });
 
-test("preflight rejects malformed OIDC endpoints and client secrets", () => {
+test("preflight rejects malformed redirect URI and client secrets", () => {
   const env = validEnv();
-  env.OIDC_AUTHORIZATION_ENDPOINT = "http://identity.example.test/authorize";
   env.OIDC_REDIRECT_URI = "javascript:alert(1)";
   env.OIDC_CLIENT_SECRET = "short";
   const report = inspectProductionRuntimeConfiguration(env);
-  assert.ok(report.invalid.includes("OIDC_AUTHORIZATION_ENDPOINT"));
   assert.ok(report.invalid.includes("OIDC_REDIRECT_URI"));
   assert.ok(report.invalid.includes("OIDC_CLIENT_SECRET"));
 });
@@ -130,11 +126,9 @@ test("preflight never returns any OIDC subject or credential value", () => {
 test("preflight rejects URL fragments to match production runtime validation", () => {
   const env = validEnv();
   env.OIDC_ISSUER = "https://identity.example.test/#fragment";
-  env.OIDC_AUTHORIZATION_ENDPOINT = "https://identity.example.test/authorize#fragment";
   env.OIDC_REDIRECT_URI = "https://app.example.test/auth/callback#fragment";
   const report = inspectProductionRuntimeConfiguration(env);
   assert.ok(report.invalid.includes("OIDC_ISSUER"));
-  assert.ok(report.invalid.includes("OIDC_AUTHORIZATION_ENDPOINT"));
   assert.ok(report.invalid.includes("OIDC_REDIRECT_URI"));
   assert.equal(report.configured, false);
 });
@@ -238,7 +232,6 @@ test("preflight trims URL environment values consistently with production runtim
   env.APP_ORIGIN = "  " + env.APP_ORIGIN + "  ";
   env.DATABASE_URL = "  " + env.DATABASE_URL + "  ";
   env.OIDC_ISSUER = "  " + env.OIDC_ISSUER + "  ";
-  env.OIDC_AUTHORIZATION_ENDPOINT = "  " + env.OIDC_AUTHORIZATION_ENDPOINT + "  ";
   env.OIDC_REDIRECT_URI = "  " + env.OIDC_REDIRECT_URI + "  ";
   const report = inspectProductionRuntimeConfiguration(env);
   assert.deepEqual(report.invalid, []);
