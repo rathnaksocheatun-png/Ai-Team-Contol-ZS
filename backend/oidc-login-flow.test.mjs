@@ -8,6 +8,24 @@ sessionService:{async issue(identity){calls.issued.push(identity);return"s".repe
 writeSessionCookie:async(response,token)=>{calls.sessionCookies.push({response,token});},clearSessionCookie:async()=>{calls.sessionClears++;},readSessionToken:async request=>request?.sessionToken??null,revokeSession:async token=>{calls.revoked.push(token);},
 readLoginStateCookie:request=>request?.loginState??null,writeLoginStateCookie:(response,state)=>{response.loginState=state;},clearLoginStateCookie:response=>{response.loginStateCleared=true;calls.loginClears++;},verifySession:async token=>token==="s".repeat(40)?{subject:"subject-123"}:null,...overrides});
 return{flow,calls,transactions,setTime(value){clock=value;}};}
+test("rejects authorization URL that changes the configured client ID",async()=>{
+ const {flow,transactions,calls}=setup({buildAuthorizationUrl:parameters=>{
+  const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","attacker-client");url.searchParams.set("response_type","code");
+  for(const [key,value] of Object.entries(parameters))url.searchParams.set(key,value);
+  return url.href;
+ }});
+ const response={};await assert.rejects(()=>flow.beginLogin({response}),{code:"unauthorized"});
+ assert.equal(transactions.size,0);assert.equal(response.loginStateCleared,true);assert.equal(calls.loginClears,1);
+});
+test("rejects authorization URL that weakens or changes PKCE parameters",async()=>{
+ const {flow,transactions,calls}=setup({buildAuthorizationUrl:parameters=>{
+  const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","app-client");url.searchParams.set("response_type","code");
+  for(const [key,value] of Object.entries(parameters))url.searchParams.set(key,value);
+  url.searchParams.set("code_challenge_method","plain");return url.href;
+ }});
+ const response={};await assert.rejects(()=>flow.beginLogin({response}),{code:"unauthorized"});
+ assert.equal(transactions.size,0);assert.equal(response.loginStateCleared,true);assert.equal(calls.loginClears,1);
+});
 test("rolls back the login transaction and clears state cookie when authorization URL validation fails",async()=>{
  const {flow,transactions,calls}=setup({buildAuthorizationUrl:parameters=>{
   const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","app-client");url.searchParams.set("response_type","code");
