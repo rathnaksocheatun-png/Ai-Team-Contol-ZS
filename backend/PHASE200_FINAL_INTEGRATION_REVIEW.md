@@ -6,7 +6,7 @@ This review covers the approval lifecycle implementation chain and the separate 
 
 - PR #46 — Phase 196 CI and migration-catalog regression repair; reviewed head `fb605c2895f7236efe38a5249069ee8f71b052eb`.
 - PR #47 — Phase 197 approval expiry lifecycle; reviewed head `586b22d0082460b08798e8b2799cb7cda8287fc0`.
-- PR #48 — Phase 199 audit idempotency and owner isolation; reconciled head is recorded by the PR after this review commit is created.
+- PR #48 — Phase 199 audit idempotency and owner isolation; reconciled head `23f9c85e3e595c3350085e33f569683dc258aadc`.
 - PR #152 — Phase 198 approval audit retention and lifecycle policy review; documentation-only head `5d2bb9d6469ce834bb6eab59a509c33d076e27c1`.
 - PR #155 — Phase 199 approval state-transition matrix review; documentation-only head `2518e39769b82916a331aba54545c6e42b04940e`.
 
@@ -20,7 +20,7 @@ Report workflow runs and jobs separately. Do not describe the combined workflow/
 | --- | ---: | ---: | --- |
 | #46 / `fb605c2895f7236efe38a5249069ee8f71b052eb` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
 | #47 / `586b22d0082460b08798e8b2799cb7cda8287fc0` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
-| #48 / reconciled head | Pending | Pending | Must rerun after branch reconciliation; prior-head CI is not evidence for the new head |
+| #48 / `23f9c85e3e595c3350085e33f569683dc258aadc` | 3 successful | 4 successful | Backend Tests (test + postgres-integration), CodeQL, Dependency Review |
 | #152 / `5d2bb9d6469ce834bb6eab59a509c33d076e27c1` | 3 successful | 4 successful | Documentation-only PR CI |
 | #155 / `2518e39769b82916a331aba54545c6e42b04940e` | 3 successful | 4 successful | Documentation-only PR CI |
 
