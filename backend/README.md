@@ -58,3 +58,6 @@ Session verification accepts PostgreSQL integer timestamps only as safe non-nega
 
 ## Phase 275 — session issuer URL validation
 Session issuance and verification require issuer claims to be exact absolute HTTPS URLs with a hostname and without credentials, query strings, fragments, or whitespace/control characters. Invalid issuer values fail closed before trusted identity lookup or are rejected when read from persisted sessions.
+
+## Phase 276 — canonical issuer URL regression coverage
+Issuer URL regression tests cover exact canonical HTTPS origins and paths, and reject alternative spellings that the URL parser would normalize (including scheme/hostname case, explicit default ports, and dot-segment paths). Issuance rejects these values before trusted identity lookup or database writes; verification rejects matching malformed persisted claims.
