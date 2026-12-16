@@ -1,6 +1,10 @@
 name: Phase 245 Generate OIDC Dependency Lockfile
 
 on:
+  pull_request:
+    paths:
+      - "backend/package.json"
+      - ".github/workflows/phase245-generate-oidc-lockfile.yml"
   push:
     branches:
       - phase-245-openid-client-runtime-adapter
