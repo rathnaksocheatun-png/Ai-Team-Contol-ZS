@@ -48,9 +48,11 @@ try {
   assert.equal(await service.consumeCsrfToken(revokedToken, csrf), false,
     "revoked session must not consume a previously issued CSRF token");
 
+  // Keep expires_at strictly after issued_at to satisfy the session table constraint.
+  // The cleanup predicate uses <= now, so now - 1 is already expired.
   await pool.query(
     "UPDATE app_sessions SET expires_at=$2 WHERE token_hash = ANY($1::char(64)[])",
-    [expired, now]
+    [expired, now - 1]
   );
   const deletedCounts = await Promise.all([
     service.cleanupExpired({ limit: 2 }),
@@ -76,7 +78,7 @@ try {
   assert.equal(revokedRows.rows[0].csrf_token_hash, null,
     "revocation must clear the persisted CSRF token hash");
 
-  process.stdout.write("Actual PostgreSQL session expiry cleanup and revocation checks passed.\n");
+  process.stdout.write("Actual PostgreSQL session expiry cleanup and revocation checks passed.\\n");
 } finally {
   await pool.query("DELETE FROM app_users WHERE id=$1", [userId]).catch(() => {});
   await pool.end();
