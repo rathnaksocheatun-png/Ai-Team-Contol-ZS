@@ -2,6 +2,7 @@ import test from "node:test";import assert from "node:assert/strict";import{crea
 function setup(overrides={}){const transactions=new Map(),calls={exchange:[],verify:[],issued:[],sessionCookies:[],loginClears:0,revoked:[],sessionClears:0};let clock=1800000000000;
 const flow=createOidcLoginFlow({issuer:"https://identity.example.test",clientId:"app-client",redirectUri:"https://app.example.test/auth/callback",now:()=>clock,
 transactionStore:{async put(item){transactions.set(item.stateHash,item);},async consume({stateHash}){const value=transactions.get(stateHash);transactions.delete(stateHash);return value;}},
+buildAuthorizationUrl:parameters=>{const url=new URL("https://identity.example.test/authorize");url.searchParams.set("client_id","app-client");url.searchParams.set("response_type","code");for(const [key,value] of Object.entries(parameters))url.searchParams.set(key,value);return url.href;},
 completeAuthorizationCode:async input=>{calls.exchange.push(input);calls.verify.push(input);return{iss:input.issuer,aud:input.clientId,nonce:input.expectedNonce,sub:"subject-123",iat:Math.floor(clock/1000)-30,exp:Math.floor(clock/1000)+3600};},
 sessionService:{async issue(identity){calls.issued.push(identity);return"s".repeat(40);}},
 writeSessionCookie:async(response,token)=>{calls.sessionCookies.push({response,token});},clearSessionCookie:async()=>{calls.sessionClears++;},readSessionToken:async request=>request?.sessionToken??null,revokeSession:async token=>{calls.revoked.push(token);},
