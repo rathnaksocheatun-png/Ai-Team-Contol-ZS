@@ -52,3 +52,6 @@ Session verification requires the persisted audience to exactly match the servic
 
 ## Phase 273 — persisted issuer claim length
 Session verification applies the same 512-character issuer bound used when issuing sessions. Oversized persisted issuer claims fail closed and are not returned as verified identity claims.
+
+## Phase 274 — canonical persisted session timestamps
+Session verification accepts PostgreSQL integer timestamps only as safe non-negative integers or canonical base-10 integer strings. Ambiguous coercions (including whitespace, signs, exponent, hexadecimal, decimal, booleans, and null) fail closed rather than being silently converted into claim timestamps.
