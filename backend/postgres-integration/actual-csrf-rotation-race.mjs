@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { PostgresSessionService } from "../postgres-session-service.mjs";
 
@@ -68,7 +68,7 @@ try {
 
   const persisted = await pool.query(
     "SELECT csrf_token_hash FROM app_sessions WHERE token_hash=$1",
-    [ (await import("node:crypto")).createHash("sha256").update(sessionToken, "utf8").digest("hex") ]
+    [ createHash("sha256").update(sessionToken, "utf8").digest("hex") ]
   );
   assert.equal(persisted.rows.length, 1, "the active session should remain persisted");
   assert.equal(persisted.rows[0].csrf_token_hash, null,
