@@ -120,3 +120,6 @@ jobs:
       - name: Verify OIDC transaction expiry, exact boundary, invalid clock, and concurrent single-use on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-oidc-transaction-expiry.mjs
+      - name: Verify bounded concurrent OIDC expired-transaction cleanup on actual PostgreSQL
+        working-directory: backend
+        run: node postgres-integration/actual-oidc-expired-transaction-cleanup.mjs
