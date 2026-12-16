@@ -75,15 +75,21 @@ export function createOidcLoginFlow({
           actualCallback.searchParams.get("code") !== code || actualCallback.searchParams.get("state") !== state) throw invalid();
       callback.href = actualCallback.href;
     }
-    const claims = await completeAuthorizationCode({
-      currentUrl: callback.href,
-      redirectUri: callbackUrl.href,
-      codeVerifier: transaction.codeVerifier,
-      expectedState: state,
-      expectedNonce: transaction.nonce,
-      clientId,
-      issuer: issuerUrl.href
-    });
+    let claims;
+    try {
+      claims = await completeAuthorizationCode({
+        currentUrl: callback.href,
+        redirectUri: callbackUrl.href,
+        codeVerifier: transaction.codeVerifier,
+        expectedState: state,
+        expectedNonce: transaction.nonce,
+        clientId,
+        issuer: issuerUrl.href
+      });
+    } catch {
+      // Do not forward token endpoint, provider, or library diagnostics to callers.
+      throw invalid();
+    }
     const audienceMatches = Array.isArray(claims?.aud) ? claims.aud.includes(clientId) : claims?.aud === clientId;
     const authorizedPartyMatches = !Array.isArray(claims?.aud) || claims.aud.length <= 1 || claims.azp === clientId;
     const tokenNow = Math.floor(current / 1000);

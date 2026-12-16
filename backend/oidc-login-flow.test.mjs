@@ -31,3 +31,47 @@ test("fails closed when private identity policy throws",async()=>{const{flow,cal
 
 test("passes callback URL, PKCE verifier, state, and nonce to one complete validation adapter",async()=>{const{flow,calls}=setup(),response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");await flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}});const input=calls.exchange[0];assert.equal(new URL(input.currentUrl).searchParams.get("code"),"auth-code");assert.equal(new URL(input.currentUrl).searchParams.get("state"),state);assert.equal(input.expectedState,state);assert.equal(input.expectedNonce,new URL(redirectUrl).searchParams.get("nonce"));assert.equal(typeof input.codeVerifier,"string");assert.ok(input.codeVerifier.length>=32);});
 test("rejects a raw ID-token string instead of validated claims",async()=>{const{flow,calls}=setup({completeAuthorizationCode:async()=>"eyJhbGciOiJub25lIn0.fake.signature"});const response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),{code:"unauthorized"});assert.equal(calls.issued.length,0);});
+
+
+test("redacts authorization grant provider errors before returning them to callers",async()=>{
+ const credential="private-token-endpoint-diagnostic-and-client-secret";
+ const{flow,calls}=setup({completeAuthorizationCode:async()=>{throw new Error(credential);}});
+ const response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");
+ await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),error=>error.code==="unauthorized"&&!error.message.includes(credential));
+ assert.equal(calls.issued.length,0);
+});
+
+test("rejects invalid issuer, audience, authorized party, subject, and token time claims",async()=>{
+ const now=Math.floor(1800000000000/1000);
+ const mutations=[
+  {iss:"https://attacker.example.test"},
+  {aud:"another-client"},
+  {aud:["app-client","another-client"]},
+  {aud:["app-client","another-client"],azp:"another-client"},
+  {sub:" "},
+  {exp:now},
+  {iat:now+61},
+  {iat:now-601},
+  {iat:now+10,exp:now+5}
+ ];
+ for(const mutation of mutations){
+  const{flow,calls}=setup({completeAuthorizationCode:async input=>({
+   iss:input.issuer,aud:input.clientId,nonce:input.expectedNonce,sub:"subject-123",
+   iat:now-30,exp:now+3600,...mutation
+  })});
+  const response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");
+  await assert.rejects(()=>flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),{code:"unauthorized"});
+  assert.equal(calls.issued.length,0);
+ }
+});
+
+test("accepts a matching multi-audience token only when authorized party matches the client",async()=>{
+ const now=Math.floor(1800000000000/1000);
+ const{flow,calls}=setup({completeAuthorizationCode:async input=>({
+  iss:input.issuer,aud:[input.clientId,"shared-resource"],azp:input.clientId,
+  nonce:input.expectedNonce,sub:"subject-123",iat:now-30,exp:now+3600
+ })});
+ const response={};const{redirectUrl}=await flow.beginLogin({response});const state=new URL(redirectUrl).searchParams.get("state");
+ assert.deepEqual(await flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),{authenticated:true});
+ assert.equal(calls.issued.length,1);
+});
