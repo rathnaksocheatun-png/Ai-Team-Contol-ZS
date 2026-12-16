@@ -18,7 +18,8 @@ Status: pinned dependency, npm-generated lockfile, adapter implementation, contr
 - Requires the discovered issuer to match the configured issuer exactly.
 - Requires discovered authorization, token, and JWKS endpoints to use HTTPS and contain no credentials or fragments.
 - Uses the discovered authorization endpoint to build the authorization request; `OIDC_AUTHORIZATION_ENDPOINT` is no longer an independent runtime setting.
-- Applies an outbound request timeout and a bounded response size to discovery and token requests.
+- Applies an outbound request timeout and a bounded response size to discovery, token, and JWKS requests.
+- Enables the library's non-repudiation checks so ID-token signatures are verified against the discovered JWKS rather than relying only on TLS transport.
 - Performs the authorization-code grant through `authorizationCodeGrant`, passing PKCE verifier, expected state, expected nonce, and `idTokenExpected: true`.
 - Returns only the validated `tokens.claims()` object; it never returns or accepts a raw ID-token string as identity proof.
 - Sanitizes discovery and grant errors so upstream response details are not exposed through thrown messages.
@@ -41,6 +42,7 @@ Controlled tests cover:
 - Issuer mismatch and insecure metadata endpoints.
 - Wrong callback origin/path, duplicate parameters, and state mismatch.
 - Oversized upstream responses.
+- A local signed OIDC provider fixture using the actual `openid-client` grant and JWKS signature-validation implementation, including rejection of an ID token signed by an unknown key.
 - Existing login replay, browser-state, nonce, claim, expiry, and session tests remain in place.
 
 ## Explicit non-actions and remaining gates
