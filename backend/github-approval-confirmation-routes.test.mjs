@@ -4,7 +4,7 @@ import {createBackendServer} from "./server.mjs";
 import {createGithubApprovalConfirmationApi} from "./github-approval-confirmation-api.mjs";
 
 const origin="https://control.example.test",digest="a".repeat(64),sha="b".repeat(40);
-const review={accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt:"2030-01-01T00:10:00.000Z"};
+const review={taskId:"11111111-1111-4111-8111-111111111111",accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt:"2030-01-01T00:10:00.000Z"};
 const token="x".repeat(48);
 function setup({authenticated=true,csrf=true,rateLimit=true,secure=true}={}){
  const challenges=new Map(),approvals=[];

@@ -57,7 +57,10 @@ export function reviewMigrationCatalog(migrations) {
     { file: "035_github_approval_confirmation_challenges.sql", prior: "034_github_write_approvals.sql", object: "github_write_approvals" },
     { file: "035_github_approval_confirmation_challenges.sql", prior: "005_github_app_installations.sql", object: "github_accounts" },
     { file: "037_immutable_github_task_change_plans.sql", prior: "007_execution_preflight_runs.sql", object: "tasks" },
-    { file: "037_immutable_github_task_change_plans.sql", prior: "005_github_app_installations.sql", object: "github_accounts" }
+    { file: "037_immutable_github_task_change_plans.sql", prior: "005_github_app_installations.sql", object: "github_accounts" },
+    { file: "038_bind_github_approvals_to_tasks.sql", prior: "034_github_write_approvals.sql", object: "github_write_approvals" },
+    { file: "038_bind_github_approvals_to_tasks.sql", prior: "035_github_approval_confirmation_challenges.sql", object: "github_write_approval_confirmation_challenges" },
+    { file: "038_bind_github_approvals_to_tasks.sql", prior: "007_execution_preflight_runs.sql", object: "tasks" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -116,7 +119,10 @@ export function reviewMigrationCatalog(migrations) {
     { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TABLE github_task_change_plans" },
     { file: "037_immutable_github_task_change_plans.sql", fragment: "FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE" },
     { file: "037_immutable_github_task_change_plans.sql", fragment: "FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT" },
-    { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TRIGGER github_task_change_plans_immutable" }
+    { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TRIGGER github_task_change_plans_immutable" },
+    { file: "038_bind_github_approvals_to_tasks.sql", fragment: "ADD COLUMN task_id UUID" },
+    { file: "038_bind_github_approvals_to_tasks.sql", fragment: "FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE" },
+    { file: "038_bind_github_approvals_to_tasks.sql", fragment: "CREATE INDEX github_write_approvals_task_status_expiry_idx" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";

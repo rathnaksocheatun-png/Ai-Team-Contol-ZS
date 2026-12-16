@@ -15,13 +15,13 @@ async function loadCatalog() {
 
 test("migration catalog has a contiguous ordered sequence and required predecessor objects", async () => {
   const report = reviewMigrationCatalog(await loadCatalog());
-  assert.equal(report.count, 37);
+  assert.equal(report.count, 38);
   assert.deepEqual(report.duplicates, []);
   assert.deepEqual(report.gaps, []);
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
-  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 37 }, (_, index) => String(index + 1).padStart(3, "0")));
+  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 38 }, (_, index) => String(index + 1).padStart(3, "0")));
 });
 
 test("catalog review rejects duplicate versions and sequence gaps", () => {
@@ -71,7 +71,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 37);
+  assert.equal(report.checksums.length, 38);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
@@ -230,5 +230,17 @@ test("migration 037 persists owner-bound immutable canonical GitHub task change 
   assert.ok(migration.includes("FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT"));
   assert.ok(migration.includes("CREATE TRIGGER github_task_change_plans_immutable"));
   assert.ok(migration.includes("plan_payload JSONB NOT NULL"));
+  assert.equal(reviewMigrationCatalog(catalog).valid, true);
+});
+
+
+test("migration 038 binds GitHub approval grants and challenges to owner-scoped tasks", async () => {
+  const catalog = await loadCatalog();
+  const migration = catalog.find(item => item.filename === "038_bind_github_approvals_to_tasks.sql").sql;
+  assert.ok(migration.includes("ALTER TABLE github_write_approvals"));
+  assert.ok(migration.includes("ALTER TABLE github_write_approval_confirmation_challenges"));
+  assert.ok(migration.includes("FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE"));
+  assert.ok(migration.includes("github_write_approvals_task_status_expiry_idx"));
+  assert.ok(migration.includes("ON github_write_approvals(task_id,status,expires_at)"));
   assert.equal(reviewMigrationCatalog(catalog).valid, true);
 });
