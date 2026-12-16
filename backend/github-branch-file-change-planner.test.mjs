@@ -8,7 +8,7 @@ const changes=[
  {operation:"update",path:"backend/app.mjs",contentSha256:sha,bytes:120,baseExists:true,kind:"file",contentEncoding:"utf-8"},
  {operation:"create",path:"backend/new-module.mjs",contentSha256:"c".repeat(64),bytes:80,baseExists:false,kind:"file"}
 ];
-function input(patch={}){return{taskId:"task-224",selectedAccountId:"account-1",repository:repo,baseRef:"phase-223-github-write-executor-safety-layer",baseSha,changes,...patch};}
+function input(patch={}){return{taskId:"task-224",selectedAccountId:"account-1",repository:repo,expectedRepository:repo,baseRef:"phase-223-github-write-executor-safety-layer",baseSha,changes,...patch};}
 const planner=createGithubBranchFileChangePlanner();
 
 test("derives deterministic, normalized branch names from safe task identifiers",()=>{
@@ -34,12 +34,19 @@ test("rejects account, repository and base identity mismatches",()=>{
   {selectedAccountId:"account-evil"},
   {repository:{...repo,accountId:"account-evil"}},
   {repository:{...repo,repositoryId:"repo-other"}},
+  {expectedRepository:{...repo,repositoryId:"repo-other"}},
+  {expectedRepository:{...repo,fullName:"someone-else/private-repo"}},
+  {expectedRepository:{...repo,accountId:"account-evil"}},
   {repository:{...repo,fullName:"../attacker/repo"}},
   {baseRef:"main..evil"},
   {baseRef:"refs/heads/../main"},
   {baseRef:"feature@{1}"},
   {baseSha:"not-a-commit"}
  ])assert.throws(()=>planner.plan(input(patch)));
+});
+test("requires a trusted expected repository identity instead of trusting caller repository data",()=>{
+ const {expectedRepository,...withoutTrustedSelection}=input();
+ assert.throws(()=>planner.plan(withoutTrustedSelection),/trusted expected repository identity/);
 });
 test("rejects branch collisions without silently selecting another branch",()=>{
  assert.throws(()=>planner.plan(input({existingBranches:["AI-TASK-TASK-224"]})),/already exists/);
