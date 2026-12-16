@@ -4,7 +4,6 @@ const REQUIRED = Object.freeze([
   "DATABASE_URL",
   "VAULT_MASTER_KEY",
   "OIDC_ISSUER",
-  "OIDC_AUTHORIZATION_ENDPOINT",
   "OIDC_REDIRECT_URI",
   "OIDC_CLIENT_ID",
   "OIDC_CLIENT_SECRET",
@@ -77,7 +76,6 @@ export function inspectProductionRuntimeConfiguration(env = process.env) {
   if (nonEmpty(env, "VAULT_MASTER_KEY") && !validVaultKey(env.VAULT_MASTER_KEY)) invalid.push("VAULT_MASTER_KEY");
   if (nonEmpty(env, "OIDC_ISSUER") &&
       (env.OIDC_ISSUER.trim().length > 512 || !validHttpsUrl(env.OIDC_ISSUER))) invalid.push("OIDC_ISSUER");
-  if (nonEmpty(env, "OIDC_AUTHORIZATION_ENDPOINT") && !validHttpsUrl(env.OIDC_AUTHORIZATION_ENDPOINT)) invalid.push("OIDC_AUTHORIZATION_ENDPOINT");
   if (nonEmpty(env, "OIDC_REDIRECT_URI") && !validHttpsUrl(env.OIDC_REDIRECT_URI)) invalid.push("OIDC_REDIRECT_URI");
   if (nonEmpty(env, "OIDC_CLIENT_ID") && env.OIDC_CLIENT_ID.trim().length > 512) invalid.push("OIDC_CLIENT_ID");
   if (nonEmpty(env, "OIDC_CLIENT_SECRET") && (env.OIDC_CLIENT_SECRET.trim().length < 16 || env.OIDC_CLIENT_SECRET.trim().length > 4096)) invalid.push("OIDC_CLIENT_SECRET");
