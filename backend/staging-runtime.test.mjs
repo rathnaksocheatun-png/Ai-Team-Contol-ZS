@@ -51,7 +51,7 @@ test("requires all trusted runtime adapters and a connected pool", async () => {
   const base = dependencies();
   await assert.rejects(createStagingRuntime({
     env: makeEnv(), ...base, completeOidcAuthorizationCode: undefined
-  }), /OIDC authorization-code and ID-token validation adapter/);
+  }), /discovered maintained OIDC authorization/);
   await assert.rejects(createStagingRuntime({
     env: makeEnv(), ...base, isSecureRequest: undefined
   }), /TLS transport verifier/);
