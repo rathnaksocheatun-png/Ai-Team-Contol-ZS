@@ -18,7 +18,7 @@ function createBoundedFetch({ fetchImpl, timeoutMs, maxResponseBytes }) {
     try {
       const response = await fetchImpl(input, { ...init, signal: controller.signal });
       const declaredLength = response.headers.get("content-length");
-      if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
+      if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
         await response.body?.cancel().catch(() => {});
         throw new Error("OIDC upstream response exceeded the configured size limit.");
       }
