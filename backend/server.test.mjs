@@ -53,3 +53,36 @@ test("GitHub source-context preview is rate limited before GitHub reads",async()
   assert.equal(r.status,429);assert.equal(called,0);
  });
 });
+
+
+test("GitHub approval routes enforce origin, authentication, CSRF, and rate limits",async()=>{
+ let received=[];
+ const api={
+  async create(input){received.push(["create",input]);return{status:201,body:{approval:{id:"approval-1"}}};},
+  async get(input){received.push(["get",input]);return{status:200,body:{approval:{id:"approval-1",status:"approved"}}};},
+  async revoke(input){received.push(["revoke",input]);return{status:200,body:{revoked:true,approvalId:"approval-1"}};}
+ };
+ const options={githubApprovalManagementApi:api,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async request=>{request.auth={userId:"owner-1"};},verifyCsrfToken:async({request})=>request.headers["x-csrf-token"]==="valid-session-token",authRateLimiter:async({action})=>action!=="github-write-approval-get"};
+ await withServer(options,async base=>{
+  const body=JSON.stringify({accountId:"account-1",repositoryId:"repo-1"});
+  const deniedOrigin=await fetch(base+"/api/github/write-approvals",{method:"POST",headers:{Origin:"https://evil.example","content-type":"application/json","x-csrf-token":"valid-session-token"},body});
+  assert.equal(deniedOrigin.status,403);assert.equal(received.length,0);
+  const deniedCsrf=await fetch(base+"/api/github/write-approvals",{method:"POST",headers:{Origin:origin,"content-type":"application/json","x-csrf-token":"bad"},body});
+  assert.equal(deniedCsrf.status,403);assert.equal(received.length,0);
+  const created=await fetch(base+"/api/github/write-approvals",{method:"POST",headers:{Origin:origin,"content-type":"application/json","x-csrf-token":"valid-session-token"},body});
+  assert.equal(created.status,201);assert.deepEqual(received[0][1].auth,{userId:"owner-1"});assert.deepEqual(received[0][1].body,{accountId:"account-1",repositoryId:"repo-1"});
+  const limited=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin}});
+  assert.equal(limited.status,429);assert.equal(received.length,1);
+  const read=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin,"sec-fetch-site":"same-origin"}});
+  assert.equal(read.status,429);assert.equal(received.length,1);
+  const revoked=await fetch(base+"/api/github/write-approvals/approval-1",{method:"DELETE",headers:{Origin:origin,"x-csrf-token":"valid-session-token"}});
+  assert.equal(revoked.status,200);assert.deepEqual(received[1][1].params,{approvalId:"approval-1"});
+ });
+});
+test("GitHub approval routes fail closed when the rate limiter is missing",async()=>{
+ let called=0;
+ await withServer({githubApprovalManagementApi:{async get(){called++;return{status:200,body:{ok:true}};}},allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async request=>{request.auth={userId:"owner-1"};}},async base=>{
+  const r=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin}});
+  assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"github_approval_rate_limit_unavailable"});assert.equal(called,0);
+ });
+});
