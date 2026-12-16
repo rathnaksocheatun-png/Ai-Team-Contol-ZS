@@ -65,7 +65,9 @@ test("permits only create and update with correct immutable base existence",()=>
   {operation:"rename"},
   {baseExists:false},
   {operation:"create",baseExists:true},
-  {operation:"update",baseExists:false}
+  {operation:"update",baseExists:false},
+  {operation:"update",baseContentSha256:undefined},
+  {operation:"create",baseExists:false,baseContentSha256:"d".repeat(64)}
  ])assert.throws(()=>planner.plan(input({changes:[{...changes[0],...patch}]})));
 });
 test("rejects symlinks, submodules, binary content and invalid digest/size",()=>{
