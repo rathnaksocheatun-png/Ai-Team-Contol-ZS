@@ -39,7 +39,7 @@ export const EXPECTED_MIGRATION_VERSIONS = Object.freeze([
   "036_shared_auth_rate_limit_windows.sql"
 ]);
 
-const DESTRUCTIVE_SQL = /\\bDROP\\s+TABLE\\b|\\bDROP\\s+COLUMN\\b|\\bTRUNCATE\\b|\\bDELETE\\s+FROM\\b/i;
+const DESTRUCTIVE_SQL = /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bTRUNCATE\b|\bDELETE\s+FROM\b/i;
 
 export function auditMigrationCatalog(migrations) {
   if (!Array.isArray(migrations)) throw new TypeError("Migration catalog must be an array.");
