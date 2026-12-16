@@ -5,7 +5,7 @@ import {createGithubBranchFileChangePlanner,deriveGithubTaskBranchName} from "./
 const sha="a".repeat(64),baseSha="b".repeat(40);
 const repo={accountId:"account-1",repositoryId:"repo-42",fullName:"rathnaksocheatun-png/Ai-Team-Contol-ZS"};
 const changes=[
- {operation:"update",path:"backend/app.mjs",contentSha256:sha,bytes:120,baseExists:true,kind:"file",contentEncoding:"utf-8"},
+ {operation:"update",path:"backend/app.mjs",contentSha256:sha,baseContentSha256:"d".repeat(64),bytes:120,baseExists:true,kind:"file",contentEncoding:"utf-8"},
  {operation:"create",path:"backend/new-module.mjs",contentSha256:"c".repeat(64),bytes:80,baseExists:false,kind:"file"}
 ];
 function input(patch={}){return{taskId:"task-224",selectedAccountId:"account-1",repository:repo,expectedRepository:repo,baseRef:"phase-223-github-write-executor-safety-layer",baseSha,changes,...patch};}
