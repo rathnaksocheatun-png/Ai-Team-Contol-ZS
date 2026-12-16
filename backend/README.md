@@ -43,3 +43,6 @@ Session issuance validates the injected clock before calling the trusted identit
 
 ## Phase 270 — session expiry arithmetic boundary
 Session issuance rejects an expiry timestamp that is not a safe integer or does not advance beyond the issue timestamp. This validation occurs before trusted identity lookup and database insertion, preventing unsafe arithmetic from crossing the session persistence boundary.
+
+## Phase 271 — verified session claim boundary
+Session verification validates persisted identity claims and requires issue/expiry timestamps to be safe non-negative integers, with issuance not in the future and expiry strictly after both issuance and the current clock. Malformed or inconsistent persisted rows fail closed and are not returned as verified claims.
