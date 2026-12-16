@@ -52,3 +52,6 @@ Session verification requires the persisted audience to exactly match the servic
 
 ## Phase 273 — persisted issuer claim length
 Session verification applies the same 512-character issuer bound used when issuing sessions. Oversized persisted issuer claims fail closed and are not returned as verified identity claims.
+
+## Phase 274 — session claim maximum boundaries
+Regression coverage confirms that persisted session verification accepts issuer and subject claims exactly at their existing 512- and 255-character limits, while retaining fail-closed rejection above those limits. Numeric timestamp strings returned by PostgreSQL are normalized to safe integers before claims are returned.
