@@ -9,7 +9,7 @@ This phase adds a separate staging-only runtime composition. It reuses the exist
 - Requires `NODE_ENV=staging` and the Phase 232 staging environment policy.
 - Requires HTTPS OIDC issuer, authorization endpoint, and callback, plus a dedicated staging client/audience and a canonical 32-byte vault key.
 - Requires injected PostgreSQL, maintained OIDC code-exchange and ID-token verification adapters, a trusted TLS request verifier, and a shared authentication rate limiter.
-- Verifies `SELECT current_database()` matches the database name parsed from the staging connection configuration before composing routes.
+- Verifies the live PostgreSQL connection reports both the exact staging database name and TLS enabled through `pg_stat_ssl` before composing routes.
 - Uses the existing durable OIDC transaction store, PostgreSQL session service, secure host cookies, CSRF adapter, and verified user identity attachment.
 - Exposes readiness only while the database responds to a read-only `SELECT 1`.
 - Does not return database URLs, OIDC client secrets, or vault keys in its public runtime metadata.
