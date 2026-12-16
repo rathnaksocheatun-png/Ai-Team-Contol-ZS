@@ -20,7 +20,6 @@ function fakeClient(overrides = {}) {
   const calls = { discovery: [], authorization: [], grant: [], signature: [] };
   const config = { serverMetadata: () => ({ ...metadata, ...(overrides.metadata || {}) }) };
   const client = {
-    customFetch: Symbol.for("test.openid-client.customFetch"),
     ClientSecretBasic: () => ({ kind: "client_secret_basic" }),
     enableNonRepudiationChecks(configuration) { calls.signature.push(configuration); },
     async discovery(...args) { calls.discovery.push(args); return config; },
@@ -64,7 +63,7 @@ test("discovers issuer metadata with explicit client_secret_basic and bounded fe
   assert.equal(calls.discovery[0][1], clientId);
   assert.equal(calls.discovery[0][2].client_secret, "test-client-credential-value");
   assert.deepEqual(calls.discovery[0][3], { kind: "client_secret_basic" });
-  assert.equal(typeof calls.discovery[0][4][client.customFetch], "function");
+  assert.equal(typeof calls.discovery[0][4].customFetch, "function");
   assert.deepEqual(adapter.metadata, {
     issuer, authorizationEndpoint: metadata.authorization_endpoint,
     tokenEndpoint: metadata.token_endpoint, jwksUri: metadata.jwks_uri
