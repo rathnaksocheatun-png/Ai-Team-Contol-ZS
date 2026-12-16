@@ -82,3 +82,25 @@ test("rejects invalid user-store identity results and never trusts caller-suppli
   await assert.rejects(() => middleware(request), error => error.code === "unauthorized");
   assert.equal(request.auth.userId, "attacker");
 });
+
+test("rejects missing or malformed PostgreSQL user UUID results", async () => {
+  for (const id of [undefined, null, "", " ", "user-123", "11111111-1111-4111-8111-11111111111", "g1111111-1111-4111-8111-111111111111"]) {
+    const store = new PostgresUserStore({
+      pool: { async query() { return { rows: [{ id }] }; } }
+    });
+    await assert.rejects(
+      () => store.resolveVerifiedIdentity({ issuer: "https://identity.example/", subject: "sub-123" }),
+      /Unable to resolve authenticated user/
+    );
+  }
+});
+
+test("accepts canonical PostgreSQL UUID identity results", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const store = new PostgresUserStore({
+    pool: { async query() { return { rows: [{ id }] }; } }
+  });
+  assert.equal(await store.resolveVerifiedIdentity({
+    issuer: "https://identity.example/", subject: "sub-123"
+  }), id);
+});
