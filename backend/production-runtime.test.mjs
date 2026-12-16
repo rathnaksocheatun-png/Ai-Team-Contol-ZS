@@ -108,3 +108,31 @@ test("production runtime keeps GitHub approval confirmation API explicitly disab
   await new Promise((resolve,reject)=>runtime.server.close(error=>error?reject(error):resolve()));
  }
 });
+
+
+test("production bootstrap rejects missing trusted dependencies before invoking OIDC discovery", async () => {
+ let discoveryCalls=0;
+ const factory=async()=>{discoveryCalls++;return oidcAdapter;};
+ await assert.rejects(createProductionRuntimeWithOidc({
+  env,pool:null,isSecureRequest:()=>true,authRateLimiter:async()=>true,
+  oidcAdapterFactory:factory
+ }),/PostgreSQL pool/);
+ await assert.rejects(createProductionRuntimeWithOidc({
+  env,pool:makePool(),isSecureRequest:undefined,authRateLimiter:async()=>true,
+  oidcAdapterFactory:factory
+ }),/TLS transport verifier/);
+ await assert.rejects(createProductionRuntimeWithOidc({
+  env,pool:makePool(),isSecureRequest:()=>true,authRateLimiter:undefined,
+  oidcAdapterFactory:factory
+ }),/shared authentication rate limiter/);
+ assert.equal(discoveryCalls,0);
+});
+
+test("production bootstrap rejects an incomplete adapter returned by discovery", async () => {
+ let discoveryCalls=0;
+ await assert.rejects(createProductionRuntimeWithOidc({
+  env,pool:makePool(),isSecureRequest:()=>true,authRateLimiter:async()=>true,
+  oidcAdapterFactory:async()=>{discoveryCalls++;return {buildAuthorizationUrl(){return "https://identity.example.test/authorize";}};}
+ }),/One discovered OIDC adapter/);
+ assert.equal(discoveryCalls,1);
+});
