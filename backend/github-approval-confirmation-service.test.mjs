@@ -7,7 +7,7 @@ const digest="a".repeat(64),sha="b".repeat(40),expiresAt="2030-01-01T00:10:00.00
 const review={accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha:sha,planDigest:digest,manifestDigest:digest,expiresAt};
 const token="t".repeat(48);
 const hash=v=>createHash("sha256").update(v).digest("hex");
-function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false}={}){
+function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false,verifyReview=async({submittedReview})=>submittedReview}={}){
  let current=clock;const challenges=new Map(),approvals=[],calls=[];
  const store={
   async createConfirmationChallenge(v){calls.push("prepare");challenges.set(v.challengeId,{...v,consumed:false});},
@@ -17,9 +17,18 @@ function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false
    c.consumed=true;const a={id:"approval-"+(approvals.length+1),...c.review,status:"approved"};approvals.push(a);return a;
   }
  };
- const api=createGithubApprovalConfirmationService({store,authenticate:async()=>{if(failAuth)throw Error("no auth");return{userId};},now:()=>new Date(current),randomToken:()=>token});
+ const api=createGithubApprovalConfirmationService({store,authenticate:async()=>{if(failAuth)throw Error("no auth");return{userId};},verifyReview,now:()=>new Date(current),randomToken:()=>token});
  return{api,challenges,approvals,calls,setClock:v=>{current=v;}};
 }
+test("does not prepare a challenge when the server-side review verifier rejects client metadata",async()=>{
+ const f=setup({verifyReview:async()=>null});
+ const result=await f.api.prepare({body:{...review,repositoryId:"attacker-repository",baseSha:"c".repeat(40)}});
+ assert.equal(result.status,409);assert.equal(result.body.error,"Approval review could not be verified against the server-side plan.");
+ assert.equal(f.calls.length,0);assert.equal(f.challenges.size,0);assert.equal(f.approvals.length,0);
+});
+test("requires an explicit server-side review verifier at construction",()=>{
+ assert.throws(()=>createGithubApprovalConfirmationService({store:{createConfirmationChallenge:async()=>{},confirmAndCreateApproval:async()=>null},authenticate:async()=>({userId:"owner-1"})}),/server-side review verification/);
+});
 test("prepares a review challenge but creates no approval until explicit confirmation",async()=>{
  const f=setup();const r=await f.api.prepare({body:review});
  assert.equal(r.status,201);assert.equal(r.body.challenge.requiresExplicitConfirmation,true);
