@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, createPublicKey, sign } from "node:crypto";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createOpenIdClientAdapter } from "./openid-client-adapter.mjs";
 
 const issuer = "https://identity.example.test/";
@@ -30,7 +30,7 @@ function jsonResponse(value) {
 async function makeProvider({ wrongSigningKey = false } = {}) {
   const keyPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const otherPair = wrongSigningKey ? generateKeyPairSync("rsa", { modulusLength: 2048 }) : keyPair;
-  const jwk = createPublicKey(keyPair.publicKey).export({ format: "jwk" });
+  const jwk = keyPair.publicKey.export({ format: "jwk" });
   const now = Math.floor(Date.now() / 1000);
   const idToken = signJwt(otherPair.privateKey, {
     iss: issuer, sub: "local-subject", aud: clientId,
