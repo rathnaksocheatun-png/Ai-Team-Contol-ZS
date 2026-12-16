@@ -90,7 +90,7 @@ try {
     store.revoke({ approvalId: revokeRace.id, userId: ownerId })
   ]);
   assert.equal(revoked, true);
-  assert.equal(typeof consumed, "boolean");
+  assert.ok(consumed === true || consumed === false);
   assert.equal(await store.consumeOnce(consumeInput(revokeRace)), false);
   state = await stateFor(revokeRace.id);
   assert.equal(state.status, "revoked");
@@ -98,6 +98,24 @@ try {
   assert.equal(state.consumed_events, consumed ? 1 : 0,
     "the consume result must match the single committed consumption audit event");
   assert.ok(state.consumed_events <= 1);
+
+  // Repeated revocation is idempotent: only the first call changes state
+  // and creates an audit event.
+  const repeatedRevoke = approvalInput();
+  await store.createApproval(repeatedRevoke);
+  assert.equal(await store.revoke({ approvalId: repeatedRevoke.id, userId: ownerId }), true);
+  assert.equal(await store.revoke({ approvalId: repeatedRevoke.id, userId: ownerId }), false);
+  state = await stateFor(repeatedRevoke.id);
+  assert.equal(state.status, "revoked");
+  assert.equal(state.revoked_events, 1);
+
+  // A different owner cannot revoke the approval or create an audit event.
+  const ownerIsolation = approvalInput();
+  await store.createApproval(ownerIsolation);
+  assert.equal(await store.revoke({ approvalId: ownerIsolation.id, userId: "10000000-0000-4000-8000-000000000002" }), false);
+  state = await stateFor(ownerIsolation.id);
+  assert.equal(state.status, "approved");
+  assert.equal(state.revoked_events, 0);
 
   process.stdout.write(
     "Actual PostgreSQL GitHub approval lifecycle: concurrent single-use, durable expiry audit, and revoke/consume race passed.\\n"
