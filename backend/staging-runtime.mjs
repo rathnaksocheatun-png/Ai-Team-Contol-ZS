@@ -43,7 +43,6 @@ function boundedInteger(env, key, fallback, minimum, maximum) {
 function validateRuntimeConfig(env) {
   const staging = validateStagingEnvironment(env);
   const oidcIssuer = httpsUrl(required(env, "OIDC_ISSUER", 1024), "OIDC_ISSUER");
-  const oidcAuthorizationEndpoint = httpsUrl(required(env, "OIDC_AUTHORIZATION_ENDPOINT", 2048), "OIDC_AUTHORIZATION_ENDPOINT");
   const oidcRedirectUri = httpsUrl(required(env, "OIDC_REDIRECT_URI", 2048), "OIDC_REDIRECT_URI");
   const oidcClientId = required(env, "OIDC_CLIENT_ID", 512);
   const oidcClientSecret = required(env, "OIDC_CLIENT_SECRET", 4096);
@@ -58,7 +57,7 @@ function validateRuntimeConfig(env) {
   const port = boundedInteger(env, "PORT", 3000, 1, 65535);
   const host = env.HOST === undefined ? "0.0.0.0" : required(env, "HOST", 255);
   return Object.freeze({
-    ...staging, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri,
+    ...staging, oidcIssuer, oidcRedirectUri,
     oidcClientId, oidcClientSecret, oidcAudience, vaultMasterKey, port, host,
     sessionLifetimeSeconds: boundedInteger(env, "SESSION_LIFETIME_SECONDS", 43200, 300, 86400)
   });
@@ -76,6 +75,7 @@ function validateRuntimeConfig(env) {
 export async function createStagingRuntime({
   env = process.env,
   pool,
+  buildOidcAuthorizationUrl,
   completeOidcAuthorizationCode,
   isSecureRequest,
   authRateLimiter
@@ -84,8 +84,8 @@ export async function createStagingRuntime({
   if (!pool || typeof pool.query !== "function") {
     throw new TypeError("A connected staging PostgreSQL pool is required.");
   }
-  if (typeof completeOidcAuthorizationCode !== "function") {
-    throw new TypeError("One maintained OIDC authorization-code and ID-token validation adapter is required.");
+  if (typeof buildOidcAuthorizationUrl !== "function" || typeof completeOidcAuthorizationCode !== "function") {
+    throw new TypeError("A discovered maintained OIDC authorization and authorization-code validation adapter is required.");
   }
   if (typeof isSecureRequest !== "function") {
     throw new TypeError("A trusted TLS transport verifier is required.");
@@ -132,13 +132,11 @@ export async function createStagingRuntime({
   };
   const oidcLoginFlow = createOidcLoginFlow({
     issuer: config.oidcIssuer,
-    authorizationEndpoint: config.oidcAuthorizationEndpoint,
     clientId: config.oidcClientId,
     redirectUri: config.oidcRedirectUri,
     transactionStore,
-    completeAuthorizationCode: input => completeOidcAuthorizationCode({
-      ...input, clientSecret: config.oidcClientSecret
-    }),
+    buildAuthorizationUrl: buildOidcAuthorizationUrl,
+    completeAuthorizationCode: completeOidcAuthorizationCode,
     authorizeIdentity: ({ issuer, subject }) =>
       issuer === config.oidcIssuer && typeof subject === "string" &&
       subject.trim().length > 0 && subject === subject.trim() && subject.length <= 255,

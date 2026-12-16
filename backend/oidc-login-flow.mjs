@@ -14,19 +14,18 @@ function sameSecret(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 export function createOidcLoginFlow({
-  issuer, authorizationEndpoint, clientId, redirectUri, transactionStore,
-  completeAuthorizationCode, authorizeIdentity, sessionService, writeSessionCookie,
+  issuer, clientId, redirectUri, transactionStore,
+  buildAuthorizationUrl, completeAuthorizationCode, authorizeIdentity, sessionService, writeSessionCookie,
   clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie,
   writeLoginStateCookie, clearLoginStateCookie, verifySession,
   now = () => Date.now(), transactionTtlMs = 5 * 60 * 1000,
   maxIdTokenAgeSeconds = 600
 }) {
   const issuerUrl = safeUrl(issuer, "OIDC issuer");
-  const authorizationUrl = safeUrl(authorizationEndpoint, "OIDC authorization endpoint");
   const callbackUrl = safeUrl(redirectUri, "OIDC redirect URI");
   if (typeof clientId !== "string" || !clientId.trim() || clientId.length > 512) throw new TypeError("OIDC client ID is required.");
   if (!transactionStore || typeof transactionStore.put !== "function" || typeof transactionStore.consume !== "function") throw new TypeError("Atomic durable login transaction storage is required.");
-  const requiredFns = { completeAuthorizationCode, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
+  const requiredFns = { buildAuthorizationUrl, completeAuthorizationCode, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
   for (const [name, fn] of Object.entries(requiredFns)) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
   if (!sessionService || typeof sessionService.issue !== "function") throw new TypeError("sessionService.issue adapter is required.");
   if (!Number.isInteger(transactionTtlMs) || transactionTtlMs < 60000 || transactionTtlMs > 600000) throw new RangeError("Login transaction lifetime is invalid.");
@@ -39,9 +38,19 @@ export function createOidcLoginFlow({
     if (!Number.isFinite(createdAt)) throw new Error("Clock unavailable.");
     await transactionStore.put({ stateHash: digest(state), nonce, codeVerifier: verifier, createdAt, expiresAt: createdAt + transactionTtlMs, issuer: issuerUrl.href });
     writeLoginStateCookie(response, state);
-    const url = new URL(authorizationUrl.href);
-    for (const [key, value] of Object.entries({ client_id: clientId, redirect_uri: callbackUrl.href, response_type: "code", scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" })) url.searchParams.set(key, value);
-    return Object.freeze({ redirectUrl: url.href });
+    const redirect = buildAuthorizationUrl({
+      redirect_uri: callbackUrl.href,
+      scope: "openid profile email",
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: "S256"
+    });
+    const redirectUrl = redirect instanceof URL ? redirect.href : redirect;
+    const parsedRedirect = safeUrl(redirectUrl, "OIDC authorization URL");
+    if (!parsedRedirect.searchParams.has("client_id") || parsedRedirect.searchParams.get("response_type") !== "code" ||
+        parsedRedirect.searchParams.get("state") !== state || parsedRedirect.searchParams.get("nonce") !== nonce) throw invalid();
+    return Object.freeze({ redirectUrl: parsedRedirect.href });
   }
 
   async function completeLogin({ state, code, request, response }) {

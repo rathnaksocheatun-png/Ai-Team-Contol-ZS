@@ -30,6 +30,9 @@ jobs:
           node --check web/github-source-browser-client.mjs
           node --check web/github-approval-review.mjs
           node --test web/github-source-context-client.test.mjs web/github-source-browser-client.test.mjs
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
@@ -76,9 +79,11 @@ jobs:
       - name: Verify owner, approval, checkpoint, and outbox constraints
         working-directory: backend
         run: psql -X --set ON_ERROR_STOP=1 --file postgres-integration/seed-and-verify.sql
-      - name: Install pinned PostgreSQL Node.js client for integration tests
+      - name: Install locked backend dependencies and pinned PostgreSQL Node.js client
         working-directory: backend
-        run: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
       - name: Verify HTTP confirmation, atomic authorization, entitlement, worker fences, queue transition, and outbox on actual PostgreSQL
         working-directory: backend
         run: node postgres-integration/actual-atomic-admission.mjs

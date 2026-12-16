@@ -76,7 +76,6 @@ export function validateProductionConfig(env = process.env) {
   if (env.NODE_ENV !== "production") throw new Error("NODE_ENV must be production.");
   const appOrigin = httpsUrl(required(env, "APP_ORIGIN"), "APP_ORIGIN", true);
   const oidcIssuer = httpsUrl(required(env, "OIDC_ISSUER"), "OIDC_ISSUER");
-  const oidcAuthorizationEndpoint = httpsUrl(required(env, "OIDC_AUTHORIZATION_ENDPOINT"), "OIDC_AUTHORIZATION_ENDPOINT");
   const oidcRedirectUri = httpsUrl(required(env, "OIDC_REDIRECT_URI"), "OIDC_REDIRECT_URI");
   const oidcClientId = required(env, "OIDC_CLIENT_ID");
   if (oidcClientId.length > 512) throw new Error("OIDC_CLIENT_ID is too long.");
@@ -99,13 +98,13 @@ export function validateProductionConfig(env = process.env) {
   const identityPolicy = createPrivateIdentityPolicy({ issuer: oidcIssuer, adminSubject: env.ADMIN_OIDC_SUBJECT });
   const adminOidcSubject = identityPolicy.adminSubject;
   const sessionLifetimeSeconds = boundedInteger(env, "SESSION_LIFETIME_SECONDS", 43200, 300, 86400);
-  return Object.freeze({ appOrigin, oidcIssuer, oidcAuthorizationEndpoint, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
+  return Object.freeze({ appOrigin, oidcIssuer, oidcRedirectUri, oidcClientId, oidcAudience, databaseUrl, vaultMasterKey, adminOidcSubject, identityPolicy, port, sessionLifetimeSeconds, host: env.HOST ?? "0.0.0.0" });
 }
 
-export function createProductionRuntime({ env = process.env, pool, completeOidcAuthorizationCode, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
+export function createProductionRuntime({ env = process.env, pool, buildOidcAuthorizationUrl, completeOidcAuthorizationCode, isSecureRequest, authRateLimiter, fetchImpl = globalThis.fetch, createGitHubAppClient, createGitHubInstallationClient, officeStorageDriver, officeEnvelopeCrypto, providerExecutionConfig = null, wholeRunOrchestrator = null } = {}) {
   const config = validateProductionConfig(env);
   if (!pool || typeof pool.query !== "function") throw new TypeError("A connected PostgreSQL pool is required.");
-  if (typeof completeOidcAuthorizationCode !== "function") throw new TypeError("One maintained OIDC authorization-code and ID-token validation adapter is required.");
+  if (typeof buildOidcAuthorizationUrl !== "function" || typeof completeOidcAuthorizationCode !== "function") throw new TypeError("A discovered maintained OIDC authorization and authorization-code validation adapter is required.");
   if (typeof isSecureRequest !== "function") throw new TypeError("A trusted TLS transport verifier is required.");
   if (typeof authRateLimiter !== "function") throw new TypeError("A shared authentication rate limiter is required.");
 
@@ -136,9 +135,10 @@ export function createProductionRuntime({ env = process.env, pool, completeOidcA
   const sessionService = new PostgresSessionService({ pool, userStore, audience: config.oidcAudience, lifetimeSeconds: config.sessionLifetimeSeconds });
   const cookies = createSessionCookieAdapters({ maxAgeSeconds: config.sessionLifetimeSeconds, loginStateTtlSeconds: 300 });
   const oidcLoginFlow = createOidcLoginFlow({
-    issuer: config.oidcIssuer, authorizationEndpoint: config.oidcAuthorizationEndpoint,
+    issuer: config.oidcIssuer,
     clientId: config.oidcClientId, redirectUri: config.oidcRedirectUri, transactionStore,
-    completeAuthorizationCode: input => completeOidcAuthorizationCode({ ...input, clientSecret: config.oidcClientSecret }), authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
+    buildAuthorizationUrl: buildOidcAuthorizationUrl,
+    completeAuthorizationCode: completeOidcAuthorizationCode, authorizeIdentity: config.identityPolicy.isAllowed, sessionService,
     writeSessionCookie: cookies.writeSessionCookie, clearSessionCookie: cookies.clearSessionCookie,
     readSessionToken: cookies.readSessionToken, revokeSession: token => sessionService.revoke(token),
     readLoginStateCookie: cookies.readLoginStateCookie, writeLoginStateCookie: cookies.writeLoginStateCookie,
