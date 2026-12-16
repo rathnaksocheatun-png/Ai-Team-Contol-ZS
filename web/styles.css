@@ -84,3 +84,5 @@ button.source-browser-entry{cursor:pointer}button.source-browser-entry:hover{bor
 .source-browser-selected-name{min-width:0;overflow-wrap:anywhere;color:#cbd9e8;font-size:11px}
 .source-browser-remove{flex:0 0 auto;border:1px solid #70434a;border-radius:6px;background:#24171c;color:#ffc2c7;padding:5px 8px;font-size:10px;cursor:pointer}
 .source-browser-list[aria-busy="true"]{opacity:.65;pointer-events:none}
+
+.github-approval-review{margin:14px 0;padding:18px;border:1px solid #45618a;border-radius:13px;background:#0d1728}.github-approval-review h2{margin:0 0 8px}.github-approval-review-list{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(0,1.5fr);gap:8px 14px;margin:16px 0}.github-approval-review-list dt{color:#8fa4c0;font-size:11px}.github-approval-review-list dd{margin:0;color:#e1ebf8;font-size:12px;overflow-wrap:anywhere}.github-approval-review button{margin:6px 7px 0 0}@media(max-width:600px){.github-approval-review-list{grid-template-columns:1fr;gap:3px}.github-approval-review-list dd{margin-bottom:8px}}
