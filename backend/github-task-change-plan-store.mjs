@@ -51,9 +51,11 @@ export function canonicalizeGithubTaskChangePlan(input){
   if(seen.has(path)||folded.has(lower))reject("duplicate or case-conflicting paths");
   seen.add(path);folded.add(lower);
   const contentSha256=digest(item.contentSha256,"file content digest");
+  const baseContentSha256=item.operation==="update"?digest(item.baseContentSha256,"base file content digest").toLowerCase():null;
+  if(item.operation==="create"&&item.baseContentSha256!==null&&item.baseContentSha256!==undefined)reject("create cannot bind an existing base file digest");
   if(!Number.isSafeInteger(item.bytes)||item.bytes<0||item.bytes>MAX_FILE_BYTES)reject("invalid file size");
   totalBytes+=item.bytes;if(totalBytes>MAX_TOTAL_BYTES)reject("total file size exceeded");
-  return Object.freeze({operation:item.operation,path,contentSha256:contentSha256.toLowerCase(),bytes:item.bytes});
+  return Object.freeze({operation:item.operation,path,contentSha256:contentSha256.toLowerCase(),baseContentSha256,bytes:item.bytes});
  }).sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  if(input.totalFiles!==changes.length||input.totalBytes!==totalBytes)reject("file count or byte total mismatch");
  const manifestDigest=hash(changes);
