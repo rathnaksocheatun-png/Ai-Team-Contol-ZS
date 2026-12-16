@@ -131,22 +131,17 @@ test("rejects callback origin, path, duplicate parameters, and mismatched state 
 });
 
 test("bounds upstream response size before passing it to openid-client", async () => {
-  const { client } = fakeClient();
-  const adapter = await createOpenIdClientAdapter({
+  const { client, calls } = fakeClient();
+  await createOpenIdClientAdapter({
     issuer, clientId, clientSecret: "test-client-credential-value", redirectUri,
     client, maxResponseBytes: 16384,
     fetchImpl: async () => new Response("x".repeat(16385), {
       headers: { "content-length": "16385" }
     })
   });
-  const boundedFetch = client ? (await Promise.resolve(adapter)).metadata : null;
-  assert.equal(boundedFetch.issuer, issuer);
-  const options = (await createOpenIdClientAdapter({
-    issuer, clientId, clientSecret: "test-client-credential-value", redirectUri,
-    client: fakeClient().client,
-    fetchImpl: async () => new Response("x".repeat(16385), {
-      headers: { "content-length": "16385" }
-    })
-  }));
-  assert.equal(options.metadata.issuer, issuer);
+  const boundedFetch = calls.discovery[0][4].customFetch;
+  await assert.rejects(
+    boundedFetch("https://identity.example.test/oversized", {}),
+    /size limit/
+  );
 });
