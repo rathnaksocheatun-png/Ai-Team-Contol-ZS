@@ -75,9 +75,9 @@ export function validateStagingEnvironment(env = process.env) {
   if (!databaseName || !DATABASE_MARKER.test(databaseName)) {
     throw new Error("The PostgreSQL database name must contain a separate staging marker.");
   }
-  const sslMode = database.searchParams.get("sslmode");
-  if (!["require", "verify-ca", "verify-full"].includes(sslMode)) {
-    throw new Error("DATABASE_URL must require PostgreSQL TLS with sslmode=require, verify-ca, or verify-full.");
+  const sslModes = database.searchParams.getAll("sslmode");
+  if (sslModes.length !== 1 || sslModes[0] !== "verify-full") {
+    throw new Error("DATABASE_URL must specify exactly one sslmode=verify-full parameter.");
   }
 
   for (const key of DISABLED_FLAGS) validateDisabledFlag(env, key);
