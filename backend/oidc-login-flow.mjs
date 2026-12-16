@@ -104,7 +104,13 @@ export function createOidcLoginFlow({
     }
     const sessionToken = await sessionService.issue({ issuer: issuerUrl.href, subject: claims.sub });
     if (typeof sessionToken !== "string" || sessionToken.length < 20 || sessionToken.length > 16384) throw new Error("Session issuance failed.");
-    await writeSessionCookie(response, sessionToken);
+    try {
+      await writeSessionCookie(response, sessionToken);
+    } catch {
+      // A session without a browser cookie is unusable; revoke it to avoid an orphaned session.
+      try { await revokeSession(sessionToken); } catch {}
+      throw new Error("Session cookie setup failed.");
+    }
     return Object.freeze({ authenticated: true });
   }
   async function getSessionStatus({ request }) {
