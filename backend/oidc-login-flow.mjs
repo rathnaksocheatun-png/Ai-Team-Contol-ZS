@@ -34,7 +34,8 @@ export function createOidcLoginFlow({
   async function beginLogin({ response } = {}) {
     const state = b64url(randomBytes(32)), nonce = b64url(randomBytes(32)), verifier = b64url(randomBytes(32));
     const challenge = b64url(createHash("sha256").update(verifier).digest());
-    const createdAt = now();
+    let createdAt;
+    try { createdAt = now(); } catch { throw new Error("Clock unavailable."); }
     if (!Number.isFinite(createdAt)) throw new Error("Clock unavailable.");
     const stateHash = digest(state);
     try {
@@ -90,7 +91,8 @@ export function createOidcLoginFlow({
       // stable availability error while failing closed before token exchange or issuance.
       throw Object.assign(new Error("Login request could not be completed."), { code: "unavailable" });
     }
-    const current = now();
+    let current;
+    try { current = now(); } catch { throw invalid(); }
     if (!transaction || transaction.issuer !== issuerUrl.href || !Number.isFinite(current) ||
         transaction.expiresAt <= current || transaction.createdAt > current + 30000 ||
         typeof transaction.nonce !== "string" || typeof transaction.codeVerifier !== "string") throw invalid();
