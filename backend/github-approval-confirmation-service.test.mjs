@@ -8,19 +8,17 @@ const review={accountId:"account-1",repositoryId:"repo-1",baseRef:"main",baseSha
 const token="t".repeat(48);
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function setup({userId="owner-1",clock="2030-01-01T00:01:00.000Z",failAuth=false}={}){
- const challenges=new Map(),approvals=[],calls=[];
+ let current=clock;const challenges=new Map(),approvals=[],calls=[];
  const store={
   async createConfirmationChallenge(v){calls.push("prepare");challenges.set(v.challengeId,{...v,consumed:false});},
   async confirmAndCreateApproval(v){
    calls.push("confirm");const c=challenges.get(v.challengeId);
    if(!c||c.userId!==v.userId||c.tokenHash!==v.tokenHash||c.consumed||new Date(c.expiresAt)<=new Date(v.confirmedAt)||new Date(c.review.expiresAt)<=new Date(v.confirmedAt))return null;
-   c.consumed=true;
-   const a={id:"approval-"+(approvals.length+1),...c.review,status:"approved",expiresAt:c.review.expiresAt};
-   approvals.push(a);return a;
+   c.consumed=true;const a={id:"approval-"+(approvals.length+1),...c.review,status:"approved"};approvals.push(a);return a;
   }
  };
- const api=createGithubApprovalConfirmationService({store,authenticate:async()=>{if(failAuth)throw Error("no auth");return{userId};},now:()=>new Date(clock),randomToken:()=>token});
- return{api,challenges,approvals,calls};
+ const api=createGithubApprovalConfirmationService({store,authenticate:async()=>{if(failAuth)throw Error("no auth");return{userId};},now:()=>new Date(current),randomToken:()=>token});
+ return{api,challenges,approvals,calls,setClock:v=>{current=v;}};
 }
 test("prepares a review challenge but creates no approval until explicit confirmation",async()=>{
  const f=setup();const r=await f.api.prepare({body:review});
@@ -32,14 +30,14 @@ test("confirmation creates one approval from server-stored review and is one-tim
  const first=await f.api.confirm({body:b});assert.equal(first.status,201);assert.equal(first.body.approval.repositoryId,"repo-1");
  assert.equal((await f.api.confirm({body:b})).status,409);assert.equal(f.approvals.length,1);
 });
-test("confirmation cannot alter review fields supplied by the client",async()=>{
- const f=setup();const prepared=await f.api.prepare({body:review});
+test("confirmation cannot alter review fields supplied by the client and enforces least privilege",async()=>{
+ const f=setup();const prepared=await f.api.prepare({body:{...review,scopes:["admin:write"]}});
  const result=await f.api.confirm({body:{challengeId:prepared.body.challenge.id,token,repositoryId:"attacker-repo",scopes:["admin:write"]}});
- assert.equal(result.status,201);assert.equal(result.body.approval.repositoryId,"repo-1");assert.deepEqual(result.body.approval.scopes,["contents:write","pull_requests:write"]);
+ assert.equal(result.status,201);assert.equal(result.body.approval.repositoryId,"repo-1");
+ assert.deepEqual(result.body.approval.scopes,["contents:write","pull_requests:write"]);
 });
-test("rejects invalid scopes and approvals outside the fifteen-minute window",async()=>{
- const f=setup();assert.equal((await f.api.prepare({body:{...review,scopes:["admin:write"]}})).status,201);
- const g=setup();assert.equal((await g.api.prepare({body:{...review,expiresAt:"2030-01-01T00:30:00Z"}})).status,400);
+test("rejects approvals outside the fifteen-minute window",async()=>{
+ const f=setup();assert.equal((await f.api.prepare({body:{...review,expiresAt:"2030-01-01T00:30:00Z"}})).status,400);
 });
 test("rejects unauthenticated preparation and confirmation",async()=>{
  const f=setup({failAuth:true});assert.equal((await f.api.prepare({body:review})).status,401);
@@ -52,6 +50,6 @@ test("rejects a token from a different owner",async()=>{
 });
 test("rejects malformed or expired challenges",async()=>{
  const f=setup();assert.equal((await f.api.confirm({body:{challengeId:"bad id",token}})).status,400);
- const expired=setup({clock:"2030-01-01T00:06:01.000Z"});const prepared=await expired.api.prepare({body:review});
+ const expired=setup();const prepared=await expired.api.prepare({body:review});expired.setClock("2030-01-01T00:06:01.000Z");
  assert.equal((await expired.api.confirm({body:{challengeId:prepared.body.challenge.id,token}})).status,409);
 });
