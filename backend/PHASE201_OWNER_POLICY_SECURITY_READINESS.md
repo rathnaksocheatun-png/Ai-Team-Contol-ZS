@@ -93,6 +93,20 @@ Each decision must be recorded by the accountable product, privacy/legal, and op
 
 **Required record:** approved state machine, constraints, treatment of legacy rows, migration owner, and rollback plan.
 
+## Exact-head validation update (2026-12-16)
+
+After the documentation commit `10a1b59dbe56cc12983f92055b9dfec46958df75`, all three required pull-request workflows completed successfully against GitHub's synthetic merge commit `e16099acfbefaa9fdf096f801b40b1e97772f13f` (merge of that exact PR head into base `ba99194b74f8b958277abdb8d355461e755b6411`):
+
+| Workflow | Run ID | Job conclusion |
+|---|---:|---|
+| Backend Tests | `49893997226` | `test`: success; `postgres-integration`: success |
+| CodeQL Security Analysis | `49893996586` | `Analyze JavaScript and TypeScript`: success |
+| Dependency Review | `49893996480` | `Review dependency changes`: success |
+
+The PostgreSQL job applied every migration to disposable PostgreSQL and completed its owner/approval/checkpoint/outbox, HTTP confirmation, atomic authorization, entitlement, worker-fence, queue, outbox, approval single-use/expiry/revoke-race, lease, provider-failure, and row-level-privacy checks. Dependency Review reported no high-or-higher vulnerable packages and no denied packages in the reviewed dependency changes; this still does not prove complete repository manifest/transitive inventory coverage. CodeQL completed successfully, but independent alert review remains outstanding.
+
+This exact-head CI result supersedes the earlier note that validation had only been observed on the preceding documentation commit. It does not change the human-review, owner-decision, or production-release gates below.
+
 ## Security and release-readiness checklist
 
 ### Source and CI evidence
