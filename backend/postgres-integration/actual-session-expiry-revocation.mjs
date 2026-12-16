@@ -39,6 +39,25 @@ try {
   const liveToken = await service.issue({ issuer: "https://issuer.example", subject: "live-session" });
   tokens.push(liveToken);
 
+  const concurrentCsrfSession = await service.issue({ issuer: "https://issuer.example", subject: "concurrent-csrf-consumption" });
+  tokens.push(concurrentCsrfSession);
+  const concurrentCsrf = await service.issueCsrfToken(concurrentCsrfSession);
+  assert.equal(typeof concurrentCsrf, "string", "active session should receive a CSRF token for concurrent consumption");
+  const concurrentConsumptions = await Promise.all([
+    service.consumeCsrfToken(concurrentCsrfSession, concurrentCsrf),
+    service.consumeCsrfToken(concurrentCsrfSession, concurrentCsrf)
+  ]);
+  assert.equal(concurrentConsumptions.filter(Boolean).length, 1,
+    "concurrent CSRF consumers must allow exactly one successful consumption");
+  assert.equal(concurrentConsumptions.filter(value => value === false).length, 1,
+    "the losing concurrent CSRF consumer must be rejected");
+  const consumedCsrfRow = await pool.query(
+    "SELECT csrf_token_hash FROM app_sessions WHERE token_hash=$1",
+    [tokenHash(concurrentCsrfSession)]
+  );
+  assert.equal(consumedCsrfRow.rows[0].csrf_token_hash, null,
+    "successful CSRF consumption must atomically clear the stored hash");
+
   const revokedToken = await service.issue({ issuer: "https://issuer.example", subject: "revoked-session" });
   tokens.push(revokedToken);
   const csrf = await service.issueCsrfToken(revokedToken);
