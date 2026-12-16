@@ -62,7 +62,12 @@ jobs:
             echo "::error::Staging runtime tests are required before deployment."
             exit 1
           }
+          test -f staging-server.mjs || {
+            echo "::error::A reviewed staging process entrypoint is required before deployment."
+            exit 1
+          }
           node --check staging-runtime.mjs
+          node --check staging-server.mjs
           node --test staging-runtime.test.mjs
       - name: Validate staging deployment configuration
         env:
