@@ -75,3 +75,16 @@ test("accepts a matching multi-audience token only when authorized party matches
  assert.deepEqual(await flow.completeLogin({state,code:"auth-code",request:{loginState:state},response:{}}),{authenticated:true});
  assert.equal(calls.issued.length,1);
 });
+
+
+test("logout clears the browser cookie even when reading the session token fails",async()=>{
+ let cleared=0,revoked=0;
+ const {flow}=setup({
+  readSessionToken:async()=>{throw Error("private session reader diagnostics");},
+  revokeSession:async()=>{revoked++;},
+  clearSessionCookie:async()=>{cleared++;}
+ });
+ await assert.rejects(()=>flow.logout({request:{},response:{}}),/private session reader diagnostics/);
+ assert.equal(cleared,1);
+ assert.equal(revoked,0);
+});
