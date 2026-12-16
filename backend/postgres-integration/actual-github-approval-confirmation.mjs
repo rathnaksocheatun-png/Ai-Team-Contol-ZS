@@ -8,9 +8,11 @@ const pool=new Pool({host:process.env.PGHOST,port:Number(process.env.PGPORT||543
 const ownerId="10000000-0000-4000-8000-000000000001";
 const accountId="20000000-0000-4000-8000-000000000001";
 const store=new PostgresGithubApprovalConfirmationStore({pool});
+const taskIds=[];
 const hash=value=>createHash("sha256").update(value,"utf8").digest("hex");
-function review(){return{accountId,repositoryId:"repo-ci-confirm-"+randomUUID(),baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),scopes:["contents:write","pull_requests:write"],expiresAt:new Date(Date.now()+10*60_000).toISOString()};}
+function review(){const taskId=randomUUID();taskIds.push(taskId);return{taskId,accountId,repositoryId:"repo-ci-confirm-"+randomUUID(),baseRef:"main",baseSha:"a".repeat(40),planDigest:"b".repeat(64),manifestDigest:"c".repeat(64),scopes:["contents:write","pull_requests:write"],expiresAt:new Date(Date.now()+10*60_000).toISOString()};}
 async function prepare(){const rawToken=randomUUID()+randomUUID(),createdAt=new Date(),r=review(),challengeId=randomUUID();
+ await pool.query("INSERT INTO tasks(id,user_id,github_account_id,repository_id,repository_full_name,project_type,task_description,plan_text,plan_sha256,status,created_at,approved_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now(),NULL)",[r.taskId,ownerId,accountId,r.repositoryId,"owner/repo","website","phase 295 test","phase 295 plan","b".repeat(64),"draft"]);
  await store.createConfirmationChallenge({challengeId,userId:ownerId,tokenHash:hash(rawToken),review:r,createdAt:createdAt.toISOString(),expiresAt:new Date(createdAt.getTime()+4*60_000).toISOString()});
  return{challengeId,userId:ownerId,tokenHash:hash(rawToken),confirmedAt:new Date().toISOString(),review:r};
 }
@@ -19,6 +21,7 @@ try{
  const once=await prepare();
  const [a,b]=await Promise.all([store.confirmAndCreateApproval(once),store.confirmAndCreateApproval(once)]);
  assert.equal([a,b].filter(Boolean).length,1,"one challenge must create exactly one approval");
+ assert.equal(a?.taskId??b?.taskId,once.review.taskId,"approval must retain the exact Build task identity");
  assert.equal(await counts(once.review.repositoryId),1,"exactly one durable approval row must exist");
  const replay=await store.confirmAndCreateApproval(once);assert.equal(replay,null,"a consumed challenge cannot be replayed");
 
@@ -38,5 +41,5 @@ try{
  }finally{
   await pool.query("UPDATE github_accounts SET revoked_at=NULL WHERE id=$1 AND user_id=$2",[accountId,ownerId]);
  }
- process.stdout.write("Actual PostgreSQL GitHub approval confirmation: one-time concurrent confirmation, replay, expiry, owner isolation, and account revocation passed.\\n");
-}finally{await pool.end();}
+ process.stdout.write("Actual PostgreSQL GitHub approval confirmation: task binding, one-time concurrent confirmation, replay, expiry, owner isolation, and account revocation passed.\\n");
+}finally{await pool.query("DELETE FROM tasks WHERE id = ANY($1::uuid[])",[taskIds]).catch(()=>{});await pool.end();}
