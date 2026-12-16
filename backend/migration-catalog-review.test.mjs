@@ -21,7 +21,7 @@ test("migration catalog has a contiguous ordered sequence and required predecess
   assert.deepEqual(report.dependencyIssues, []);
   assert.deepEqual(report.schemaIssues, []);
   assert.equal(report.valid, true);
-  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 36 }, (_, index) => String(index + 1).padStart(3, "0")));
+  assert.deepEqual(report.orderedFiles.map(name => name.slice(0, 3)), Array.from({ length: 37 }, (_, index) => String(index + 1).padStart(3, "0")));
 });
 
 test("catalog review rejects duplicate versions and sequence gaps", () => {
@@ -71,7 +71,7 @@ test("catalog review rejects unsafe filenames", () => {
 test("catalog report includes deterministic checksums and flags destructive statements", async () => {
   const catalog = await loadCatalog();
   const report = reviewMigrationCatalog(catalog);
-  assert.equal(report.checksums.length, 36);
+  assert.equal(report.checksums.length, 37);
   assert.match(report.checksums[0].sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.destructive, []);
   const changed = catalog.map(item => item.filename === "012_session_csrf_tokens.sql" ? { ...item, sql: "TRUNCATE app_sessions;" } : item);
