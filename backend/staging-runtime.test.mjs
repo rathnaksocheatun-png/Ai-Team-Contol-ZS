@@ -170,3 +170,22 @@ test("rejects malformed OIDC, key, and session settings", async () => {
     await assert.rejects(createStagingRuntime({ env, ...base }));
   }
 });
+
+
+test("shutdown before listen is safe and permanently closes the runtime lifecycle", async () => {
+  const runtime = await createStagingRuntime({ env: makeEnv(), ...dependencies() });
+  await runtime.close();
+  await runtime.close();
+  assert.throws(() => runtime.listen(), /only be started once before shutdown/);
+});
+
+test("concurrent shutdown calls share one graceful HTTP server close", async () => {
+  const runtime = await createStagingRuntime({ env: makeEnv(), ...dependencies() });
+  await new Promise(resolve => runtime.server.once("listening", resolve).listen(0, "127.0.0.1"));
+  const first = runtime.close();
+  const second = runtime.close();
+  assert.equal(first, second);
+  await Promise.all([first, second]);
+  assert.equal(runtime.server.listening, false);
+  assert.throws(() => runtime.listen(), /only be started once before shutdown/);
+});
