@@ -53,3 +53,18 @@ test("GitHub source-context preview is rate limited before GitHub reads",async()
   assert.equal(r.status,429);assert.equal(called,0);
  });
 });
+
+test("CSRF endpoint maps issuer exceptions to a generic unauthorized response",async()=>{
+ await withServer({oidcLoginFlow:{},allowedOrigin:origin,isSecureRequest:()=>true,issueCsrfToken:async()=>{throw Error("private session store diagnostics");}},async base=>{
+  const r=await fetch(base+"/auth/csrf",{headers:{Origin:origin}});
+  assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:"unauthorized"});
+  assert.equal(r.headers.get("cache-control"),"no-store");
+  assert.equal(await r.text().catch(()=>""),"");
+ });
+});
+test("CSRF endpoint rejects malformed issuer output without exposing it",async()=>{
+ await withServer({oidcLoginFlow:{},allowedOrigin:origin,isSecureRequest:()=>true,issueCsrfToken:async()=>"malformed-private-value"},async base=>{
+  const r=await fetch(base+"/auth/csrf",{headers:{Origin:origin}});
+  assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:"unauthorized"});
+ });
+});
