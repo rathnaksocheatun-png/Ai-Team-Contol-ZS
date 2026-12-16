@@ -67,6 +67,9 @@ export class PostgresGithubApprovalConfirmationStore{
    if(account.rowCount!==1){await rollback(client);return null;}
    const task=await client.query("SELECT id FROM tasks WHERE id=$1 AND user_id=$2 AND github_account_id=$3 AND repository_id=$4 FOR UPDATE",[challenge.task_id,userId,challenge.github_account_id,challenge.repository_id]);
    if(task.rowCount!==1){await rollback(client);return null;}
+   // The task row lock serializes confirmations for this task, including competing challenges.
+   const active=await client.query("SELECT id FROM github_write_approvals WHERE task_id=$1 AND user_id=$2 AND status='approved' AND expires_at>$3 FOR UPDATE",[challenge.task_id,userId,confirmed.toISOString()]);
+   if(active.rowCount>0){await rollback(client);return null;}
    const approvalId=randomUUID();
    const inserted=await client.query(
     "INSERT INTO github_write_approvals(id,user_id,task_id,github_account_id,repository_id,base_ref,base_sha,plan_sha256,manifest_sha256,scopes,status,created_at,expires_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'approved',$11,$12,$11) RETURNING id,user_id,task_id,github_account_id,repository_id,base_ref,base_sha,plan_sha256,manifest_sha256,scopes,status,created_at,expires_at",
