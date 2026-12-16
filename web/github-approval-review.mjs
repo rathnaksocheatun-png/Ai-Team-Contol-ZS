@@ -1,5 +1,5 @@
 const SCOPES=["contents:write","pull_requests:write"];
-const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
 function validReview(r){
  if(!r||!UUID.test(r.taskId??"")||typeof r.accountId!=="string"||typeof r.repositoryId!=="string"||typeof r.baseRef!=="string"||
@@ -22,6 +22,12 @@ async function jsonRequest(path,method,body,csrfToken){
  const data=await response.json().catch(()=>({error:"invalid_response"}));
  if(!response.ok)throw new Error(data.error||"Approval request failed.");
  return data;
+}
+async function readReview(taskId){
+ const response=await fetch("/api/github/write-approvals/review/"+encodeURIComponent(taskId),{method:"GET",credentials:"same-origin",headers:{"accept":"application/json"}});
+ const data=await response.json().catch(()=>({error:"invalid_response"}));
+ if(!response.ok)throw new Error(data.error||"Approval review is unavailable.");
+ return data.review;
 }
 function renderReview(root,review){
  const fields=[
@@ -46,44 +52,49 @@ function renderReview(root,review){
   entry.append(node("span","", "Proposed size: "+change.bytes+" bytes"));
   items.append(entry);
  }
- manifest.append(items);
- root.append(manifest);
+ manifest.append(items);root.append(manifest);
 }
 
-/**
- * Mounts a review-only confirmation screen. It first asks the server to resolve
- * the selected task, then displays the server-verified challenge review. No
- * approval is created until the user clicks the final Confirm approval button.
- */
-export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
- if(!root||typeof root.replaceChildren!=="function"||!validReview(review))throw new TypeError("A root element and valid approval task preview are required.");
+/** Loads the owner-scoped server review, prepares a challenge, then requires a separate confirmation action. */
+export function mountGithubApprovalReview({root,taskId,review:preview,onComplete=()=>{}}={}){
+ const selectedTaskId=taskId??preview?.taskId;
+ if(!root||typeof root.replaceChildren!=="function"||typeof selectedTaskId!=="string"||!UUID.test(selectedTaskId))throw new TypeError("A root element and valid Build task ID are required.");
  root.replaceChildren();
  const panel=node("section","github-approval-review");
  panel.append(node("p","eyebrow","GITHUB WRITE APPROVAL"));
  panel.append(node("h2","","Review exact repository changes"));
- panel.append(node("p","muted","The final review is reloaded from the server before confirmation. Opening this screen does not approve anything."));
+ panel.append(node("p","muted","Load the owner-scoped server review first. No approval is created by viewing or preparing a review."));
  const details=node("div","github-approval-review-details");
- renderReview(details,review);
- panel.append(details);
- const status=node("p","status","Prepare a one-time challenge to load the authoritative server review.");
- const prepare=node("button","primary","Prepare server review");
- const confirm=node("button","danger","Confirm approval");
- confirm.disabled=true;confirm.hidden=true;
+ const status=node("p","status","Load the exact server-verified file manifest for this Build task.");
+ const load=node("button","secondary","Load server review");
+ const prepare=node("button","primary","Prepare confirmation");prepare.hidden=true;prepare.disabled=true;
+ const confirm=node("button","danger","Confirm approval");confirm.disabled=true;confirm.hidden=true;
  const cancel=node("button","secondary","Cancel");
- panel.append(status,prepare,confirm,cancel);root.append(panel);
- let challenge=null,csrfToken=null,busy=false;
- const setBusy=value=>{busy=value;prepare.disabled=value||Boolean(challenge);confirm.disabled=value||!challenge;cancel.disabled=value;};
+ panel.append(details,status,load,prepare,confirm,cancel);root.append(panel);
+ let activeReview=null,challenge=null,csrfToken=null,busy=false;
+ const setBusy=value=>{busy=value;load.disabled=value||Boolean(activeReview);prepare.disabled=value||!activeReview||Boolean(challenge);confirm.disabled=value||!challenge;cancel.disabled=value;};
+ load.addEventListener("click",async()=>{
+  if(busy||activeReview)return;setBusy(true);
+  try{
+   const serverReview=await readReview(selectedTaskId);
+   if(!validReview(serverReview)||serverReview.taskId!==selectedTaskId)throw Error("The server returned an invalid task approval review.");
+   activeReview=serverReview;details.replaceChildren();renderReview(details,activeReview);
+   status.textContent="Server review loaded. Check every file path, operation, digest, target, and scope before preparing confirmation.";
+   load.hidden=true;prepare.hidden=false;prepare.disabled=false;
+  }catch(error){status.textContent=error.message||"Unable to load server review.";load.disabled=false;}
+  finally{busy=false;}
+ });
  prepare.addEventListener("click",async()=>{
-  if(busy||challenge)return;setBusy(true);
+  if(busy||!activeReview||challenge)return;setBusy(true);
   try{
    const csrf=await fetch("/auth/csrf",{credentials:"same-origin",headers:{"accept":"application/json"}});
    if(!csrf.ok)throw Error("Sign-in or CSRF verification is unavailable.");
    const csrfData=await csrf.json();csrfToken=csrfData.csrfToken;
-   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",{taskId:review.taskId},csrfToken);
-   if(!result.challenge||!validReview(result.challenge.review))throw Error("The server returned an invalid approval review.");
-   challenge=result.challenge;review=challenge.review;
-   details.replaceChildren();renderReview(details,review);
-   status.textContent="Server-verified challenge prepared. Check every file path, operation, digest, target, and scope before confirming.";
+   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",{taskId:selectedTaskId},csrfToken);
+   if(!result.challenge||!validReview(result.challenge.review)||result.challenge.review.taskId!==selectedTaskId)throw Error("The server returned an invalid approval challenge review.");
+   challenge=result.challenge;activeReview=challenge.review;
+   details.replaceChildren();renderReview(details,activeReview);
+   status.textContent="One-time challenge prepared. Re-check the server-verified file manifest before confirming.";
    prepare.hidden=true;confirm.hidden=false;confirm.disabled=false;cancel.disabled=false;
   }catch(error){status.textContent=error.message||"Unable to prepare confirmation.";prepare.disabled=false;cancel.disabled=false;}
   finally{busy=false;}
@@ -100,6 +111,6 @@ export function mountGithubApprovalReview({root,review,onComplete=()=>{}}={}){
   }catch(error){status.textContent=error.message||"Approval confirmation failed.";confirm.disabled=false;}
   finally{busy=false;cancel.disabled=false;}
  });
- cancel.addEventListener("click",()=>{challenge=null;csrfToken=null;root.replaceChildren();});
- return Object.freeze({destroy(){challenge=null;csrfToken=null;root.replaceChildren();}});
+ cancel.addEventListener("click",()=>{challenge=null;csrfToken=null;activeReview=null;root.replaceChildren();});
+ return Object.freeze({destroy(){challenge=null;csrfToken=null;activeReview=null;root.replaceChildren();}});
 }
