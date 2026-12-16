@@ -36,21 +36,29 @@ export function createOidcLoginFlow({
     const challenge = b64url(createHash("sha256").update(verifier).digest());
     const createdAt = now();
     if (!Number.isFinite(createdAt)) throw new Error("Clock unavailable.");
-    await transactionStore.put({ stateHash: digest(state), nonce, codeVerifier: verifier, createdAt, expiresAt: createdAt + transactionTtlMs, issuer: issuerUrl.href });
-    writeLoginStateCookie(response, state);
-    const redirect = buildAuthorizationUrl({
-      redirect_uri: callbackUrl.href,
-      scope: "openid profile email",
-      state,
-      nonce,
-      code_challenge: challenge,
-      code_challenge_method: "S256"
-    });
-    const redirectUrl = redirect instanceof URL ? redirect.href : redirect;
-    const parsedRedirect = safeUrl(redirectUrl, "OIDC authorization URL");
-    if (!parsedRedirect.searchParams.has("client_id") || parsedRedirect.searchParams.get("response_type") !== "code" ||
-        parsedRedirect.searchParams.get("state") !== state || parsedRedirect.searchParams.get("nonce") !== nonce) throw invalid();
-    return Object.freeze({ redirectUrl: parsedRedirect.href });
+    const stateHash = digest(state);
+    await transactionStore.put({ stateHash, nonce, codeVerifier: verifier, createdAt, expiresAt: createdAt + transactionTtlMs, issuer: issuerUrl.href });
+    try {
+      writeLoginStateCookie(response, state);
+      const redirect = buildAuthorizationUrl({
+        redirect_uri: callbackUrl.href,
+        scope: "openid profile email",
+        state,
+        nonce,
+        code_challenge: challenge,
+        code_challenge_method: "S256"
+      });
+      const redirectUrl = redirect instanceof URL ? redirect.href : redirect;
+      const parsedRedirect = safeUrl(redirectUrl, "OIDC authorization URL");
+      if (!parsedRedirect.searchParams.has("client_id") || parsedRedirect.searchParams.get("response_type") !== "code" ||
+          parsedRedirect.searchParams.get("state") !== state || parsedRedirect.searchParams.get("nonce") !== nonce) throw invalid();
+      return Object.freeze({ redirectUrl: parsedRedirect.href });
+    } catch (error) {
+      // Roll back the one-time transaction and browser cookie if login setup cannot finish.
+      try { await transactionStore.consume({ stateHash }); } catch {}
+      try { clearLoginStateCookie(response); } catch {}
+      throw error;
+    }
   }
 
   async function completeLogin({ state, code, request, response }) {
