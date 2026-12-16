@@ -75,6 +75,9 @@ export function createGithubTaskChangePlanVerifier({taskStore,changePlanStore,ac
     baseSha:identity.baseSha,
     planDigest:plan.planDigest,
     manifestDigest:plan.manifestDigest,
+    changes:plan.changes,
+    totalFiles:plan.totalFiles,
+    totalBytes:plan.totalBytes,
     expiresAt:new Date(current.getTime()+10*60*1000).toISOString()
    });
   }
