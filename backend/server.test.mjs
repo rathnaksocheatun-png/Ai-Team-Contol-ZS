@@ -86,3 +86,30 @@ test("GitHub approval routes fail closed when the rate limiter is missing",async
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"github_approval_rate_limit_unavailable"});assert.equal(called,0);
  });
 });
+
+
+test("GitHub approval routes reject missing identity and insecure transport",async()=>{
+ let called=0;
+ const api={async get(){called++;return{status:200,body:{ok:true}};}};
+ await withServer({githubApprovalManagementApi:api,allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async request=>{request.auth={};},authRateLimiter:async()=>true},async base=>{
+  const r=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin}});
+  assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:"unauthorized"});assert.equal(called,0);
+ });
+ await withServer({githubApprovalManagementApi:api,allowedOrigin:origin,isSecureRequest:()=>false,authenticate:async request=>{request.auth={userId:"owner-1"};},authRateLimiter:async()=>true},async base=>{
+  const r=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin}});
+  assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:"secure_transport_required"});assert.equal(called,0);
+ });
+});
+test("GitHub approval create rejects malformed JSON before invoking the API",async()=>{
+ let called=0;
+ await withServer({githubApprovalManagementApi:{async create(){called++;return{status:201,body:{ok:true}};}},allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async request=>{request.auth={userId:"owner-1"};},verifyCsrfToken:async()=>true,authRateLimiter:async()=>true},async base=>{
+  const r=await fetch(base+"/api/github/write-approvals",{method:"POST",headers:{Origin:origin,"content-type":"application/json","x-csrf-token":"valid"},body:"{bad json"});
+  assert.equal(r.status,400);assert.deepEqual(await r.json(),{error:"invalid_request"});assert.equal(called,0);
+ });
+});
+test("GitHub approval routes remain unavailable when no API is injected",async()=>{
+ await withServer({allowedOrigin:origin,isSecureRequest:()=>true,authenticate:async request=>{request.auth={userId:"owner-1"};}},async base=>{
+  const r=await fetch(base+"/api/github/write-approvals/approval-1",{headers:{Origin:origin}});
+  assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"github_approval_unavailable"});
+ });
+});
