@@ -99,6 +99,9 @@ jobs:
       - name: Test actual PostgreSQL GitHub approval confirmation, replay, expiry, owner isolation, and revocation
         working-directory: backend
         run: node postgres-integration/actual-github-approval-confirmation.mjs
+      - name: Test actual PostgreSQL canonical GitHub task change plan persistence and owner binding
+        working-directory: backend
+        run: node postgres-integration/actual-github-task-change-plans.mjs
       - name: Test actual PostgreSQL GitHub write authorization gate and exact manifest binding
         working-directory: backend
         run: node postgres-integration/actual-github-write-authorization-gate.mjs
