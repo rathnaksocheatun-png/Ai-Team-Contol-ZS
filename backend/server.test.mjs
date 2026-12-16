@@ -118,3 +118,35 @@ test("OIDC login, callback, and logout fail closed when the shared rate limiter 
   assert.equal(loginCalls,0);assert.equal(callbackCalls,0);assert.equal(logoutCalls,0);
  });
 });
+
+
+test("CSRF token issuance requires the shared rate limiter and fails closed when absent",async()=>{
+ let issued=0;
+ await withServer({oidcLoginFlow:{},allowedOrigin:origin,isSecureRequest:()=>true,authRateLimiter:undefined,issueCsrfToken:async()=>"R".repeat(43)},async base=>{
+  const r=await fetch(base+"/auth/csrf",{headers:{Origin:origin}});
+  assert.equal(r.status,503);
+  assert.deepEqual(await r.json(),{error:"rate_limit_unavailable"});
+  assert.equal(issued,0);
+ });
+});
+
+test("CSRF token issuance is rate limited before calling the token issuer",async()=>{
+ let issued=0,seenAction=null;
+ await withServer({oidcLoginFlow:{},allowedOrigin:origin,isSecureRequest:()=>true,authRateLimiter:async({action})=>{seenAction=action;return false;},issueCsrfToken:async()=>{issued++;return "R".repeat(43);}},async base=>{
+  const r=await fetch(base+"/auth/csrf",{headers:{Origin:origin}});
+  assert.equal(r.status,429);
+  assert.deepEqual(await r.json(),{error:"rate_limited"});
+  assert.equal(seenAction,"csrf");
+  assert.equal(issued,0);
+ });
+});
+
+test("CSRF token issuance fails closed when the shared rate limiter throws",async()=>{
+ let issued=0;
+ await withServer({oidcLoginFlow:{},allowedOrigin:origin,isSecureRequest:()=>true,authRateLimiter:async()=>{throw Error("private limiter diagnostic");},issueCsrfToken:async()=>{issued++;return "R".repeat(43);}},async base=>{
+  const r=await fetch(base+"/auth/csrf",{headers:{Origin:origin}});
+  assert.equal(r.status,429);
+  assert.deepEqual(await r.json(),{error:"rate_limited"});
+  assert.equal(issued,0);
+ });
+});
