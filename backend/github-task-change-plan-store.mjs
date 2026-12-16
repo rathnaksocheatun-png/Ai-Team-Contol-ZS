@@ -66,7 +66,7 @@ export function canonicalizeGithubTaskChangePlan(input){
 
 function mapped(row){
  const plan=canonicalizeGithubTaskChangePlan(row.plan_payload);
- if(plan.planDigest!==String(row.plan_sha256).trim()||plan.manifestDigest!==String(row.manifest_sha256).trim()||
+ if(plan.taskId!==String(row.task_id)||plan.planDigest!==String(row.plan_sha256).trim()||plan.manifestDigest!==String(row.manifest_sha256).trim()||
     plan.identity.selectedAccountId!==String(row.github_account_id)||plan.identity.repositoryId!==String(row.repository_id)||
     plan.identity.repositoryFullName!==row.repository_full_name||plan.identity.baseRef!==row.base_ref||
     plan.identity.baseSha!==String(row.base_sha).trim().toLowerCase())throw new Error("Persisted canonical GitHub change plan failed integrity verification.");
