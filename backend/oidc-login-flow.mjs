@@ -25,7 +25,7 @@ export function createOidcLoginFlow({
   const callbackUrl = safeUrl(redirectUri, "OIDC redirect URI");
   if (typeof clientId !== "string" || !clientId.trim() || clientId.length > 512) throw new TypeError("OIDC client ID is required.");
   if (!transactionStore || typeof transactionStore.put !== "function" || typeof transactionStore.consume !== "function") throw new TypeError("Atomic durable login transaction storage is required.");
-  const requiredFns = { buildAuthorizationUrl, completeAuthorizationCode, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
+  const requiredFns = { buildAuthorizationUrl, completeAuthorizationCode, authorizeIdentity, writeSessionCookie, clearSessionCookie, readSessionToken, revokeSession, readLoginStateCookie, writeLoginStateCookie, clearLoginStateCookie, verifySession };
   for (const [name, fn] of Object.entries(requiredFns)) if (typeof fn !== "function") throw new TypeError(name + " adapter is required.");
   if (!sessionService || typeof sessionService.issue !== "function") throw new TypeError("sessionService.issue adapter is required.");
   if (!Number.isInteger(transactionTtlMs) || transactionTtlMs < 60000 || transactionTtlMs > 600000) throw new RangeError("Login transaction lifetime is invalid.");
@@ -97,7 +97,7 @@ export function createOidcLoginFlow({
         typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 255 ||
         !Number.isInteger(claims.exp) || !Number.isInteger(claims.iat) ||
         claims.exp <= tokenNow || claims.iat > tokenNow + 60 || claims.iat < tokenNow - maxIdTokenAgeSeconds || claims.exp <= claims.iat) throw invalid();
-    if (typeof authorizeIdentity === "function") {
+    {
       let allowed = false;
       try { allowed = await authorizeIdentity({ issuer: claims.iss, subject: claims.sub }) === true; } catch {}
       if (!allowed) throw invalid();
