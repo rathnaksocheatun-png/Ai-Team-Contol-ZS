@@ -11,7 +11,7 @@ export function createGithubApprovalReviewApi({changePlanVerifier}={}){
    if(typeof taskId!=="string"||!TASK_UUID.test(taskId))return{status:400,body:{error:"Invalid Build task identifier."}};
    try{
     const review=await changePlanVerifier.verify({userId,taskId});
-    return review?{status:200,body:{review}}:{status:404,body:{error:"Approval review is unavailable for this task."}};
+    return review&&review.taskId===taskId?{status:200,body:{review}}:{status:404,body:{error:"Approval review is unavailable for this task."}};
    }catch{return{status:503,body:{error:"Approval review is temporarily unavailable."}};}
   }
  });
