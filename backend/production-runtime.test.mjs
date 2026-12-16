@@ -15,9 +15,9 @@ test("rejects non-integer and partially numeric runtime limits", () => {
  assert.equal(validateProductionConfig({...env, PORT:" 3456 ", SESSION_LIFETIME_SECONDS:" 300 "}).sessionLifetimeSeconds, 300);
 });
 test("fails closed without database, OIDC adapters, or TLS verifier",()=>{assert.throws(()=>createProductionRuntime({env}),/PostgreSQL pool/);const pool=makePool();assert.throws(()=>createProductionRuntime({env,pool}),/discovered maintained OIDC authorization and authorization-code validation adapter/);assert.throws(()=>createProductionRuntime({env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({})}),/TLS transport verifier/);});
-test("composes production login, cookie, session, and provider boundaries",()=>{const pool=makePool();const runtime=createProductionRuntime({env,pool,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})});assert.equal(typeof runtime.server.listen,"function");assert.equal(typeof runtime.stores.sessionService.verify,"function");assert.equal(typeof runtime.stores.transactionStore.consume,"function");assert.equal(runtime.security.oidcIssuer,"https://identity.example.test/");assert.ok(runtime.stores.subscriptionStore);assert.equal(runtime.providerExecutionAdapters,null);assert.equal("vaultMasterKey" in runtime.security,false);assert.equal("databaseUrl" in runtime.security,false);});
+test("composes production login, cookie, session, and provider boundaries",()=>{const pool=makePool();const runtime=createProductionRuntime({env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})});assert.equal(typeof runtime.server.listen,"function");assert.equal(typeof runtime.stores.sessionService.verify,"function");assert.equal(typeof runtime.stores.transactionStore.consume,"function");assert.equal(runtime.security.oidcIssuer,"https://identity.example.test/");assert.ok(runtime.stores.subscriptionStore);assert.equal(runtime.providerExecutionAdapters,null);assert.equal("vaultMasterKey" in runtime.security,false);assert.equal("databaseUrl" in runtime.security,false);});
 
-test("requires shared authentication rate limiter in production",()=>{const pool=makePool();assert.throws(()=>createProductionRuntime({env,pool,completeOidcAuthorizationCode:async()=>({}),isSecureRequest:()=>true}),/shared authentication rate limiter/);});
+test("requires shared authentication rate limiter in production",()=>{const pool=makePool();assert.throws(()=>createProductionRuntime({env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({}),isSecureRequest:()=>true}),/shared authentication rate limiter/);});
 
 test("single admin activation is opt-in and never accepts a caller-provided authorizer", () => {
  const pool=makePool();
@@ -44,7 +44,7 @@ test("production runtime requires production mode and a bounded OIDC client secr
 
 test("production runtime requires complete private provider execution configuration and never enables the worker",()=>{
  const pool=makePool();
- const base={env,pool,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})};
+ const base={env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),isSecureRequest:()=>true,authRateLimiter:async()=>true,fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})};
  assert.throws(()=>createProductionRuntime({...base,providerExecutionConfig:{}}),/Private encrypted execution artifact storage is not configured/);
  const runtime=createProductionRuntime(base);
  assert.equal(runtime.providerExecutionAdapters,null);
@@ -63,7 +63,7 @@ test("production runtime enforces preflight database host and OIDC audience cons
 test("production runtime keeps GitHub approval confirmation API explicitly disabled and routes fail closed", async () => {
  const pool=makePool();
  const runtime=createProductionRuntime({
-  env,pool,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),
+  env,pool,buildOidcAuthorizationUrl,completeOidcAuthorizationCode:async()=>({iss:"https://identity.example.test/",aud:"client-id",nonce:"n",sub:"subject",iat:Math.floor(Date.now()/1000)-1,exp:Math.floor(Date.now()/1000)+3600}),
   isSecureRequest:()=>true,authRateLimiter:async()=>true,
   fetchImpl:async()=>({ok:true,json:async()=>({data:[]})})
  });
