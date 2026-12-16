@@ -102,7 +102,6 @@ export function reviewMigrationCatalog(migrations) {
     { file: "034_github_write_approvals.sql", fragment: "CREATE TABLE github_write_approval_events" },
     { file: "034_github_write_approvals.sql", fragment: "CHECK (cardinality(scopes)=2 AND scopes @> ARRAY['contents:write','pull_requests:write']::text[] AND scopes <@ ARRAY['contents:write','pull_requests:write']::text[])" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "CREATE TABLE github_write_approval_confirmation_challenges" },
-    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CREATE TABLE github_write_approval_confirmation_challenges" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "token_sha256 CHAR(64) NOT NULL UNIQUE" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES github_write_approvals(id) ON DELETE CASCADE" },
