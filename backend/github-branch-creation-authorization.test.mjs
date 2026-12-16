@@ -46,6 +46,12 @@ test("binds exact task, branch, base ref, base SHA, plan and manifest",async()=>
   const f=fixture();const req={...f.request,...patch};await assert.rejects(f.authorization.authorize({approval:f.approval,request:req}));assert.equal(f.calls.length,0);
  }
 });
+test("accepts valid namespaced base refs",async()=>{
+ const f=fixture(),req={...f.request,baseRef:"refs/heads/release/stable"};
+ const approval={...f.approval,baseRef:req.baseRef};
+ const result=await f.authorization.authorize({approval,request:req});
+ assert.equal(result.baseRef,"refs/heads/release/stable");
+});
 test("rejects expired approvals and non-exact scopes",async()=>{
  for(const patch of [{expiresAt:"2020-01-01T00:00:00Z"},{scopes:["contents:write","pull_requests:write"]},{scopes:["administration:write"]},{scopes:[]} ]){
   const f=fixture();f.approval={...f.approval,...patch};await assert.rejects(f.authorization.authorize({approval:f.approval,request:f.request}));assert.equal(f.calls.length,0);
