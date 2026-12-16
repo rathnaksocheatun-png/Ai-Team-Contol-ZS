@@ -10,6 +10,7 @@ function fail(message){throw new Error("GitHub branch creation authorization rej
 function id(value,label){if(typeof value!=="string"||!ID.test(value))fail("invalid "+label);return value;}
 function digest(value,label){if(typeof value!=="string"||!SHA256.test(value))fail("invalid "+label);return value.toLowerCase();}
 function expiry(value){const parsed=Date.parse(value);if(!Number.isFinite(parsed))fail("invalid approval expiry");return parsed;}
+function baseRef(value){if(typeof value!=="string"||!value||value.length>200||value.startsWith("/")||value.endsWith("/")||value.includes("//")||value.includes("..")||value.includes("@{")||/[\\u0000-\\u0020~^:?*\\[\\\\]/.test(value)||value.split("/").some(part=>!part||part.startsWith(".")||part.endsWith(".lock")))fail("invalid base ref");return value;}
 function branchName(value){if(typeof value!=="string"||value.length>120||!BRANCH.test(value)||value.includes("..")||value.endsWith(".lock"))fail("invalid planned branch name");return value;}
 function repoName(value){if(typeof value!=="string"||!REPOSITORY.test(value)||value.startsWith(".")||value.includes(".."))fail("invalid repository full name");return value;}
 
@@ -28,7 +29,7 @@ export function createGithubBranchCreationAuthorization({store,now=()=>Date.now(
   const accountId=id(request.selectedAccountId,"selected GitHub account id");
   const repositoryId=id(request.repositoryId,"repository id");
   const fullName=repoName(request.repositoryFullName);
-  const baseRef=id(request.baseRef,"base ref");
+  const safeBaseRef=baseRef(request.baseRef);
   if(typeof request.baseSha!=="string"||!COMMIT.test(request.baseSha))fail("invalid immutable base commit SHA");
   const baseSha=request.baseSha.toLowerCase();
   const taskId=id(request.taskId,"task id");
@@ -39,13 +40,13 @@ export function createGithubBranchCreationAuthorization({store,now=()=>Date.now(
   if(expiresAt<=now())fail("approval expired");
   const approvalOwnerId=approval.ownerId??approval.userId;
   if(approvalOwnerId!==ownerId||approval.accountId!==accountId||approval.repositoryId!==repositoryId)fail("owner, selected account or repository mismatch");
-  if(approval.repositoryFullName!==fullName||approval.baseRef!==baseRef||String(approval.baseSha).toLowerCase()!==baseSha)fail("repository or immutable base mismatch");
+  if(approval.repositoryFullName!==fullName||approval.baseRef!==safeBaseRef||String(approval.baseSha).toLowerCase()!==baseSha)fail("repository or immutable base mismatch");
   if(approval.taskId!==taskId||approval.branchName!==branch)fail("task or exact branch name mismatch");
   if(String(approval.planDigest).toLowerCase()!==planDigest||String(approval.manifestDigest).toLowerCase()!==manifestDigest)fail("approved plan or manifest changed");
   if(!Array.isArray(approval.scopes)||approval.scopes.length!==1||approval.scopes[0]!==REQUIRED_SCOPE)fail("branch approval must contain exactly contents:write scope");
-  const consumed=await store.consumeOnce({approvalId,ownerId,accountId,repositoryId,repositoryFullName:fullName,taskId,branchName:branch,baseRef,baseSha,planDigest,manifestDigest,expiresAt:new Date(expiresAt).toISOString(),consumedAt:new Date(now()).toISOString()});
+  const consumed=await store.consumeOnce({approvalId,ownerId,accountId,repositoryId,repositoryFullName:fullName,taskId,branchName:branch,baseRef:safeBaseRef,baseSha,planDigest,manifestDigest,expiresAt:new Date(expiresAt).toISOString(),consumedAt:new Date(now()).toISOString()});
   if(consumed!==true)fail("branch approval is expired, revoked, mismatched, or already consumed");
-  return Object.freeze({authorizedForPreflight:true,approvalId,ownerId,accountId,repositoryId,repositoryFullName:fullName,taskId,branchName:branch,baseRef,baseSha,planDigest,manifestDigest,scopes:Object.freeze([REQUIRED_SCOPE]),mode:"branch-creation-preflight-only",githubWritesEnabled:false,branchCreationEnabled:false,fileWritesEnabled:false,providerCallsEnabled:false,mergeEnabled:false,deploymentEnabled:false,notice:"The separate branch approval was consumed for preflight review only. No Git branch or other GitHub resource was created."});
+  return Object.freeze({authorizedForPreflight:true,approvalId,ownerId,accountId,repositoryId,repositoryFullName:fullName,taskId,branchName:branch,baseRef:safeBaseRef,baseSha,planDigest,manifestDigest,scopes:Object.freeze([REQUIRED_SCOPE]),mode:"branch-creation-preflight-only",githubWritesEnabled:false,branchCreationEnabled:false,fileWritesEnabled:false,providerCallsEnabled:false,mergeEnabled:false,deploymentEnabled:false,notice:"The separate branch approval was consumed for preflight review only. No Git branch or other GitHub resource was created."});
  }
  return Object.freeze({authorize});
 }
