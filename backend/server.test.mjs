@@ -81,3 +81,25 @@ test("logout maps session revocation failures to a generic response without leak
   assert.equal(clearCookieCalls,1);
  });
 });
+
+
+test("authentication rate limiter exceptions fail closed for login, callback, and logout",async()=>{
+ let loginCalls=0,callbackCalls=0,logoutCalls=0,cleared=0;
+ const throwingLimiter=async()=>{throw Error("private rate limiter backend diagnostics");};
+ await withServer({oidcLoginFlow:{async beginLogin(){loginCalls++;},clearLoginStateCookie(){cleared++;}},isSecureRequest:()=>true,authRateLimiter:throwingLimiter},async base=>{
+  const r=await fetch(base+"/auth/login");
+  assert.equal(r.status,429);assert.deepEqual(await r.json(),{error:"rate_limited"});
+  assert.equal(loginCalls,0);
+ });
+ await withServer({oidcLoginFlow:{async completeLogin(){callbackCalls++;},clearLoginStateCookie(){cleared++;}},isSecureRequest:()=>true,authRateLimiter:throwingLimiter},async base=>{
+  const r=await fetch(base+"/auth/callback?state=s&code=c");
+  assert.equal(r.status,429);assert.deepEqual(await r.json(),{error:"rate_limited"});
+  assert.equal(callbackCalls,0);assert.equal(cleared,1);
+ });
+ await withServer({oidcLoginFlow:{async logout(){logoutCalls++;}},allowedOrigin:origin,isSecureRequest:()=>true,verifyCsrfToken:async()=>true,authRateLimiter:throwingLimiter},async base=>{
+  const r=await fetch(base+"/auth/logout",{method:"POST",headers:{Origin:origin}});
+  assert.equal(r.status,429);assert.deepEqual(await r.json(),{error:"rate_limited"});
+  assert.equal(logoutCalls,0);
+  assert.equal(r.headers.get("cache-control"),"no-store");
+ });
+});
