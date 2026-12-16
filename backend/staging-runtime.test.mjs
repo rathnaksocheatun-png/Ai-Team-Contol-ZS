@@ -180,10 +180,8 @@ test("shutdown before listen is safe and permanently closes the runtime lifecycl
 });
 
 test("concurrent shutdown calls share one graceful HTTP server close", async () => {
-  const runtime = await createStagingRuntime({ env: makeEnv({ PORT: "3458" }), ...dependencies() });
-  const listening = new Promise(resolve => runtime.server.once("listening", resolve));
-  runtime.listen();
-  await listening;
+  const runtime = await createStagingRuntime({ env: makeEnv(), ...dependencies() });
+  await new Promise(resolve => runtime.server.listen(0, "127.0.0.1", resolve));
   const first = runtime.close();
   const second = runtime.close();
   assert.equal(first, second);
