@@ -21,6 +21,9 @@ test("staging deployment requires reviewed runtime and isolated database readine
   assert.match(workflow, /vars\.STAGING_DATABASE_ISOLATED == 'true'/);
   assert.match(workflow, /test -f staging-runtime\.mjs/);
   assert.match(workflow, /test -f staging-runtime\.test\.mjs/);
+  assert.match(workflow, /test -f staging-server\.mjs/);
+  assert.match(workflow, /node --check staging-server\.mjs/);
+  assert.match(workflow, /p\.scripts\?\.start !== "node staging-server\.mjs"/);
   assert.match(workflow, /node --test staging-runtime\.test\.mjs/);
 });
 
