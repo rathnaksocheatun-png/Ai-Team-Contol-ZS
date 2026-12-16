@@ -55,7 +55,9 @@ export function reviewMigrationCatalog(migrations) {
     { file: "034_github_write_approvals.sql", prior: "005_github_app_installations.sql", object: "github_accounts" },
     { file: "034_github_write_approvals.sql", prior: "013_owner_consistency_constraints.sql", object: "github_accounts" },
     { file: "035_github_approval_confirmation_challenges.sql", prior: "034_github_write_approvals.sql", object: "github_write_approvals" },
-    { file: "035_github_approval_confirmation_challenges.sql", prior: "005_github_app_installations.sql", object: "github_accounts" }
+    { file: "035_github_approval_confirmation_challenges.sql", prior: "005_github_app_installations.sql", object: "github_accounts" },
+    { file: "037_immutable_github_task_change_plans.sql", prior: "007_execution_preflight_runs.sql", object: "tasks" },
+    { file: "037_immutable_github_task_change_plans.sql", prior: "005_github_app_installations.sql", object: "github_accounts" }
   ];
 
   const normalizeSql = value => value.replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim();
@@ -110,7 +112,11 @@ export function reviewMigrationCatalog(migrations) {
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "FOREIGN KEY (approval_id) REFERENCES github_write_approvals(id) ON DELETE CASCADE" },
     { file: "035_github_approval_confirmation_challenges.sql", fragment: "CHECK (expires_at <= approval_expires_at)" },
-    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CHECK ((consumed_at IS NULL AND approval_id IS NULL) OR (consumed_at IS NOT NULL AND approval_id IS NOT NULL))" }
+    { file: "035_github_approval_confirmation_challenges.sql", fragment: "CHECK ((consumed_at IS NULL AND approval_id IS NULL) OR (consumed_at IS NOT NULL AND approval_id IS NOT NULL))" },
+    { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TABLE github_task_change_plans" },
+    { file: "037_immutable_github_task_change_plans.sql", fragment: "FOREIGN KEY (task_id,user_id) REFERENCES tasks(id,user_id) ON DELETE CASCADE" },
+    { file: "037_immutable_github_task_change_plans.sql", fragment: "FOREIGN KEY (github_account_id,user_id) REFERENCES github_accounts(id,user_id) ON DELETE RESTRICT" },
+    { file: "037_immutable_github_task_change_plans.sql", fragment: "CREATE TRIGGER github_task_change_plans_immutable" }
   ];
   const schemaIssues = requiredSqlFragments.filter(item => {
     const source = entries.find(entry => entry.filename === item.file)?.sql ?? "";
