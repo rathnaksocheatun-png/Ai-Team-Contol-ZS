@@ -12,7 +12,7 @@ const review={taskId,accountId:account,repositoryId:"repo-1",baseRef:"main",base
 const challenge={challengeId,userId:owner,tokenHash:hash,review,createdAt:"2030-01-01T00:00:00.000Z",expiresAt:"2030-01-01T00:05:00.000Z"};
 const confirmation={challengeId,userId:owner,tokenHash:hash,confirmedAt:"2030-01-01T00:01:00.000Z"};
 
-function fixture({accountExists=true,taskExists=true,taskMatches=true,challengeExists=true,tokenHash=hash,expiresAt=challenge.expiresAt,approvalExpiresAt=review.expiresAt,consumed=false}={}){
+function fixture({accountExists=true,taskExists=true,taskMatches=true,challengeExists=true,tokenHash=hash,expiresAt=challenge.expiresAt,approvalExpiresAt=review.expiresAt,consumed=false,activeApproval=false}={}){
  const state={queries:[],released:0,committed:0,rolledBack:0,approval:null,challenge:challengeExists?{
   id:challengeId,user_id:owner,task_id:taskId,github_account_id:account,token_sha256:tokenHash,repository_id:review.repositoryId,
   base_ref:review.baseRef,base_sha:review.baseSha,plan_sha256:review.planDigest,manifest_sha256:review.manifestDigest,
@@ -26,6 +26,7 @@ function fixture({accountExists=true,taskExists=true,taskMatches=true,challengeE
   if(sql==="ROLLBACK"){state.rolledBack++;return{rowCount:0,rows:[]};}
   if(sql.includes("FROM github_accounts"))return{rowCount:accountExists?1:0,rows:accountExists?[{id:account}]:[]};
   if(sql.includes("FROM tasks WHERE id=$1 AND user_id=$2"))return{rowCount:taskExists&&taskMatches?1:0,rows:taskExists&&taskMatches?[{id:taskId}]:[]};
+  if(sql.includes("FROM github_write_approvals WHERE task_id="))return{rowCount:activeApproval?1:0,rows:activeApproval?[{id:approvalId}]:[]};
   if(sql.includes("FROM github_write_approval_confirmation_challenges WHERE id=")){const match=Boolean(state.challenge&&state.challenge.id===params[0]&&state.challenge.user_id===params[1]);return{rowCount:match?1:0,rows:match?[state.challenge]:[]};}
   if(sql.startsWith("INSERT INTO github_write_approval_confirmation_challenges"))return{rowCount:1,rows:[]};
   if(sql.startsWith("INSERT INTO github_write_approvals")){state.approval={id:params[0],user_id:params[1],task_id:params[2],github_account_id:params[3],repository_id:params[4],base_ref:params[5],base_sha:params[6],plan_sha256:params[7],manifest_sha256:params[8],scopes:params[9],status:"approved",created_at:params[10],expires_at:params[11]};return{rowCount:1,rows:[state.approval]};}
@@ -93,4 +94,12 @@ test("confirmation is owner-bound and rechecks task identity in the final atomic
  const f=fixture();assert.equal(await f.store.confirmAndCreateApproval({...confirmation,userId:"10000000-0000-4000-8000-000000000002"}),null);
  const lookup=f.state.queries.find(q=>q.sql.includes("FROM github_write_approval_confirmation_challenges WHERE id="));
  assert.deepEqual(lookup.params,[challengeId,"10000000-0000-4000-8000-000000000002"]);
+});
+
+
+test("does not create a second active approval for the same task",async()=>{
+ const f=fixture({activeApproval:true});
+ assert.equal(await f.store.confirmAndCreateApproval(confirmation),null);
+ assert.equal(f.state.queries.some(q=>q.sql.startsWith("INSERT INTO github_write_approvals")),false);
+ assert.equal(f.state.rolledBack,1);
 });
