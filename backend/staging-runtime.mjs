@@ -96,10 +96,11 @@ export async function createStagingRuntime({
   }
 
   // Verify the actual connected database, not merely the supplied URL label.
-  const databaseResult = await pool.query("SELECT current_database() AS database_name");
+  const databaseResult = await pool.query("SELECT current_database() AS database_name, ssl AS tls_enabled FROM pg_stat_ssl WHERE pid = pg_backend_pid()");
   if (databaseResult.rows?.length !== 1 ||
-      databaseResult.rows[0].database_name !== config.databaseName) {
-    throw new Error("Connected PostgreSQL database does not match the configured staging database.");
+      databaseResult.rows[0].database_name !== config.databaseName ||
+      databaseResult.rows[0].tls_enabled !== true) {
+    throw new Error("Connected PostgreSQL database must match the staging database and use TLS.");
   }
 
   const userStore = new PostgresUserStore({ pool });
