@@ -28,7 +28,8 @@ test("loads owner-scoped review, displays challenge manifest, and confirms only 
   throw new Error("Unexpected URL");
  };
  try{
-  mountGithubApprovalReview({root,taskId,onComplete:value=>{completed=value;}});
+  assert.equal(typeof root.replaceChildren,"function");
+  mountGithubApprovalReview({root,review:{taskId:"11111111-1111-4111-8111-111111111111"},onComplete:value=>{completed=value;}});
   const load=find(root,e=>e.tagName==="button"&&e.textContent==="Load server review");
   await load.click();
   assert.ok(textContent(root).includes("src/server-preview.js"));
