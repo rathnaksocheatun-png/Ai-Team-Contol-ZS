@@ -73,11 +73,16 @@ jobs:
       - name: Validate staging deployment configuration
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
           RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
         run: |
           set -euo pipefail
           if [[ -z "${RAILWAY_TOKEN}" ]]; then
             echo "::error::Missing RAILWAY_TOKEN in the railway-staging GitHub Environment."
+            exit 1
+          fi
+          if [[ -z "${RAILWAY_PROJECT_ID}" ]]; then
+            echo "::error::Missing RAILWAY_PROJECT_ID in the railway-staging GitHub Environment."
             exit 1
           fi
           if [[ -z "${RAILWAY_SERVICE_ID}" ]]; then
@@ -110,5 +115,6 @@ jobs:
         working-directory: backend
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
           RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
-        run: railway up --service "${RAILWAY_SERVICE_ID}" --environment staging --ci
+        run: railway up --project "${RAILWAY_PROJECT_ID}" --service "${RAILWAY_SERVICE_ID}" --environment staging --ci
