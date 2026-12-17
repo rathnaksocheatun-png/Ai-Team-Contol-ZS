@@ -51,7 +51,7 @@ Provider execution is still disabled in this release. Do not assume saving a key
 After configuration is reviewed, a maintainer can run the application in a staging environment and verify:
 
 - `GET /api/health` reports PostgreSQL and GitHub OAuth readiness.
-- GitHub login returns to the exact callback URL.
+- GitHub login starts through a session-bound CSRF-protected POST and returns to the exact callback URL.
 - The signed-in session rotates after authentication.
 - Linked accounts and their accessible repositories appear in the dashboard.
 - Provider keys can be saved/removed without being returned to the browser.
