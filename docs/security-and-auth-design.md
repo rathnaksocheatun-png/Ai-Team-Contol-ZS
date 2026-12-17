@@ -45,6 +45,8 @@ Status: security design baseline with a backend implementation in progress. Post
 - Never return ciphertext, plaintext, key material, or raw provider error bodies to the browser.
 - Provide explicit delete/rotate operations and audit metadata without logging secret values.
 - Provider calls are deliberately disabled in the HTTP API until authorization, encryption, durable per-user/provider quotas, cost ceilings, concurrency controls, timeouts, and audit logging have passed review. Provider keys may be saved encrypted, but the chat route currently returns 503.
+- Provider adapters use fixed HTTPS endpoints, validate model/prompt/key input, enforce a bounded request timeout, cap successful JSON responses at 1 MiB, and return sanitized provider errors. Provider execution remains disabled at the HTTP boundary until cost and audit gates are complete.
+
 
 ## Task execution controls
 
