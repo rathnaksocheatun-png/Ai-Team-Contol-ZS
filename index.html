@@ -3,53 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#080d0a">
+  <meta name="description" content="Secure multi-AI workspace for building and reviewing software projects.">
   <title>AI Team Control Center</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="shell">
-    <header>
-      <div>
-        <p class="eyebrow">MULTI-AI WORKSPACE</p>
-        <h1>AI Team Control Center</h1>
-        <p class="muted">Plan, coordinate and review GitHub work safely.</p>
-      </div>
-      <span class="pill">LOCAL PREVIEW</span>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span><b>AI TEAM</b><small>CONTROL CENTER</small></span></a>
+      <div class="system-state"><span class="pulse"></span><span id="system-status">Checking backend…</span></div>
     </header>
 
-    <section class="notice">
-      <strong>Starter preview only.</strong>
-      This page is not connected to GitHub or any AI provider. Credentials must only be handled by a secure backend.
+    <section class="hero">
+      <p class="eyebrow">MULTI-AGENT WORKSPACE</p>
+      <h1>One task. <span>Five AI minds.</span></h1>
+      <p class="muted">Coordinate, review and build with clear human control at every critical step.</p>
     </section>
 
-    <section class="panel">
-      <h2>GitHub target</h2>
-      <label>Account <select id="account"><option value="">Select account manually</option></select></label>
-      <label>Repository <input id="repo" placeholder="owner/repository"></label>
-      <p class="hint">For each run, choose the account and repository explicitly. This preview does not store accounts.</p>
-    </section>
+    <nav class="tabs" aria-label="Workspace sections">
+      <button class="tab active" data-tab="build" type="button">Build</button>
+      <button class="tab" data-tab="design" type="button">Design Slide</button>
+      <button class="tab" data-tab="train" type="button">Train AI</button>
+    </nav>
 
-    <section class="panel">
-      <h2>AI team</h2>
-      <div class="team">
-        <article><b>ChatGPT</b><span>Coordinator</span><i>Standby</i></article>
-        <article><b>Gemini</b><span>Research</span><i>Standby</i></article>
-        <article><b>Claude</b><span>Architecture &amp; Security</span><i>Standby</i></article>
-        <article><b>DeepSeek</b><span>Code &amp; Debugging</span><i>Standby</i></article>
+    <section class="view active" id="view-build">
+      <div class="layout">
+        <div class="main-column">
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Choose GitHub destination</h2></div><span class="tag">Manual selection</span></div>
+            <label>GitHub account<input id="account" autocomplete="off" placeholder="Enter or select connected account"></label>
+            <label>Repository<input id="repo" autocomplete="off" placeholder="owner/repository"></label>
+            <p class="hint">Account and repository must be selected explicitly for every task. GitHub login is not connected yet.</p>
+          </section>
+
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">02 / INSTRUCTIONS</p><h2>What should the team build?</h2></div><span class="tag">Build workflow</span></div>
+            <label>Task description<textarea id="task" rows="7" maxlength="8000" placeholder="Describe the website, app, mini app or bot. Include the features and expected result…"></textarea></label>
+            <div class="approval"><input id="approve" type="checkbox"><label for="approve">I approve sending this task for preflight validation and planning.</label></div>
+            <div class="actions"><button id="start" class="primary" type="button">Validate task <span>→</span></button><button id="stop" class="secondary" type="button">Cancel</button></div>
+            <p id="status" class="status" aria-live="polite">Ready. No AI jobs or GitHub operations are running.</p>
+          </section>
+        </div>
+
+        <aside class="side-column">
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">03 / AI SQUAD</p><h2>Five specialists</h2></div><span class="tag">Adapters pending</span></div>
+            <div id="provider-list" class="team">
+              <article><b>ChatGPT</b><span>Coordinator</span><i>Not connected</i></article>
+              <article><b>Claude</b><span>Architecture &amp; security</span><i>Not connected</i></article>
+              <article><b>Gemini</b><span>Research &amp; analysis</span><i>Not connected</i></article>
+              <article><b>DeepSeek</b><span>Code &amp; debugging</span><i>Not connected</i></article>
+              <article><b>Grok</b><span>Independent review</span><i>Not connected</i></article>
+            </div>
+            <p class="hint">Provider status is read from the backend. No API keys are requested or exposed in this preview.</p>
+          </section>
+          <section class="panel guard">
+            <p class="eyebrow">SAFETY GATE</p>
+            <h2>Human control stays on.</h2>
+            <ul><li>Plan approval before execution</li><li>Explicit account and repository</li><li>Pull request only</li><li>No automatic merge or deployment</li></ul>
+          </section>
+        </aside>
       </div>
     </section>
 
-    <section class="panel">
-      <h2>Task request</h2>
-      <label>Describe the work<textarea id="task" rows="5" placeholder="Describe one task for the AI team..."></textarea></label>
-      <label class="check"><input id="approve" type="checkbox"> I approve the complete task plan before execution.</label>
-      <button id="start" type="button">Prepare task (preview only)</button>
-      <button id="stop" class="secondary" type="button">Stop / cancel (preview only)</button>
-      <p id="status" class="status" aria-live="polite">Standby — no AI jobs are running.</p>
+    <section class="view" id="view-design">
+      <section class="panel">
+        <p class="eyebrow">DESIGN WORKFLOW</p><h2>Redesign a slide deck</h2>
+        <p class="muted">Upload a PDF or presentation and describe the visual direction. File processing is not connected yet; this panel is a UI preview only.</p>
+        <label>Presentation file<input id="slide-file" type="file" accept=".pdf,.ppt,.pptx"></label>
+        <label>Design instructions<textarea rows="5" placeholder="Describe the style, animation and layout. Preserve all original text and data…"></textarea></label>
+        <p class="status">Slide upload and rendering are not enabled yet.</p>
+      </section>
     </section>
 
-    <footer>Human approval is required for merge and deployment. This tool never deploys automatically.</footer>
+    <section class="view" id="view-train">
+      <section class="panel">
+        <p class="eyebrow">PERSONAL KNOWLEDGE</p><h2>Train your AI workspace</h2>
+        <p class="muted">Personal training content will be private to its owner. Admin-only training content will never be exposed to normal users. Storage and access controls are not connected yet.</p>
+        <label>Private notes<textarea rows="6" placeholder="Add project conventions, preferred architecture or coding standards…"></textarea></label>
+        <p class="status">Private training storage is not enabled yet.</p>
+      </section>
+    </section>
+
+    <footer><span>AI TEAM CONTROL CENTER</span><span>Secure preview · No execution · No deployment</span></footer>
   </main>
   <script src="app.js"></script>
 </body>
