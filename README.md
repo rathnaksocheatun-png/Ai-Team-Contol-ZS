@@ -5,17 +5,17 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 ## Current implementation
 
 - Dark/green workspace dashboard served by the Node.js backend at the same origin.
-- Build, Design Slide, and Train AI tabs. Build task preflight is connected; Design Slide processing and Train AI persistence are preview-only.
+- Build, Design Slide, and Train AI tabs. Build task preflight is connected; Design Slide processing remains preview-only; private Train AI notes have owner-scoped PostgreSQL persistence and UI controls.
 - Node.js 22 backend using built-in modules only.
 - Security headers, same-origin checks, bounded JSON request bodies, no-store API responses, health and provider catalog endpoints.
 - Task preflight validates the explicitly selected GitHub account, repository, task description, and submission approval. It does not execute the task.
-- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. All providers remain disconnected and no AI API calls are made.
-- AES-256-GCM provider-secret envelope primitive with random nonces and owner/provider/credential-bound authenticated data. Not wired to persistence.
+- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. Authenticated owners can save/remove provider API keys through encrypted server-side storage. Provider adapters are implemented and unit-tested, but execution is deliberately disabled until durable quotas, cost limits, concurrency controls, and audit logging are complete.
+- AES-256-GCM provider-secret envelope with random nonces and owner/provider/credential-bound authenticated data, wired to the PostgreSQL provider credential store.
 - Deterministic task approval digest bound to owner, selected GitHub account, repository, task ID/version, and canonical plan. This is not itself a stored approval record.
 - Explicit task lifecycle transition rules with an approval gate before execution.
-- Secure/HttpOnly/SameSite cookie, session-bound CSRF, session lifecycle, OAuth state, PKCE, nonce, and one-time OAuth transaction primitives.
+- Secure/HttpOnly/SameSite cookies, session-bound CSRF, session lifecycle, OAuth state/PKCE/nonce, one-time OAuth transaction storage, GitHub OAuth callback, account linking, repository listing, and logout routes. Live auth remains disabled until deployment secrets and PostgreSQL are configured.
 - OAuth transaction consumption requires atomic session-bound compare-and-delete; wrong-session callbacks cannot consume another browser's transaction. Session rotation requires atomic owner-bound consume, preventing concurrent rotations from creating multiple successor sessions.
-- Tests for HTTP behavior, account-bound preflight, task transitions, provider metadata, migration integrity, and security primitives.
+- Tests for HTTP behavior, auth callback/session binding, account-scoped repository listing, CSRF logout, encrypted provider credential storage, private training, task transitions, provider adapters, migration integrity, and security primitives.
 - GitHub Actions runs syntax checks and tests for pull requests, with manual workflow dispatch also available.
 - Security design and release gates: [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
 
@@ -43,6 +43,11 @@ Available endpoints:
 - `GET /api/health` — service status.
 - `GET /api/providers` — provider metadata and connection state.
 - `POST /api/tasks/validate` — validates a task request only.
+- `GET /auth/github/start` and `GET /auth/github/callback` — GitHub OAuth/PKCE flow when configured.
+- `GET /api/me` and `GET /api/github/repos?accountId=...` — signed-in identity and explicit repository selection.
+- `POST`/`DELETE /api/providers/:provider/credential` — encrypted owner-scoped provider key management.
+- `GET`/`POST /api/training/notes` and `DELETE /api/training/notes/:id` — private owner-scoped training notes.
+- `POST /api/providers/:provider/chat` — intentionally disabled pending cost and audit controls.
 
 Example preflight JSON:
 
