@@ -9,6 +9,26 @@ function required(value, name) {
   return value.trim();
 }
 
+function validateCallbackUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new TypeError("GITHUB_APP_CALLBACK_URL must be an absolute HTTPS URL.");
+  }
+  const localHttp = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !localHttp) || url.username || url.password || url.hash) {
+    throw new TypeError("GITHUB_APP_CALLBACK_URL must use HTTPS and cannot contain credentials or a fragment.");
+  }
+  return url.toString();
+}
+
+function validateOwnerId(ownerId) {
+  if (typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256) {
+    throw new TypeError("A valid signed-in application owner is required.");
+  }
+}
+
 function encryptedToken(token, key, ownerId, accountId, kind) {
   if (typeof token !== "string" || !token) return null;
   return encryptProviderSecret({
@@ -23,8 +43,8 @@ function encryptedToken(token, key, ownerId, accountId, kind) {
 export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, transactions, sessions, identities, encryptionKey, fetchImpl = fetch, now = Date.now }) {
   const configuredClientId = required(clientId, "GITHUB_APP_CLIENT_ID");
   const configuredClientSecret = required(clientSecret, "GITHUB_APP_CLIENT_SECRET");
-  const configuredCallbackUrl = required(callbackUrl, "GITHUB_APP_CALLBACK_URL");
-  if (!transactions || !sessions || !identities || typeof fetchImpl !== "function") {
+  const configuredCallbackUrl = validateCallbackUrl(required(callbackUrl, "GITHUB_APP_CALLBACK_URL"));
+  if (!transactions || typeof transactions.begin !== "function" || typeof transactions.consume !== "function" ||\n      !sessions || typeof sessions.get !== "function" || typeof sessions.rotate !== "function" ||\n      !identities || typeof identities.upsert !== "function" || typeof identities.get !== "function" ||\n      typeof identities.list !== "function" || typeof fetchImpl !== "function") {
     throw new TypeError("OAuth transaction, session, identity stores, and fetch are required.");
   }
   if (!Buffer.isBuffer(encryptionKey) || encryptionKey.length !== 32) {
@@ -87,6 +107,11 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
 
   return Object.freeze({
     async begin({ sessionId, intentOwnerId = null }) {
+      const activeSession = await sessions.get({ sessionId });
+      if (!activeSession) throw new Error("A valid browser session is required to start GitHub authorization.");
+      if (intentOwnerId !== null && intentOwnerId !== activeSession.ownerId) {
+        throw new Error("The account-link request does not match the signed-in owner.");
+      }
       const transaction = await transactions.begin({ sessionId, intentOwnerId });
       const url = new URL(AUTHORIZE_URL);
       url.searchParams.set("client_id", configuredClientId);
@@ -98,8 +123,13 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
     },
 
     async complete({ code, state, sessionId, sessionOwnerId }) {
+      validateOwnerId(sessionOwnerId);
       if (typeof code !== "string" || code.length < 1 || code.length > 2048) {
         throw new TypeError("A valid GitHub authorization code is required.");
+      }
+      const activeSession = await sessions.get({ sessionId });
+      if (!activeSession || activeSession.ownerId !== sessionOwnerId) {
+        throw new Error("The signed-in session is no longer valid.");
       }
       const transaction = await transactions.consume({ returnedState: state, sessionId });
       if (!transaction) throw new Error("GitHub authorization state is invalid, expired, or already used.");
@@ -123,7 +153,7 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
         signal: AbortSignal.timeout(10_000)
       });
       const profile = await profileResponse.json().catch(() => ({}));
-      if (!profileResponse.ok || !Number.isSafeInteger(profile.id) || typeof profile.login !== "string") {
+      if (!profileResponse.ok || !Number.isSafeInteger(profile.id) || profile.id < 1 ||\n          typeof profile.login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(profile.login)) {
         throw new Error("GitHub profile verification failed.");
       }
 
