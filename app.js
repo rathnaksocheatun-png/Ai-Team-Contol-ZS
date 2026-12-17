@@ -338,6 +338,30 @@ async function loadBackendStatus() {
   }
 }
 
+connectLink.addEventListener("click", async () => {
+  if (!csrfToken) {
+    await loadBackendStatus();
+  }
+  if (!csrfToken) {
+    statusEl.textContent = "GitHub authentication is not configured yet.";
+    return;
+  }
+  connectLink.disabled = true;
+  try {
+    const response = await fetch("/auth/github/start", {
+      method: "POST",
+      headers: { "x-csrf-token": csrfToken, accept: "application/json" }
+    });
+    const result = await response.json();
+    if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Unable to start GitHub authorization.");
+    location.assign(result.url);
+  } catch (error) {
+    statusEl.textContent = error.message || "Unable to start GitHub authorization.";
+  } finally {
+    connectLink.disabled = false;
+  }
+});
+
 accountSelect.addEventListener("change", () => { taskIdempotencyKey = null; loadRepositories(); });
 repoSelect.addEventListener("change", () => { taskIdempotencyKey = null; });
 document.querySelector("#task").addEventListener("input", () => { taskIdempotencyKey = null; });
