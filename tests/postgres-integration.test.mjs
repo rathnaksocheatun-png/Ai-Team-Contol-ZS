@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createConfiguredPostgresPool, ensurePostgresSchema } from "../backend/storage/postgres.mjs";
 import { createPostgresTaskStore } from "../backend/storage/postgres-task-store.mjs";
+import { createPostgresPlanningQueue } from "../backend/storage/postgres-planning-queue.mjs";
 
 const connectionString = process.env.AITCC_TEST_DATABASE_URL;
 
@@ -53,6 +54,34 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
 
     const cancelled = await store.cancel({ ownerId, taskId: created.id });
     assert.equal(cancelled.status, "cancelled");
+
+    const queue = createPostgresPlanningQueue({ pool, leaseMs: 30_000, maxAttempts: 3 });
+    const queuedForPlanning = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/planner",
+      description: "Verify durable planner lease recovery.",
+      idempotencyKey: randomUUID()
+    });
+    const claim = await queue.claimNext({ workerId: randomUUID() });
+    assert.equal(claim.id, queuedForPlanning.id);
+    assert.equal(claim.status, "planning");
+    assert.equal(claim.planningAttempts, 1);
+    const planned = await queue.savePlan({
+      ownerId,
+      taskId: claim.id,
+      leaseToken: claim.leaseToken,
+      plan: { summary: "Prepared for review", steps: ["analyze", "propose"] }
+    });
+    assert.equal(planned.status, "awaiting_approval");
+    assert.match(planned.approvalDigest, /^[a-f0-9]{64}$/);
+    assert.equal(await queue.savePlan({
+      ownerId,
+      taskId: claim.id,
+      leaseToken: claim.leaseToken,
+      plan: { summary: "Stale worker", steps: [] }
+    }), null);
 
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
