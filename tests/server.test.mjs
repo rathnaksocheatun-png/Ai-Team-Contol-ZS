@@ -213,3 +213,77 @@ test("keeps provider execution disabled even when a key is stored", async t => {
   assert.equal(response.status, 503);
   assert.equal(invoked, false);
 });
+
+test("queues an approved task only for a linked account and accessible repository", async t => {
+  const f = authenticatedFixtures();
+  const tasks = new Map();
+  const taskStore = {
+    async create(row) {
+      const task = {
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        ownerId: row.ownerId,
+        githubAccountId: row.githubAccountId,
+        repository: row.repository,
+        description: row.description,
+        status: "queued",
+        createdAt: new Date()
+      };
+      tasks.set(task.id, task);
+      return task;
+    },
+    async list(ownerId) { return [...tasks.values()].filter(task => task.ownerId === ownerId); },
+    async get(ownerId, id) { const task = tasks.get(id); return task?.ownerId === ownerId ? task : null; },
+    async cancel({ ownerId, taskId }) {
+      const task = await this.get(ownerId, taskId);
+      if (!task) return null;
+      task.status = "cancelled";
+      return task;
+    }
+  };
+  const githubOAuth = {
+    async listAccounts() { return [{ account_id: "12345", login: "sample-user" }]; },
+    async listRepositories() { return [{ fullName: "org/project", permissions: { push: false } }]; }
+  };
+  const server = createServer({
+    sessionService: f.sessionService,
+    githubOAuth,
+    taskStore
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const queued = await fetch(base + "/api/tasks", {
+    method: "POST",
+    headers: { cookie: f.cookie, "x-csrf-token": "csrf-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      account: "sample-user",
+      accountId: "12345",
+      repository: "org/project",
+      task: "Prepare a website plan.",
+      approved: true
+    })
+  });
+  const result = await queued.json();
+  assert.equal(queued.status, 202);
+  assert.equal(result.task.status, "queued");
+  assert.match(result.message, /No AI provider call/);
+  const listed = await fetch(base + "/api/tasks", { headers: { cookie: f.cookie } });
+  assert.equal((await listed.json()).tasks.length, 1);
+});
+
+test("rejects task queue submissions without CSRF approval", async t => {
+  const f = authenticatedFixtures();
+  const server = createServer({
+    sessionService: f.sessionService,
+    githubOAuth: { async listAccounts() { return []; }, async listRepositories() { return []; } },
+    taskStore: { async create() { throw new Error("must not create"); } }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch("http://127.0.0.1:" + server.address().port + "/api/tasks", {
+    method: "POST",
+    headers: { cookie: f.cookie, "content-type": "application/json" },
+    body: JSON.stringify({ account: "sample-user", accountId: "12345", repository: "org/project", task: "Task", approved: true })
+  });
+  assert.equal(response.status, 403);
+});
