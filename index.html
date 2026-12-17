@@ -41,8 +41,12 @@
             <div class="section-heading"><div><p class="eyebrow">02 / INSTRUCTIONS</p><h2>What should the team build?</h2></div><span class="tag">Build workflow</span></div>
             <label>Task description<textarea id="task" rows="7" maxlength="8000" placeholder="Describe the website, app, mini app or bot. Include the features and expected result…"></textarea></label>
             <div class="approval"><input id="approve" type="checkbox"><label for="approve">I approve sending this task for preflight validation and planning.</label></div>
-            <div class="actions"><button id="start" class="primary" type="button">Validate task <span>→</span></button><button id="stop" class="secondary" type="button">Cancel</button></div>
+            <div class="actions"><button id="start" class="primary" type="button">Queue task <span>→</span></button><button id="stop" class="secondary" type="button">Clear form</button></div>
             <p id="status" class="status" aria-live="polite">Ready. No AI jobs or GitHub operations are running.</p>
+          </section>
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">03 / TASK QUEUE</p><h2>Recent tasks</h2></div><span class="tag">Persistent history</span></div>
+            <div id="task-list" class="task-list" aria-live="polite"><p class="hint">Sign in and configure PostgreSQL to save tasks.</p></div>
           </section>
         </div>
 
