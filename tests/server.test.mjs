@@ -287,3 +287,24 @@ test("rejects task queue submissions without CSRF approval", async t => {
   });
   assert.equal(response.status, 403);
 });
+
+
+test("rate-limits repeated authenticated provider credential writes", async t => {
+  const f = authenticatedFixtures();
+  const server = createServer({
+    sessionService: f.sessionService,
+    credentialStore: f.credentialStore,
+    encryptionKey: f.key,
+    rateLimiter: { async consume() { return { allowed: false, retryAfterMs: 60_000 }; } }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch("http://127.0.0.1:" + server.address().port + "/api/providers/openai/credential", {
+    method: "POST",
+    headers: { cookie: f.cookie, "x-csrf-token": "csrf-token", "content-type": "application/json" },
+    body: JSON.stringify({ apiKey: "sk-test-provider-secret" })
+  });
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "60");
+  assert.equal(f.credentials.size, 0);
+});
