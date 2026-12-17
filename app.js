@@ -417,7 +417,10 @@ document.querySelector("#start").addEventListener("click", async () => {
 });
 
 document.querySelector("#stop").addEventListener("click", () => {
-  statusEl.textContent = "Cancelled. No background jobs exist in this preview.";
+  document.querySelector("#task").value = "";
+  document.querySelector("#approve").checked = false;
+  taskIdempotencyKey = null;
+  statusEl.textContent = "Task form cleared. Saved tasks remain in your queue.";
 });
 
 const authResult = new URLSearchParams(location.search).get("auth");
