@@ -272,7 +272,7 @@ async function saveTrainingNote() {
 }
 
 async function removeTrainingNote(noteId, button) {
-  if (!csrfToken) return;
+  if (!isAuthenticated || !csrfToken) return;
   button.disabled = true;
   try {
     const response = await fetch("/api/training/notes/" + encodeURIComponent(noteId), {
