@@ -1,0 +1,230 @@
+const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/;
+
+function assertNamespace(namespace) {
+  if (typeof namespace !== "string" || !IDENTIFIER.test(namespace)) {
+    throw new TypeError("Storage namespace must be a lowercase SQL-safe identifier.");
+  }
+}
+
+export async function ensurePostgresSchema(pool) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_ephemeral_records (
+      record_key text PRIMARY KEY,
+      payload jsonb NOT NULL,
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS aitcc_ephemeral_records_expiry_idx ON aitcc_ephemeral_records (expires_at)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_github_identities (
+      owner_id text NOT NULL,
+      account_id text NOT NULL,
+      login text NOT NULL,
+      display_name text,
+      avatar_url text,
+      encrypted_access_token jsonb NOT NULL,
+      token_expires_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (owner_id, account_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_provider_credentials (
+      owner_id text NOT NULL,
+      provider_id text NOT NULL,
+      credential_id text NOT NULL,
+      encrypted_secret jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (owner_id, provider_id, credential_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_private_training (
+      owner_id text NOT NULL,
+      note_id text NOT NULL,
+      title text NOT NULL,
+      content text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (owner_id, note_id)
+    )
+  `);
+}
+
+export function createPostgresStorage({ pool, namespace }) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  assertNamespace(namespace);
+  const keyFor = key => namespace + ":" + key;
+
+  return Object.freeze({
+    async putIfAbsent(key, value, ttlMs) {
+      if (typeof key !== "string" || !Number.isSafeInteger(ttlMs) || ttlMs < 1) {
+        throw new TypeError("A key and positive integer TTL are required.");
+      }
+      const result = await pool.query(
+        "INSERT INTO aitcc_ephemeral_records (record_key, payload, expires_at) VALUES ($1, $2::jsonb, now() + ($3::double precision * interval '1 millisecond')) ON CONFLICT (record_key) DO NOTHING RETURNING record_key",
+        [keyFor(key), JSON.stringify(value), ttlMs]
+      );
+      return result.rowCount === 1;
+    },
+
+    async get(key) {
+      const result = await pool.query(
+        "SELECT payload FROM aitcc_ephemeral_records WHERE record_key = $1 AND expires_at > now()",
+        [keyFor(key)]
+      );
+      return result.rows[0]?.payload ?? null;
+    },
+
+    async take(key) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND expires_at > now() RETURNING payload",
+        [keyFor(key)]
+      );
+      return result.rows[0]?.payload ?? null;
+    },
+
+    async takeIfSession(key, sessionId) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'sessionId' = $2 AND expires_at > now() RETURNING payload",
+        [keyFor(key), sessionId]
+      );
+      return result.rows[0]?.payload ?? null;
+    },
+
+    async takeIfOwner(key, ownerId) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'ownerId' = $2 AND expires_at > now() RETURNING payload",
+        [keyFor(key), ownerId]
+      );
+      return result.rows[0]?.payload ?? null;
+    }
+  });
+}
+
+export async function createConfiguredPostgresPool({ connectionString = process.env.DATABASE_URL } = {}) {
+  if (typeof connectionString !== "string" || !connectionString.trim()) {
+    throw new Error("DATABASE_URL is required for persistent storage.");
+  }
+  const { Pool } = await import("pg");
+  const pool = new Pool({
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    ssl: process.env.DATABASE_SSL === "disable" ? false : { rejectUnauthorized: true }
+  });
+  await pool.query("SELECT 1");
+  return pool;
+}
+
+export function createGitHubIdentityStore({ pool }) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  return Object.freeze({
+    async upsert({ ownerId, accountId, login, displayName = null, avatarUrl = null, encryptedAccessToken, tokenExpiresAt = null }) {
+      await pool.query(
+        `INSERT INTO aitcc_github_identities
+          (owner_id, account_id, login, display_name, avatar_url, encrypted_access_token, token_expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+         ON CONFLICT (owner_id, account_id) DO UPDATE SET
+          login = EXCLUDED.login,
+          display_name = EXCLUDED.display_name,
+          avatar_url = EXCLUDED.avatar_url,
+          encrypted_access_token = EXCLUDED.encrypted_access_token,
+          token_expires_at = EXCLUDED.token_expires_at,
+          updated_at = now()`,
+        [ownerId, String(accountId), login, displayName, avatarUrl, JSON.stringify(encryptedAccessToken), tokenExpiresAt]
+      );
+    },
+    async list(ownerId) {
+      const result = await pool.query(
+        "SELECT account_id, login, display_name, avatar_url, token_expires_at FROM aitcc_github_identities WHERE owner_id = $1 ORDER BY login",
+        [ownerId]
+      );
+      return result.rows;
+    },
+    async get(ownerId, accountId) {
+      const result = await pool.query(
+        "SELECT account_id, login, display_name, avatar_url, encrypted_access_token, token_expires_at FROM aitcc_github_identities WHERE owner_id = $1 AND account_id = $2",
+        [ownerId, String(accountId)]
+      );
+      return result.rows[0] ?? null;
+    },
+    async remove(ownerId, accountId) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_github_identities WHERE owner_id = $1 AND account_id = $2 RETURNING account_id",
+        [ownerId, String(accountId)]
+      );
+      return result.rowCount === 1;
+    }
+  });
+}
+
+export function createProviderCredentialStore({ pool }) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  return Object.freeze({
+    async upsert({ ownerId, providerId, credentialId, envelope }) {
+      await pool.query(
+        `INSERT INTO aitcc_provider_credentials (owner_id, provider_id, credential_id, encrypted_secret)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (owner_id, provider_id, credential_id) DO UPDATE SET
+          encrypted_secret = EXCLUDED.encrypted_secret, updated_at = now()`,
+        [ownerId, providerId, credentialId, JSON.stringify(envelope)]
+      );
+    },
+    async get(ownerId, providerId, credentialId) {
+      const result = await pool.query(
+        "SELECT encrypted_secret FROM aitcc_provider_credentials WHERE owner_id = $1 AND provider_id = $2 AND credential_id = $3",
+        [ownerId, providerId, credentialId]
+      );
+      return result.rows[0]?.encrypted_secret ?? null;
+    },
+    async list(ownerId) {
+      const result = await pool.query(
+        "SELECT provider_id, credential_id, created_at, updated_at FROM aitcc_provider_credentials WHERE owner_id = $1 ORDER BY provider_id, credential_id",
+        [ownerId]
+      );
+      return result.rows;
+    },
+    async remove(ownerId, providerId, credentialId) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_provider_credentials WHERE owner_id = $1 AND provider_id = $2 AND credential_id = $3 RETURNING credential_id",
+        [ownerId, providerId, credentialId]
+      );
+      return result.rowCount === 1;
+    }
+  });
+}
+
+export function createPrivateTrainingStore({ pool }) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  return Object.freeze({
+    async upsert({ ownerId, noteId, title, content }) {
+      await pool.query(
+        `INSERT INTO aitcc_private_training (owner_id, note_id, title, content)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (owner_id, note_id) DO UPDATE SET
+          title = EXCLUDED.title, content = EXCLUDED.content, updated_at = now()`,
+        [ownerId, noteId, title, content]
+      );
+    },
+    async list(ownerId) {
+      const result = await pool.query(
+        "SELECT note_id, title, content, created_at, updated_at FROM aitcc_private_training WHERE owner_id = $1 ORDER BY updated_at DESC",
+        [ownerId]
+      );
+      return result.rows;
+    },
+    async remove(ownerId, noteId) {
+      const result = await pool.query(
+        "DELETE FROM aitcc_private_training WHERE owner_id = $1 AND note_id = $2 RETURNING note_id",
+        [ownerId, noteId]
+      );
+      return result.rowCount === 1;
+    }
+  });
+}
