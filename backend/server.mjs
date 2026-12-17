@@ -473,8 +473,15 @@ async function createProductionServices() {
     services.encryptionKey = key;
     services.credentialStore = createProviderCredentialStore({ pool });
   }
-  if (process.env.GITHUB_APP_CLIENT_ID && process.env.GITHUB_APP_CLIENT_SECRET &&
-      process.env.GITHUB_APP_CALLBACK_URL && services.encryptionKey) {
+  const githubConfig = [
+    process.env.GITHUB_APP_CLIENT_ID,
+    process.env.GITHUB_APP_CLIENT_SECRET,
+    process.env.GITHUB_APP_CALLBACK_URL
+  ];
+  if (githubConfig.some(Boolean) && (!githubConfig.every(Boolean) || !services.encryptionKey)) {
+    throw new Error("GitHub OAuth requires client ID, client secret, callback URL, and CREDENTIAL_ENCRYPTION_KEY.");
+  }
+  if (githubConfig.every(Boolean) && services.encryptionKey) {
     const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
     const transactions = createOAuthTransactionService({
       storage: createPostgresStorage({ pool, namespace: "oauth" })
