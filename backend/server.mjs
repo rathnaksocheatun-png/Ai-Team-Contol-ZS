@@ -1,6 +1,8 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { randomBytes } from "node:crypto";
+import { readSessionCookie } from "./security/session-csrf.mjs";
 import { validateTaskRequest } from "./task-validation.mjs";
 import { getProviderCatalog } from "./providers/catalog.mjs";
 
@@ -53,7 +55,7 @@ async function readJson(request) {
   }
 }
 
-export function createServer() {
+export function createServer({ sessionService = null, githubOAuth = null } = {}) {
   return createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
 
@@ -75,6 +77,139 @@ export function createServer() {
       } catch {
         sendJson(response, 500, { error: "Unable to load the application asset." });
       }
+      return;
+    }
+
+
+    if (request.method === "GET" && url.pathname === "/auth/github/start") {
+      if (!sessionService || !githubOAuth) {
+        sendJson(response, 503, { error: "Authentication is not configured. Set PostgreSQL and GitHub App secrets first." });
+        return;
+      }
+      try {
+        let sessionId = readSessionCookie(request.headers.cookie);
+        let session = sessionId ? await sessionService.get({ sessionId }) : null;
+        const headers = {};
+        if (!session) {
+          const issued = await sessionService.create("anonymous:" + randomBytes(18).toString("hex"));
+          sessionId = issued.sessionId;
+          session = await sessionService.get({ sessionId });
+          headers["set-cookie"] = issued.cookie;
+        }
+        const intentOwnerId = session.ownerId.startsWith("anonymous:") ? null : session.ownerId;
+        const authorization = await githubOAuth.begin({ sessionId, intentOwnerId });
+        response.writeHead(302, { ...headers, location: authorization.url, "cache-control": "no-store" });
+        response.end();
+      } catch {
+        sendJson(response, 503, { error: "Unable to start GitHub authorization." });
+      }
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/auth/github/callback") {
+      if (!sessionService || !githubOAuth) {
+        sendJson(response, 503, { error: "Authentication is not configured." });
+        return;
+      }
+      if (url.searchParams.has("error")) {
+        response.writeHead(303, { location: "/?auth=denied", "cache-control": "no-store" });
+        response.end();
+        return;
+      }
+      try {
+        const sessionId = readSessionCookie(request.headers.cookie);
+        const session = sessionId ? await sessionService.get({ sessionId }) : null;
+        if (!session) throw new Error("The initiating browser session has expired.");
+        const completed = await githubOAuth.complete({
+          code: url.searchParams.get("code"),
+          state: url.searchParams.get("state"),
+          sessionId,
+          sessionOwnerId: session.ownerId
+        });
+        response.writeHead(303, {
+          "set-cookie": completed.session.cookie,
+          location: "/?auth=connected",
+          "cache-control": "no-store"
+        });
+        response.end();
+      } catch {
+        response.writeHead(303, { location: "/?auth=failed", "cache-control": "no-store" });
+        response.end();
+      }
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/me") {
+      if (!sessionService) {
+        sendJson(response, 200, { authenticated: false });
+        return;
+      }
+      const sessionId = readSessionCookie(request.headers.cookie);
+      const session = sessionId ? await sessionService.get({ sessionId }) : null;
+      if (!session || session.ownerId.startsWith("anonymous:")) {
+        sendJson(response, 200, { authenticated: false });
+        return;
+      }
+      sendJson(response, 200, {
+        authenticated: true,
+        ownerId: session.ownerId,
+        csrfToken: session.csrfToken,
+        accounts: githubOAuth ? await githubOAuth.listAccounts(session.ownerId) : []
+      });
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/github/repos") {
+      if (!sessionService || !githubOAuth) {
+        sendJson(response, 503, { error: "GitHub integration is not configured." });
+        return;
+      }
+      const sessionId = readSessionCookie(request.headers.cookie);
+      const session = sessionId ? await sessionService.get({ sessionId }) : null;
+      if (!session || session.ownerId.startsWith("anonymous:")) {
+        sendJson(response, 401, { error: "Sign in first." });
+        return;
+      }
+      const accountId = url.searchParams.get("accountId");
+      if (!accountId || !/^\\d{1,20}$/.test(accountId)) {
+        sendJson(response, 400, { error: "Select a linked GitHub account." });
+        return;
+      }
+      try {
+        sendJson(response, 200, {
+          repositories: await githubOAuth.listRepositories({ ownerId: session.ownerId, accountId })
+        });
+      } catch {
+        sendJson(response, 502, { error: "Unable to load repositories for the selected account." });
+      }
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/auth/logout") {
+      if (!sessionService) {
+        sendJson(response, 503, { error: "Authentication is not configured." });
+        return;
+      }
+      const sessionId = readSessionCookie(request.headers.cookie);
+      if (!sessionId) {
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+      const session = await sessionService.get({ sessionId });
+      if (!session || !await sessionService.verifyCsrf({
+        sessionId,
+        suppliedToken: request.headers["x-csrf-token"]
+      })) {
+        sendJson(response, 403, { error: "A valid session and CSRF token are required." });
+        return;
+      }
+      await sessionService.revoke({ sessionId });
+      response.writeHead(204, {
+        "set-cookie": sessionService.logoutCookie(),
+        "cache-control": "no-store"
+      });
+      response.end();
       return;
     }
 
@@ -121,13 +256,47 @@ export function createServer() {
   });
 }
 
+
+async function createProductionServices() {
+  if (!process.env.DATABASE_URL || !process.env.GITHUB_APP_CLIENT_ID ||
+      !process.env.GITHUB_APP_CLIENT_SECRET || !process.env.GITHUB_APP_CALLBACK_URL ||
+      !process.env.CREDENTIAL_ENCRYPTION_KEY) return {};
+  const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
+  if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
+    throw new Error("CREDENTIAL_ENCRYPTION_KEY must be canonical base64 for exactly 32 random bytes.");
+  }
+  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore } = await import("./storage/postgres.mjs");
+  const { createSessionService } = await import("./security/session-service.mjs");
+  const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
+  const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
+  const pool = await createConfiguredPostgresPool();
+  await ensurePostgresSchema(pool);
+  const sessionService = createSessionService({
+    storage: createPostgresStorage({ pool, namespace: "session" })
+  });
+  const transactions = createOAuthTransactionService({
+    storage: createPostgresStorage({ pool, namespace: "oauth" })
+  });
+  const githubOAuth = createGitHubAppOAuth({
+    clientId: process.env.GITHUB_APP_CLIENT_ID,
+    clientSecret: process.env.GITHUB_APP_CLIENT_SECRET,
+    callbackUrl: process.env.GITHUB_APP_CALLBACK_URL,
+    transactions,
+    sessions: sessionService,
+    identities: createGitHubIdentityStore({ pool }),
+    encryptionKey: key
+  });
+  return { sessionService, githubOAuth, pool };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const host = process.env.HOST || "127.0.0.1";
   const port = Number.parseInt(process.env.PORT || "3000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("PORT must be an integer between 1 and 65535.");
   }
-  createServer().listen(port, host, () => {
+  const services = await createProductionServices();
+  createServer(services).listen(port, host, () => {
     process.stdout.write(`AI Team Control Center listening on http://${host}:${port}\n`);
   });
 }
