@@ -1,0 +1,78 @@
+# Security and Authentication Design
+
+Status: design baseline only. No OAuth provider, persistent session store, credential vault, or task execution endpoint is enabled by this document.
+
+## Protected assets
+
+- GitHub App installation and user access tokens.
+- AI provider API credentials for OpenAI, Anthropic, Google, DeepSeek, and xAI.
+- User identity, connected GitHub accounts, repository selections, and task history.
+- User-uploaded source files and generated artifacts.
+- Approval records, task logs, and audit events.
+
+## Trust boundaries
+
+1. Browser to application backend: browser input is untrusted. The browser must never receive provider API keys, GitHub access tokens, encryption keys, or privileged installation credentials.
+2. Backend to GitHub: use a GitHub App with the narrowest practical repository permissions. Bind every operation to the signed-in user, selected installation/account, and explicitly selected repository.
+3. Backend to AI providers: call only fixed provider endpoints through server-side adapters. Never accept an arbitrary URL from a task prompt as a provider endpoint.
+4. Worker to source code: treat repositories, archives, uploaded files, build scripts, and model-generated code as hostile input. Do not execute them in the web process.
+5. Persistent store to application: enforce owner IDs and foreign-key consistency at the data layer, not only in UI filters.
+
+## Authentication direction
+
+- Prefer GitHub App user authorization and installation selection over a broad personal access token.
+- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies in production, and SameSite=Lax or stricter.
+- Rotate session identifiers after login and privilege changes. Support logout and server-side revocation.
+- Store multiple connected GitHub identities separately and require an explicit account and repository choice for every task.
+- Never infer a target repository from the last-used account when a task is submitted.
+
+## Provider credential protection
+
+- Accept credentials only through an authenticated server-side settings flow.
+- Encrypt secrets before persistence with authenticated encryption (AES-256-GCM or an equivalent vetted envelope-encryption design).
+- Keep the master encryption key in the deployment secret manager, separate from the database. Never commit it or put it in browser configuration.
+- Bind each encrypted secret to owner ID, provider ID, and credential record ID using authenticated additional data.
+- Never return ciphertext, plaintext, key material, or raw provider error bodies to the browser.
+- Provide explicit delete/rotate operations and audit metadata without logging secret values.
+- Provider calls must be disabled until authorization, encryption, rate limits, cost controls, and audit logging have passed review.
+
+## Task execution controls
+
+- A task must move through queued -> planning -> awaiting_approval -> approved before execution.
+- Approval must be a server-verified record bound to the exact plan digest, repository, account, and task version. A changed plan invalidates approval.
+- Use idempotency keys and durable state transitions to prevent duplicate worker execution.
+- Cancellation must revoke the worker lease and prevent new side effects where possible.
+- Run code in an isolated, short-lived worker with no production credentials, restricted network egress, CPU/memory/time limits, and a disposable filesystem.
+- Start with read-only repository analysis. Branch creation and pull-request creation require separate policy checks.
+- No automatic merge and no automatic deployment.
+
+## Abuse cases and required controls
+
+| Threat | Required control |
+|---|---|
+| Prompt injection in repository content | Treat repository text as data; tool permissions are enforced outside model prompts |
+| Cross-user repository access | Owner-scoped authorization on every query and GitHub operation |
+| Stolen browser session | HttpOnly/Secure cookies, CSRF defenses, short session lifetime, revocation |
+| Secret leakage through logs | Structured redaction, no raw provider responses, secret scanning |
+| Malicious generated code | Isolated worker, restricted egress, resource limits |
+| Duplicate or replayed task | Idempotency key, task version, approval digest |
+| Cost exhaustion | Per-user/provider quotas, budgets, timeout, concurrency limits |
+| Confused-deputy repository selection | Explicit account/repository binding in each approved task |
+| Supply-chain compromise | Dependency pinning, lockfile review, CI security checks |
+
+## Release gates
+
+Do not enable live authentication or provider calls until all of the following exist and are tested:
+
+1. Threat-model review and data-retention policy.
+2. Session and CSRF implementation with revocation.
+3. GitHub App permissions reviewed against actual operations.
+4. Encrypted secret storage with rotation and access isolation.
+5. Durable task and approval storage with owner-consistency constraints.
+6. Worker isolation and network egress policy.
+7. Audit logging, rate limits, cost limits, and incident response.
+8. Automated integration and security tests.
+
+## Open architecture decision
+
+The production persistence provider and deployment secret manager are not yet configured. Keep storage behind repository interfaces until the deployment target and data provider are selected. Do not create production credentials or enable live provider execution as a substitute for this decision.
