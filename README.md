@@ -1,73 +1,65 @@
 # AI Team Control Center
 
-A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude, Gemini, DeepSeek, and Grok against a manually selected GitHub account and repository.
+Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, with explicit GitHub account and repository selection.
 
-## Current implementation
+## Implemented
 
-- Dark/green workspace dashboard served by the Node.js backend at the same origin.
-- Build, Design Slide, and Train AI tabs. Build task preflight is connected; Design Slide processing remains preview-only; private Train AI notes have owner-scoped PostgreSQL persistence and UI controls.
-- Node.js 22 backend using built-in modules only.
-- Security headers, same-origin checks, bounded JSON request bodies, no-store API responses, health and provider catalog endpoints.
-- Task preflight validates the explicitly selected GitHub account, repository, task description, and submission approval. It does not execute the task.
-- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. Authenticated owners can save/remove provider API keys through encrypted server-side storage. Provider adapters are implemented and unit-tested, but execution is deliberately disabled until durable quotas, cost limits, concurrency controls, and audit logging are complete.
-- AES-256-GCM provider-secret envelope with random nonces and owner/provider/credential-bound authenticated data, wired to the PostgreSQL provider credential store.
-- Deterministic task approval digest bound to owner, selected GitHub account, repository, task ID/version, and canonical plan. This is not itself a stored approval record.
-- Explicit task lifecycle transition rules with an approval gate before execution.
-- Secure/HttpOnly/SameSite cookies, session-bound CSRF, session lifecycle, OAuth state/PKCE/nonce, one-time OAuth transaction storage, GitHub OAuth callback, account linking, repository listing, and logout routes. Live auth remains disabled until deployment secrets and PostgreSQL are configured.
-- OAuth transaction consumption requires atomic session-bound compare-and-delete; wrong-session callbacks cannot consume another browser's transaction. Session rotation requires atomic owner-bound consume, preventing concurrent rotations from creating multiple successor sessions.
-- Tests for HTTP behavior, auth callback/session binding, account-scoped repository listing, CSRF logout, encrypted provider credential storage, private training, task transitions, provider adapters, migration integrity, and security primitives.
-- GitHub Actions runs syntax checks and tests for pull requests, with manual workflow dispatch also available.
-- Security design and release gates: [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
+- Same-origin dark/green dashboard with Build, Design Slide and Train AI sections.
+- PostgreSQL-backed sessions and one-time OAuth transaction storage using atomic owner/session-bound operations.
+- GitHub App user authorization-code flow with PKCE, session rotation, account linking, logout, encrypted access/refresh tokens, and accessible repository listing.
+- AES-256-GCM encrypted storage for provider API keys. Keys are owner/provider/credential-bound and never returned to the browser.
+- Fixed-endpoint provider adapters for all five AI vendors, with unit tests for request/response parsing and sanitized errors.
+- Private Train AI notes stored in PostgreSQL with owner-scoped reads, updates and deletion.
+- Security headers, same-origin checks, CSRF checks on state-changing routes, bounded JSON bodies and no-store API responses.
+- Task preflight validation, deterministic approval-digest primitives and guarded task lifecycle state transitions.
+- GitHub Actions quality workflow runs syntax checks and tests.
 
-## Important limitations
+## Deliberately disabled / not finished
 
-This is not a completed AI control center. GitHub App OAuth and multi-account connection, production shared persistence, encrypted provider-secret storage, live provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end security tests remain unimplemented.
+This repository is not yet a production-complete AI coding agent.
 
-A PostgreSQL adapter is included for durable sessions, OAuth transactions, linked GitHub identities, encrypted provider credentials, and owner-scoped private training notes. It is enabled only when DATABASE_URL and the required secret configuration are supplied.\n\nThe GitHub App OAuth flow is implemented as a backend-only authorization-code/PKCE exchange; it is disabled until the GitHub App client ID, secret, callback URL, database, and credential-encryption key are configured.\n\nThe Build API only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. Provider credential management is available through authenticated, CSRF-protected endpoints. Keys are encrypted with AES-256-GCM before persistence and never returned to the browser. Fixed-endpoint adapters are available for all five providers. Private Train AI notes are stored with owner-scoped queries. The Design Slide panel remains a visual preview; slide processing is not implemented. No merge or deployment automation exists.
+- AI provider execution endpoint returns 503 until durable per-owner quotas, spend controls, concurrency limits, usage accounting and audit logging are implemented. Provider keys may be stored encrypted, but no AI calls are made from the app.
+- Build currently validates task requests only. It does not create an AI plan, modify repository files, run code, create branches or open pull requests.
+- Design Slide is a UI preview. PDF/PPTX parsing, slide redesign and export are not implemented.
+- Train AI personal notes work when PostgreSQL is configured. Admin-only shared training, embeddings and retrieval are not implemented.
+- GitHub account linking and repository listing are implemented. Branch/commit/PR creation and isolated worker execution are not implemented.
+- No automatic merge or deployment is configured.
 
 ## Local development
 
-Requires Node.js 22 or newer.
+Requires Node.js 22+ and npm.
 
 ```sh
+npm install
 npm run check
 npm test
 npm start
 ```
 
-Open http://127.0.0.1:3000 after starting the server.
+Open http://127.0.0.1:3000. Without environment configuration, the app runs in preview mode; authentication and persistent features remain disabled.
 
-Available endpoints:
+## Required deployment configuration
 
-- `GET /` — workspace dashboard.
-- `GET /api/health` — service status.
-- `GET /api/providers` — provider metadata and connection state.
-- `POST /api/tasks/validate` — validates a task request only.
-- `GET /auth/github/start` and `GET /auth/github/callback` — GitHub OAuth/PKCE flow when configured.
-- `GET /api/me` and `GET /api/github/repos?accountId=...` — signed-in identity and explicit repository selection.
-- `POST`/`DELETE /api/providers/:provider/credential` — encrypted owner-scoped provider key management.
-- `GET`/`POST /api/training/notes` and `DELETE /api/training/notes/:id` — private owner-scoped training notes.
-- `POST /api/providers/:provider/chat` — intentionally disabled pending cost and audit controls.
+See [docs/setup.md](docs/setup.md). Do not commit secrets.
 
-Example preflight JSON:
+- `DATABASE_URL`: PostgreSQL connection string.
+- `CREDENTIAL_ENCRYPTION_KEY`: canonical base64 for exactly 32 random bytes.
+- `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_CALLBACK_URL`: GitHub App user authorization.
+- `DATABASE_SSL=require` in production.
 
-```json
-{
-  "account": "your-github-account",
-  "repository": "organization-or-owner/repository",
-  "task": "Describe the requested work",
-  "approved": true
-}
-```
+## API overview
 
-Preflight success is not approval to execute a real GitHub or AI operation.
+- `GET /`: dashboard.
+- `GET /api/health`: backend and feature readiness.
+- `GET /api/providers`: provider metadata and saved-key readiness (never returns keys).
+- `GET /auth/github/start`, `GET /auth/github/callback`: GitHub OAuth/PKCE.
+- `GET /api/me`: current signed-in owner and linked account metadata.
+- `GET /api/github/repos?accountId=...`: repositories for an explicitly linked GitHub account.
+- `POST|DELETE /api/providers/:provider/credential`: encrypted owner-scoped API-key management.
+- `POST /api/providers/:provider/chat`: intentionally disabled until cost and audit controls exist.
+- `GET|POST /api/training/notes`, `DELETE /api/training/notes/:id`: private owner-scoped notes.
+- `POST /api/tasks/validate`: preflight validation only.
 
-## Next milestones
+## Security design
 
-1. Select and provision a production shared database and secret manager.
-2. Implement least-privilege GitHub App authentication and explicit account/repository selection.
-3. Add encrypted provider-secret storage and audited adapters for all five AI providers.
-4. Add durable task lifecycle, idempotency, cancellation, and approval records.
-5. Add isolated code execution and read-only verification first.
-6. Add branch and pull-request creation only after review gates are enforced.
-7. Complete integration/security testing before deployment.
+See [docs/security-and-auth-design.md](docs/security-and-auth-design.md) for trust boundaries, threat model and release gates.
