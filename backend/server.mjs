@@ -356,7 +356,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         });
         if (!validated.ok) { sendJson(response, 400, { error: validated.error }); return; }
         const accountId = typeof body.accountId === "string" ? body.accountId : "";
-        if (!/^\\d{1,20}$/.test(accountId)) { sendJson(response, 400, { error: "Select a linked GitHub account." }); return; }
+        if (!/^\d{1,20}$/.test(accountId)) { sendJson(response, 400, { error: "Select a linked GitHub account." }); return; }
         const accounts = await githubOAuth.listAccounts(current.session.ownerId);
         const account = accounts.find(item => String(item.account_id) === accountId && item.login === validated.value.account);
         if (!account) { sendJson(response, 403, { error: "The selected GitHub account is not linked to this workspace." }); return; }
@@ -385,7 +385,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
-    if (request.method === "GET" && /^\\/api\\/tasks\\/[a-f0-9-]{36}$/.test(url.pathname)) {
+    if (request.method === "GET" && /^\/api\/tasks\/[a-f0-9-]{36}$/.test(url.pathname)) {
       if (!taskStore || !sessionService) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
       const current = await currentSession();
       if (!current?.session || current.session.ownerId.startsWith("anonymous:")) { sendJson(response, 401, { error: "Sign in first." }); return; }
@@ -395,7 +395,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
-    if (request.method === "POST" && /^\\/api\\/tasks\\/[a-f0-9-]{36}\\/cancel$/.test(url.pathname)) {
+    if (request.method === "POST" && /^\/api\/tasks\/[a-f0-9-]{36}\/cancel$/.test(url.pathname)) {
       if (!taskStore) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
       const current = await authorizedMutation();
       if (!current) return;
