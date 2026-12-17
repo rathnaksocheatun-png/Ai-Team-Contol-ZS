@@ -43,11 +43,7 @@
             <div class="approval"><input id="approve" type="checkbox"><label for="approve">I approve submitting this task to the private queue for planning.</label></div>
             <div class="actions"><button id="start" class="primary" type="button">Queue task <span>→</span></button><button id="stop" class="secondary" type="button">Clear form</button></div>
             <p id="status" class="status" aria-live="polite">Ready. No AI jobs or GitHub operations are running.</p>
-            <div id="task-list" class="task-list"></div>
-          </section>
-          <section class="panel">
-            <div class="section-heading"><div><p class="eyebrow">03 / TASK QUEUE</p><h2>Recent tasks</h2></div><span class="tag">Persistent history</span></div>
-            <div id="task-list" class="task-list" aria-live="polite"><p class="hint">Sign in and configure PostgreSQL to save tasks.</p></div>
+            <div class="section-heading task-list-heading"><div><p class="eyebrow">03 / TASK QUEUE</p><h2>Recent tasks</h2></div><span class="tag">Persistent history</span></div><div id="task-list" class="task-list" aria-live="polite"><p class="hint">Sign in and configure PostgreSQL to save tasks.</p></div>
           </section>
         </div>
 
