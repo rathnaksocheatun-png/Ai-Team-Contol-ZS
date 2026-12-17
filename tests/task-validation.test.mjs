@@ -19,11 +19,11 @@ test("rejects missing approval or missing account", () => {
   assert.equal(validateTaskRequest({ repository: "owner/project", task: "Review code", approved: true }).ok, false);
 });
 
-test("rejects malformed repository names and account mismatch", () => {
+test("rejects malformed repository names while allowing organization repositories", () => {
   for (const repository of ["owner", "../repo/name", "owner/name/extra", "owner/.."]) {
     assert.equal(validateTaskRequest({ account: "owner", repository, task: "Review", approved: true }).ok, false);
   }
-  assert.equal(validateTaskRequest({ account: "another", repository: "owner/project", task: "Review", approved: true }).ok, false);
+  assert.equal(validateTaskRequest({ account: "another", repository: "owner/project", task: "Review", approved: true }).ok, true);
 });
 
 test("rejects empty and oversized task descriptions", () => {
