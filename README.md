@@ -1,6 +1,6 @@
 # AI Team Control Center
 
-A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude, Gemini, and DeepSeek against a manually selected GitHub repository.
+A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude, Gemini, DeepSeek, and Grok against a manually selected GitHub repository.
 
 ## Current implementation
 
@@ -8,7 +8,7 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Node.js 22 backend foundation using built-in modules only.
 - Security headers, same-origin checks, bounded JSON request bodies, and no-store API responses.
 - Task preflight validation requires an explicit repository, non-empty task, and approval flag.
-- Provider catalog for ChatGPT, Claude, Gemini, and DeepSeek. It exposes metadata only; all providers remain disconnected and no API calls are made.
+- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. It exposes metadata only; all providers remain disconnected and no API calls are made.
 - Explicit task lifecycle transition rules, including an approval gate before execution.
 - Automated tests for task validation, lifecycle transitions, provider metadata, and HTTP behavior.
 - Manual-only GitHub Actions quality workflow.
