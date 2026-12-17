@@ -93,9 +93,9 @@ Each decision must be recorded by the accountable product, privacy/legal, and op
 
 **Required record:** approved state machine, constraints, treatment of legacy rows, migration owner, and rollback plan.
 
-## Exact-head validation update (2026-12-16)
+## Source validation baseline (2026-12-16)
 
-The latest PR head is `32f95ffa98f6f99b77bb53afe991afacf0c542a0`, based on `ba99194b74f8b958277abdb8d355461e755b6411`. All three required pull-request workflows completed successfully for this exact PR head:
+The source/runtime validation baseline recorded below was PR head `32f95ffa98f6f99b77bb53afe991afacf0c542a0`, based on `ba99194b74f8b958277abdb8d355461e755b6411`. These are historical exact-head results for that source-validation commit, not the latest documentation-only PR head:
 
 | Workflow | Run ID | Job conclusion |
 |---|---:|---|
@@ -105,13 +105,27 @@ The latest PR head is `32f95ffa98f6f99b77bb53afe991afacf0c542a0`, based on `ba99
 
 The PostgreSQL integration job applied every migration to disposable PostgreSQL and completed the owner/approval/checkpoint/outbox, HTTP confirmation, atomic authorization, entitlement, worker-fence, queue, outbox, approval single-use/expiry/revoke-race, lease, provider-failure, and row-level-privacy checks. CodeQL completed successfully. Dependency Review reported no high-or-higher vulnerable packages and no denied packages in the reviewed dependency changes; this does not prove complete repository manifest or transitive-dependency inventory coverage.
 
-These runs validate the current PR head in pull-request CI. They do not validate a future release commit, replace independent alert/security review, or satisfy owner policy and production release gates.
+These runs validate the source-validation commit in pull-request CI. They do not validate a future release commit, replace independent alert/security review, or satisfy owner policy and production release gates.
+
+## Documentation follow-up validation (2026-12-17)
+
+The subsequent documentation-only commit `6906d9c3a6e73f15b2cd651218a696ce6b2c04d7` also completed all three required pull-request workflows successfully:
+
+| Workflow | Run ID | Conclusion |
+|---|---:|---|
+| Backend Tests (unit + disposable PostgreSQL integration) | `49960294316` | success |
+| CodeQL Security Analysis | `49960294306` | success |
+| Dependency Review | `49960294288` | success |
+
+This follow-up changed documentation only; it did not change runtime code or schema. Its successful CI run is not a substitute for the independent review and owner decisions listed below.
+
+The repository tree contains one dependency manifest, `backend/package.json`. It declares no npm dependencies or lockfile. This inventory observation is limited to the inspected repository tree and does not establish coverage for externally supplied, generated, or deployment-time dependencies.
 
 ## Security and release-readiness checklist
 
 ### Source and CI evidence
 
-**Current PR validation (2026-12-16):** Exact-head workflow evidence is recorded in the section above for PR head `32f95ffa98f6f99b77bb53afe991afacf0c542a0`. The following checks are confirmed:
+**Recorded CI evidence:** The source-validation commit and the subsequent documentation-only commit each have successful exact-head workflow evidence recorded above. The following checks are confirmed:
 
 - [x] Backend unit tests and disposable-PostgreSQL integration tests passed.
 - [x] CodeQL workflow completed successfully.
