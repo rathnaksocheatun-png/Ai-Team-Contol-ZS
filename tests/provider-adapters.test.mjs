@@ -5,7 +5,7 @@ import { callAIProvider } from "../backend/providers/adapters.mjs";
 const cases = [
   ["openai", "https://api.openai.com/v1/responses", { output_text: "OpenAI response" }],
   ["anthropic", "https://api.anthropic.com/v1/messages", { content: [{ type: "text", text: "Claude response" }] }],
-  ["google", "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent", { candidates: [{ content: { parts: [{ text: "Gemini response" }] } }] }],
+  ["google", "https://generativelanguage.googleapis.com/v1beta/models/model-test:generateContent", { candidates: [{ content: { parts: [{ text: "Gemini response" }] } }] }],
   ["deepseek", "https://api.deepseek.com/chat/completions", { choices: [{ message: { content: "DeepSeek response" } }] }],
   ["xai", "https://api.x.ai/v1/chat/completions", { choices: [{ message: { content: "Grok response" } }] }]
 ];
