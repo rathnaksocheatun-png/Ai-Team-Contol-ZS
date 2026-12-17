@@ -58,6 +58,16 @@ test("rejects invalid, expired, and replayed transactions", async () => {
   assert.equal(await service.consume({ returnedState: "invalid", sessionId: ownerSession }), null);
 });
 
+
+test("retains an authenticated owner binding for additional account linking", async () => {
+  const storage = createAtomicTestStore();
+  const service = createOAuthTransactionService({ storage, now: () => 40_000 });
+  const sessionId = createSessionId();
+  const started = await service.begin({ sessionId, intentOwnerId: "github:primary" });
+  const consumed = await service.consume({ returnedState: started.state, sessionId });
+  assert.equal(consumed.intentOwnerId, "github:primary");
+});
+
 test("requires an atomic storage adapter and valid session identifiers", async () => {
   assert.throws(() => createOAuthTransactionService({ storage: {} }), /putIfAbsent/);
   const service = createOAuthTransactionService({ storage: createAtomicTestStore() });
