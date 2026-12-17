@@ -33,7 +33,7 @@ test("task endpoint validates but never starts execution", async t => {
   const response = await fetch(`${base}/api/tasks/validate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ repository: "owner/repo", task: "Inspect backend", approved: true })
+    body: JSON.stringify({ account: "owner", repository: "owner/repo", task: "Inspect backend", approved: true })
   });
   const body = await response.json();
   assert.equal(response.status, 200);
