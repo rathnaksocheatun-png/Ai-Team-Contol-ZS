@@ -50,3 +50,33 @@ test("rejects cross-origin task requests", async t => {
   });
   assert.equal(response.status, 403);
 });
+
+test("rejects task requests with a non-JSON content type", async t => {
+  const base = await withServer(t);
+  const response = await fetch(`${base}/api/tasks/validate`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "not-json"
+  });
+  assert.equal(response.status, 415);
+});
+
+test("rejects malformed JSON", async t => {
+  const base = await withServer(t);
+  const response = await fetch(`${base}/api/tasks/validate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{broken"
+  });
+  assert.equal(response.status, 400);
+});
+
+test("rejects oversized JSON bodies", async t => {
+  const base = await withServer(t);
+  const response = await fetch(`${base}/api/tasks/validate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ repository: "owner/repo", task: "x".repeat(13 * 1024), approved: true })
+  });
+  assert.equal(response.status, 413);
+});
