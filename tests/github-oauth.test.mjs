@@ -175,3 +175,53 @@ test("requires a secure callback URL and valid encryption key", async () => {
   assert.throws(() => createGitHubAppOAuth({ ...base, callbackUrl: "http://example.com/callback" }), /HTTPS/);
   assert.throws(() => createGitHubAppOAuth({ ...base, callbackUrl: "https://example.com/callback", encryptionKey: Buffer.alloc(8) }), /32-byte/);
 });
+
+test("lists only repository metadata for a linked GitHub account", async () => {
+  const rows = new Map();
+  const calls = [];
+  const identities = {
+    async upsert(row) { rows.set(row.ownerId + ":" + row.accountId, row); },
+    async list() { return []; },
+    async get(ownerId, accountId) {
+      const row = rows.get(ownerId + ":" + accountId);
+      if (!row) return null;
+      return {
+        login: row.login, display_name: row.displayName, avatar_url: row.avatarUrl,
+        encrypted_access_token: row.encryptedAccessToken,
+        encrypted_refresh_token: row.encryptedRefreshToken,
+        token_expires_at: row.tokenExpiresAt
+      };
+    }
+  };
+  const key = Buffer.alloc(32, 8);
+  const transactions = {
+    async begin() { return { state: "S".repeat(43), codeChallenge: "C".repeat(43), codeChallengeMethod: "S256", expiresAt: NOW + 1000 }; },
+    async consume() { return { codeVerifier: "V".repeat(43), intentOwnerId: null }; }
+  };
+  const sessions = {
+    async get() { return { ownerId: "anonymous:browser" }; },
+    async rotate() { return { sessionId: "rotated", cookie: "secure" }; }
+  };
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    if (String(url) === "https://github.com/login/oauth/access_token") {
+      return { ok: true, json: async () => ({ access_token: "access-token", refresh_token: "refresh-token", expires_in: 3600 }) };
+    }
+    if (String(url) === "https://api.github.com/user") {
+      return { ok: true, json: async () => ({ id: 12, login: "repo-user" }) };
+    }
+    if (String(url).startsWith("https://api.github.com/user/repos")) {
+      return { ok: true, json: async () => [{ id: 1, full_name: "org/repo", name: "repo", private: true, default_branch: "main", permissions: { push: true } }] };
+    }
+    throw new Error("Unexpected request");
+  };
+  const oauth = createGitHubAppOAuth({
+    clientId: "id", clientSecret: "secret", callbackUrl: "https://app.example/callback",
+    transactions, sessions, identities, encryptionKey: key, fetchImpl, now: () => NOW
+  });
+  await oauth.complete({ code: "code", state: "S".repeat(43), sessionId: "session-id", sessionOwnerId: "anonymous:browser" });
+  const repos = await oauth.listRepositories({ ownerId: "github:12", accountId: "12" });
+  assert.deepEqual(repos.map(item => item.fullName), ["org/repo"]);
+  assert.equal(repos[0].permissions.push, true);
+  assert.ok(calls[2].options.headers.authorization.startsWith("Bearer "));
+});
