@@ -112,7 +112,7 @@ function authenticatedFixtures() {
     async get(ownerId, providerId) { return credentials.get(ownerId + ":" + providerId) ?? null; },
     async list(ownerId) {
       return [...credentials.keys()].filter(key => key.startsWith(ownerId + ":"))
-        .map(key => ({ provider_id: key.split(":")[1], credential_id: "default" }));
+        .map(key => ({ provider_id: key.split(":").at(-1), credential_id: "default" }));
     },
     async remove(ownerId, providerId) { return credentials.delete(ownerId + ":" + providerId); }
   };
