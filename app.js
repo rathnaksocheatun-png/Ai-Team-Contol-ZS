@@ -7,7 +7,9 @@ const connectLink = document.querySelector("#github-connect");
 const logoutButton = document.querySelector("#github-logout");
 const trainingStatus = document.querySelector("#training-status");
 const trainingNotes = document.querySelector("#training-notes");
+const taskList = document.querySelector("#task-list");
 let csrfToken = null;
+let taskIdempotencyKey = null;
 
 const roles = {
   openai: "Coordinator",
@@ -137,6 +139,74 @@ function renderProviders(providers) {
   }));
 }
 
+async function loadTasks() {
+  if (!csrfToken) {
+    taskList.textContent = "Sign in to view your private task queue.";
+    return;
+  }
+  try {
+    const response = await fetch("/api/tasks", { headers: { accept: "application/json" } });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Task queue is unavailable.");
+    const tasks = Array.isArray(result.tasks) ? result.tasks : [];
+    if (!tasks.length) {
+      taskList.textContent = "No queued tasks yet.";
+      return;
+    }
+    taskList.replaceChildren(...tasks.map(task => {
+      const card = document.createElement("article");
+      const heading = document.createElement("div");
+      const repo = document.createElement("b");
+      const status = document.createElement("span");
+      const description = document.createElement("p");
+      const footer = document.createElement("div");
+      card.className = "task-card";
+      heading.className = "task-heading";
+      repo.textContent = task.repository;
+      status.className = "task-status";
+      status.textContent = task.status.replaceAll("_", " ");
+      description.textContent = task.description;
+      footer.className = "task-footer";
+      const created = new Date(task.createdAt);
+      const date = document.createElement("small");
+      date.textContent = Number.isNaN(created.getTime()) ? "" : created.toLocaleString();
+      footer.append(date);
+      if (["queued", "planning", "awaiting_approval", "approved", "executing"].includes(task.status)) {
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "secondary";
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", () => cancelTask(task.id, cancel));
+        footer.append(cancel);
+      }
+      heading.append(repo, status);
+      card.append(heading, description, footer);
+      return card;
+    }));
+  } catch (error) {
+    taskList.textContent = error.message || "Task queue is unavailable.";
+  }
+}
+
+async function cancelTask(taskId, button) {
+  if (!csrfToken) return;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/tasks/" + encodeURIComponent(taskId) + "/cancel", {
+      method: "POST",
+      headers: { "x-csrf-token": csrfToken, accept: "application/json" }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Unable to cancel task.");
+    statusEl.textContent = "Task cancelled.";
+    await loadTasks();
+  } catch (error) {
+    statusEl.textContent = error.message || "Unable to cancel task.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadTrainingNotes() {
   if (!csrfToken) {
     trainingStatus.textContent = "Sign in to use private training notes.";
@@ -252,6 +322,7 @@ async function loadBackendStatus() {
         repoSelect.disabled = true;
       }
       await loadTrainingNotes();
+      await loadTasks();
     } else {
       connectLink.textContent = "Connect GitHub";
       logoutButton.hidden = true;
@@ -259,6 +330,7 @@ async function loadBackendStatus() {
       setOptions(repoSelect, "Select a GitHub account first", []);
       repoSelect.disabled = true;
       await loadTrainingNotes();
+      await loadTasks();
     }
     renderProviders(Array.isArray(providerData.providers) ? providerData.providers : []);
   } catch {
@@ -266,7 +338,9 @@ async function loadBackendStatus() {
   }
 }
 
-accountSelect.addEventListener("change", loadRepositories);
+accountSelect.addEventListener("change", () => { taskIdempotencyKey = null; loadRepositories(); });
+repoSelect.addEventListener("change", () => { taskIdempotencyKey = null; });
+document.querySelector("#task").addEventListener("input", () => { taskIdempotencyKey = null; });
 document.querySelector("#save-training-note").addEventListener("click", saveTrainingNote);
 
 logoutButton.addEventListener("click", async () => {
@@ -315,14 +389,26 @@ document.querySelector("#start").addEventListener("click", async () => {
   button.disabled = true;
   statusEl.textContent = "Validating request with the backend…";
   try {
-    const response = await fetch("/api/tasks/validate", {
+    const accountId = accountSelect.selectedOptions[0]?.dataset.accountId;
+    if (!csrfToken || !accountId) throw new Error("Sign in and select a linked GitHub account first.");
+    const validationResponse = await fetch("/api/tasks/validate", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ account, repository, task, approved: true })
     });
+    const validation = await validationResponse.json();
+    if (!validationResponse.ok) throw new Error(validation.error || "Task validation failed.");
+    taskIdempotencyKey ||= crypto.randomUUID();
+    const response = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-csrf-token": csrfToken, accept: "application/json" },
+      body: JSON.stringify({ account, accountId, repository, task, approved: true, idempotencyKey: taskIdempotencyKey })
+    });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Task validation failed.");
-    statusEl.textContent = "Preflight passed. Task execution is not enabled yet.";
+    if (!response.ok) throw new Error(result.error || "Unable to save task.");
+    taskIdempotencyKey = null;
+    statusEl.textContent = result.message || "Task saved to the private queue.";
+    await loadTasks();
   } catch (error) {
     statusEl.textContent = error.message || "Backend is unavailable. No task was started.";
   } finally {
