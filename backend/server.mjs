@@ -472,8 +472,12 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
 
 
 async function createProductionServices() {
-  if (!process.env.DATABASE_URL) return {};
-  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore, createPostgresRateLimitStore } = await import("./storage/postgres.mjs");
+  const isProduction = process.env.NODE_ENV === "production";
+  if (!process.env.DATABASE_URL) {
+    if (isProduction) throw new Error("DATABASE_URL is required in production. Run npm run migrate before starting the service.");
+    return {};
+  }
+  const { createConfiguredPostgresPool, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore, createPostgresRateLimitStore } = await import("./storage/postgres.mjs");
   const { createRateLimiter } = await import("./security/rate-limiter.mjs");
   const { createPostgresTaskStore } = await import("./storage/postgres-task-store.mjs");
   const { createSessionService } = await import("./security/session-service.mjs");
@@ -501,6 +505,12 @@ async function createProductionServices() {
   ];
   if (githubConfig.some(Boolean) && (!githubConfig.every(Boolean) || !services.encryptionKey)) {
     throw new Error("GitHub OAuth requires client ID, client secret, callback URL, and CREDENTIAL_ENCRYPTION_KEY.");
+  }
+  if (isProduction && !services.encryptionKey) {
+    throw new Error("CREDENTIAL_ENCRYPTION_KEY is required in production.");
+  }
+  if (isProduction && !githubConfig.every(Boolean)) {
+    throw new Error("GitHub OAuth client ID, client secret, and callback URL are required in production.");
   }
   if (githubConfig.every(Boolean) && services.encryptionKey) {
     const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
