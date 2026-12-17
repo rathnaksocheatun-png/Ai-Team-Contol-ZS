@@ -10,7 +10,7 @@ Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, 
 - AES-256-GCM encrypted storage for provider API keys. Keys are owner/provider/credential-bound and never returned to the browser.
 - Fixed-endpoint provider adapters for all five AI vendors, with unit tests for request/response parsing and sanitized errors.
 - Private Train AI notes stored in PostgreSQL with owner-scoped reads, updates and deletion.
-- Security headers, same-origin checks, CSRF checks on state-changing routes, bounded JSON bodies and no-store API responses.
+- Security headers, same-origin checks, CSRF checks on state-changing routes, bounded JSON bodies, no-store API responses, and shared PostgreSQL-backed rate limits for OAuth starts, provider credential writes, and task submissions.
 - Durable owner-scoped task queue with idempotent submission, task status/version tracking, cancellation, audit events, plan-digest binding and guarded approval transitions. Tasks are saved as queued; no planner or worker consumes them yet.
 - GitHub Actions quality workflow runs syntax checks and tests.
 
