@@ -40,7 +40,7 @@ test("provider endpoint lists all five planned providers without enabling calls"
   assert.equal(response.status, 200);
   assert.deepEqual(body.providers.map(provider => provider.id), ["openai", "anthropic", "google", "deepseek", "xai"]);
   assert.ok(body.providers.every(provider => provider.connected === false && provider.executionEnabled === false));
-  assert.match(body.message, /keys saved by the signed-in owner/);
+  assert.match(body.message, /stored encrypted by the signed-in owner/);
 });
 
 test("task endpoint validates but never starts execution", async t => {
