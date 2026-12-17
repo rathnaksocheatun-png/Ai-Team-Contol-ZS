@@ -362,8 +362,8 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         if (!account) { sendJson(response, 403, { error: "The selected GitHub account is not linked to this workspace." }); return; }
         const repositories = await githubOAuth.listRepositories({ ownerId: current.session.ownerId, accountId });
         const selectedRepository = repositories.find(item => item.fullName === validated.value.repository);
-        if (!selectedRepository) {
-          sendJson(response, 403, { error: "The selected repository is not accessible to this linked GitHub account." });
+        if (!selectedRepository || selectedRepository.permissions?.push !== true) {
+          sendJson(response, 403, { error: "The selected repository is not accessible with write permission for this GitHub account." });
           return;
         }
         const task = await taskStore.create({
