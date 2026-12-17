@@ -188,16 +188,14 @@ test("keeps private training notes scoped to the authenticated owner", async t =
   assert.equal(result.notes[0].ownerId, "github:100");
 });
 
-test("sends provider prompts through the fixed adapter without exposing saved keys", async t => {
+test("keeps provider execution disabled even when a key is stored", async t => {
   const f = authenticatedFixtures();
+  let invoked = false;
   const server = createServer({
     sessionService: f.sessionService,
     credentialStore: f.credentialStore,
     encryptionKey: f.key,
-    providerCall: async args => {
-      assert.equal(args.apiKey, "sk-test-provider-secret");
-      return { providerId: args.providerId, model: args.model, text: "Provider test passed." };
-    }
+    providerCall: async () => { invoked = true; }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -212,8 +210,6 @@ test("sends provider prompts through the fixed adapter without exposing saved ke
     headers: { cookie: f.cookie, "x-csrf-token": "csrf-token", "content-type": "application/json" },
     body: JSON.stringify({ model: "model-test", prompt: "Test connection" })
   });
-  const result = await response.json();
-  assert.equal(response.status, 200);
-  assert.equal(result.text, "Provider test passed.");
-  assert.ok(!JSON.stringify(result).includes("sk-test-provider-secret"));
+  assert.equal(response.status, 503);
+  assert.equal(invoked, false);
 });
