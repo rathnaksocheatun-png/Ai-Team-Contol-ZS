@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 const API = "https://api.github.com";
 const MAX_FILES = 50, MAX_FILE_BYTES = 512 * 1024, MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 function validateRepository(value) {
@@ -24,6 +26,16 @@ function validateFiles(files) {
     if (total > MAX_TOTAL_BYTES) throw new TypeError("Generated files exceed the 2 MiB pull-request limit.");
     return Object.freeze({ path, content: file.content });
   });
+}
+export function createTaskApprovalGuard({ taskStore }) {
+  if (!taskStore || typeof taskStore.get !== "function") throw new TypeError("An owner-scoped task store is required.");
+  return async ({ ownerId, taskId, taskVersion, approvalDigest }) => {
+    const task = await taskStore.get(ownerId, taskId);
+    if (!task || task.status !== "approved" || task.taskVersion !== taskVersion ||
+        typeof task.approvalDigest !== "string" || !/^[a-f0-9]{64}$/.test(task.approvalDigest) ||
+        typeof approvalDigest !== "string" || !/^[a-f0-9]{64}$/.test(approvalDigest)) return false;
+    return timingSafeEqual(Buffer.from(task.approvalDigest, "hex"), Buffer.from(approvalDigest, "hex"));
+  };
 }
 export function createGitHubRepositoryWorkflow({ getAccessToken, isTaskApproved, fetchImpl = fetch, makeId = () => crypto.randomUUID() }) {
   if (typeof getAccessToken !== "function" || typeof isTaskApproved !== "function" || typeof fetchImpl !== "function") throw new TypeError("Token, approval and fetch adapters are required.");
