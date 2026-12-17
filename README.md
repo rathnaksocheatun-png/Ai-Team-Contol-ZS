@@ -1,60 +1,68 @@
 # AI Team Control Center
 
-A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude, Gemini, DeepSeek, and Grok against a manually selected GitHub repository.
+A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude, Gemini, DeepSeek, and Grok against a manually selected GitHub account and repository.
 
 ## Current implementation
 
-- Existing local-preview dashboard retained.
-- Node.js 22 backend foundation using built-in modules only.
-- Security headers, same-origin checks, bounded JSON request bodies, and no-store API responses.
-- Task preflight validation requires an explicit repository, non-empty task, and approval flag.
-- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. It exposes metadata only; all providers remain disconnected and no API calls are made.
-- Standalone AES-256-GCM provider-secret envelope primitive with random nonces and owner/provider/credential-bound authenticated data. It is not wired to persistence, sessions, or provider calls.
-- Deterministic task approval digest bound to the owner, selected GitHub account, repository, task ID/version, and canonical plan. This digest is not itself an approval signature or a stored approval record.
-- Explicit task lifecycle transition rules, including an approval gate before execution.
-- Automated tests for task validation, lifecycle transitions, provider metadata, migration catalog integrity, secret-envelope tamper resistance, approval-digest binding, and HTTP behavior.
-- Manual-only GitHub Actions quality workflow.
-- Security and authentication design documented in [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
+- Dark/green workspace dashboard served by the Node.js backend at the same origin.
+- Build, Design Slide, and Train AI tabs. Build task preflight is connected; Design Slide processing and Train AI persistence are preview-only.
+- Node.js 22 backend using built-in modules only.
+- Security headers, same-origin checks, bounded JSON request bodies, no-store API responses, health and provider catalog endpoints.
+- Task preflight validates the explicitly selected GitHub account, repository, task description, and submission approval. It does not execute the task.
+- Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. All providers remain disconnected and no AI API calls are made.
+- AES-256-GCM provider-secret envelope primitive with random nonces and owner/provider/credential-bound authenticated data. Not wired to persistence.
+- Deterministic task approval digest bound to owner, selected GitHub account, repository, task ID/version, and canonical plan. This is not itself a stored approval record.
+- Explicit task lifecycle transition rules with an approval gate before execution.
+- Secure/HttpOnly/SameSite cookie, session-bound CSRF, session lifecycle, OAuth state, PKCE, nonce, and one-time OAuth transaction primitives.
+- OAuth transaction consumption requires atomic session-bound compare-and-delete; wrong-session callbacks cannot consume another browser's transaction.
+- Tests for HTTP behavior, account-bound preflight, task transitions, provider metadata, migration integrity, and security primitives.
+- GitHub Actions runs syntax checks and tests for pull requests, with manual workflow dispatch also available.
+- Security design and release gates: [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
 
 ## Important limitations
 
-This is an early foundation, not a completed AI control center. GitHub App OAuth and multi-account selection, persistent encrypted provider credential storage, provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
+This is not a completed AI control center. GitHub App OAuth and multi-account connection, production shared persistence, encrypted provider-secret storage, live provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end security tests remain unimplemented.
 
-The task endpoint only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The task lifecycle module currently validates allowed state transitions only; it is not a persistent queue. The health endpoint explicitly reports that execution and provider connections are disabled.
-
-## Safety rules
-
-- Never place GitHub tokens or AI provider keys in browser JavaScript or commit them to this repository.
-- Do not add real credentials until encrypted server-side secret storage and authorization are implemented and reviewed.
-- Every task must target an explicitly selected account and repository.
-- The complete plan must be approved before any future execution.
-- No automatic merge and no automatic deployment.
-- Quality workflow is triggered manually with `workflow_dispatch` only.
+The Build API only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The Design Slide and Train AI panels are visual previews only. No merge or deployment automation exists.
 
 ## Local development
 
 Requires Node.js 22 or newer.
 
 ```sh
-cp .env.example .env
 npm run check
 npm test
 npm start
 ```
 
-The backend binds to `127.0.0.1` by default. Available endpoints:
+Open http://127.0.0.1:3000 after starting the server.
 
+Available endpoints:
+
+- `GET /` — workspace dashboard.
 - `GET /api/health` — service status.
 - `GET /api/providers` — provider metadata and connection state.
 - `POST /api/tasks/validate` — validates a task request only.
 
-Preflight success is not execution approval for any real GitHub or AI operation.
+Example preflight JSON:
+
+```json
+{
+  "account": "your-github-account",
+  "repository": "organization-or-owner/repository",
+  "task": "Describe the requested work",
+  "approved": true
+}
+```
+
+Preflight success is not approval to execute a real GitHub or AI operation.
 
 ## Next milestones
 
-1. Implement least-privilege GitHub App authentication and explicit account/repository selection.
-2. Add encrypted provider-secret storage and audited provider adapters.
-3. Add durable task lifecycle, idempotency, cancellation, and approval records.
-4. Add isolated code execution and read-only verification first.
-5. Add branch and pull-request creation only after review gates are enforced.
-6. Complete integration/security testing before any deployment discussion.
+1. Select and provision a production shared database and secret manager.
+2. Implement least-privilege GitHub App authentication and explicit account/repository selection.
+3. Add encrypted provider-secret storage and audited adapters for all five AI providers.
+4. Add durable task lifecycle, idempotency, cancellation, and approval records.
+5. Add isolated code execution and read-only verification first.
+6. Add branch and pull-request creation only after review gates are enforced.
+7. Complete integration/security testing before deployment.
