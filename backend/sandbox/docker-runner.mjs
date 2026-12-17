@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 
@@ -15,14 +16,15 @@ function inside(root, target) {
   const rel = relative(root, target);
   return rel !== "" && rel !== ".." && !rel.startsWith(".." + sep);
 }
-export function buildSandboxArgs({ image, workspace, command }) {
+export function buildSandboxArgs({ image, workspace, command, containerName = "aitcc-sandbox-test" }) {
   if (typeof image !== "string" || !IMAGE_DIGEST.test(image)) throw new TypeError("Sandbox image must be pinned by an immutable sha256 digest.");
   if (typeof workspace !== "string" || !workspace.startsWith("/") || workspace.includes(",") || workspace.includes("\n")) {
     throw new TypeError("Sandbox workspace must be an absolute path without mount delimiters.");
   }
   validateCommand(command);
+  if (typeof containerName !== "string" || !/^aitcc-[a-f0-9-]{36}$|^aitcc-sandbox-test$/.test(containerName)) throw new TypeError("A unique sandbox container name is required.");
   return [
-    "run", "--rm", "--pull=never", "--network=none", "--read-only",
+    "run", "--rm", "--name", containerName, "--pull=never", "--network=none", "--read-only",
     "--cap-drop=ALL", "--security-opt=no-new-privileges",
     "--pids-limit=64", "--memory=512m", "--cpus=1",
     "--user=65532:65532", "--ipc=private",
@@ -53,16 +55,23 @@ export function createDockerSandboxRunner({ workspaceRoot, image, spawnImpl = sp
       if (!inside(root, candidate)) throw new Error("Workspace must be a child of the dedicated sandbox root.");
       const actualWorkspace = await realpath(candidate);
       if (!inside(root, actualWorkspace)) throw new Error("Workspace must resolve inside the dedicated sandbox root.");
-      const args = buildSandboxArgs({ image, workspace: actualWorkspace, command });
+      const containerName = "aitcc-" + randomUUID();
+      const args = buildSandboxArgs({ image, workspace: actualWorkspace, command, containerName });
       return new Promise((resolveResult, reject) => {
         const child = spawnImpl("docker", args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         let stdout = Buffer.alloc(0), stderr = Buffer.alloc(0), settled = false, exceeded = false;
         const append = (current, chunk) => {
           const remaining = maxOutputBytes - current.length;
-          if (chunk.length > remaining) { exceeded = true; child.kill("SIGKILL"); return current; }
+          if (chunk.length > remaining) { exceeded = true; cleanupContainer(); child.kill("SIGKILL"); return current; }
           return Buffer.concat([current, chunk]);
         };
-        const timer = setTimeout(() => { child.kill("SIGKILL"); finish(new Error("Sandbox execution timed out.")); }, timeoutMs);
+        const cleanupContainer = () => {
+          try {
+            const cleanup = spawnImpl("docker", ["rm", "-f", containerName], { shell: false, windowsHide: true, stdio: "ignore" });
+            cleanup.once("error", () => {});
+          } catch {}
+        };
+        const timer = setTimeout(() => { cleanupContainer(); child.kill("SIGKILL"); finish(new Error("Sandbox execution timed out.")); }, timeoutMs);
         const finish = (error, result) => {
           if (settled) return;
           settled = true; clearTimeout(timer);
