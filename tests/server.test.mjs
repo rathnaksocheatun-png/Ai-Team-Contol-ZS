@@ -91,7 +91,7 @@ test("rejects oversized JSON bodies", async t => {
   const response = await fetch(`${base}/api/tasks/validate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ repository: "owner/repo", task: "x".repeat(13 * 1024), approved: true })
+    body: JSON.stringify({ repository: "owner/repo", task: "x".repeat(25 * 1024), approved: true })
   });
   assert.equal(response.status, 413);
 });
