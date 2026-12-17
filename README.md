@@ -5,7 +5,7 @@ Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, 
 ## Implemented
 
 - Same-origin dark/green dashboard with Build, Design Slide and Train AI sections.
-- PostgreSQL-backed sessions and one-time OAuth transaction storage using atomic owner/session-bound operations.
+- PostgreSQL-backed sessions, one-time OAuth transaction storage, hashed-scope rate limiting, and atomic owner/session-bound operations.
 - GitHub App user authorization-code flow with PKCE, session rotation, account linking, logout, encrypted access/refresh tokens, and accessible repository listing.
 - AES-256-GCM encrypted storage for provider API keys. Keys are owner/provider/credential-bound and never returned to the browser.
 - Fixed-endpoint provider adapters for all five AI vendors, with unit tests for request/response parsing and sanitized errors.
@@ -27,7 +27,7 @@ This repository is not yet a production-complete AI coding agent.
 
 ## Local development
 
-Requires Node.js 22+ and npm. A production container definition is included in `Dockerfile`.
+Requires Node.js 22+ and npm. A production container definition is included in `Dockerfile`. Run `npm run migrate` with the migration database URL before starting the app; the runtime database role does not need DDL permissions.
 
 ```sh
 npm install
