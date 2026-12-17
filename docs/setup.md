@@ -78,7 +78,7 @@ The Docker sandbox runner is intentionally not started by the web server. Before
 
 The backend adapter now supports branch creation, Git blobs/tree/commit and draft pull-request creation. It requires a server-side approval callback bound to owner, task ID, task version and approval digest, and a server-side token lookup for the explicitly selected GitHub account. It refuses changes under `.github/workflows/`, checks repository push permission and enforces bounded file counts/sizes. It does not merge or deploy.
 
-The adapter is not yet connected to a trusted worker artifact store or task execution endpoint. Do not expose its file payload to a browser request. Before enabling it, provision a server-side artifact store, bind artifacts to the approved task/version, and require a separate final output review before calling the adapter.
+The repository output worker now accepts artifacts only from a server-side artifact-store adapter bound to the signed-in owner, task ID and approved task version. Do not expose its file payload to a browser request. Before enabling it, provision and test a private artifact store, wire the worker runtime to it, and require a separate final output review before calling the adapter.
 
 ## 8. Design Slide intake and Staging smoke test
 
