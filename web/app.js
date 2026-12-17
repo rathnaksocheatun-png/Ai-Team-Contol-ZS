@@ -4,6 +4,7 @@ import { createGitHubSourceBrowserClient } from "./github-source-browser-client.
 import { csrfHeaders } from "./csrf-client.mjs";
 import { createTaskApiClient } from "./task-client.mjs";
 import { mountGithubApprovalReview } from "./github-approval-review.mjs";
+import { createLogoutHandler } from "./logout-client.mjs";
 import { createProviderApiClient } from "./provider-client.mjs";
 import { createAdminCleanupApiClient } from "./admin-cleanup-client.mjs";
 import { createAdminMembersApiClient } from "./admin-members-client.mjs";
@@ -257,7 +258,7 @@ async function loadSubscriptionStatus(){
 }
 async function refreshAuthStatus(){try{const response=await fetch("/auth/status",{credentials:"same-origin",headers:{Accept:"application/json"}});if(!response.ok)throw Error();const result=await response.json();authStatus.textContent=result.authenticated?"Signed in":"Not signed in";loginButton.hidden=Boolean(result.authenticated);logoutButton.hidden=!result.authenticated;loadProviders();loadAdminCleanup();loadAdminMembers();loadSubscriptionStatus();}catch{authStatus.textContent="Authentication unavailable";loginButton.hidden=true;logoutButton.hidden=true;}}
 loginButton.addEventListener("click",()=>window.location.assign("/auth/login"));
-logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const headers=await csrfHeaders();const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error();clearGithubApprovalReview();await refreshAuthStatus();}catch{authStatus.textContent="Sign out failed. Please retry.";}finally{logoutButton.disabled=false;}});
+logoutButton.addEventListener("click",createLogoutHandler({clearReview:clearGithubApprovalReview,setDisabled:value=>{logoutButton.disabled=value;},getCsrfHeaders:csrfHeaders,sendLogout:async headers=>{const response=await fetch("/auth/logout",{method:"POST",credentials:"same-origin",headers});if(!response.ok)throw Error("Sign out failed.");},refreshAuthStatus,onFailure:()=>{authStatus.textContent="Sign out failed. Please retry.";}}));
 
 byId("provider-billing-mode").addEventListener("change",()=>{byId("provider-generation-ack").checked=false;refreshGenerationChoices();});
 byId("provider-generation-ack").addEventListener("change",refreshGenerationChoices);
