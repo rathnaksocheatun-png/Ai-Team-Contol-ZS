@@ -1,4 +1,4 @@
-import { encryptProviderSecret } from "../security/provider-secret-envelope.mjs";
+import { encryptProviderSecret, decryptProviderSecret } from "../security/provider-secret-envelope.mjs";
 
 const AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -9,7 +9,18 @@ function required(value, name) {
   return value.trim();
 }
 
-export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, transactions, sessions, identities, encryptionKey, fetchImpl = fetch }) {
+function encryptedToken(token, key, ownerId, accountId, kind) {
+  if (typeof token !== "string" || !token) return null;
+  return encryptProviderSecret({
+    secret: token,
+    key,
+    ownerId,
+    providerId: "github",
+    credentialId: "account:" + accountId + ":" + kind
+  });
+}
+
+export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, transactions, sessions, identities, encryptionKey, fetchImpl = fetch, now = Date.now }) {
   const configuredClientId = required(clientId, "GITHUB_APP_CLIENT_ID");
   const configuredClientSecret = required(clientSecret, "GITHUB_APP_CLIENT_SECRET");
   const configuredCallbackUrl = required(callbackUrl, "GITHUB_APP_CALLBACK_URL");
@@ -20,9 +31,63 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
     throw new TypeError("A 32-byte credential encryption key is required.");
   }
 
+  async function exchange(body) {
+    const response = await fetchImpl(TOKEN_URL, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || typeof result.access_token !== "string" || result.error) {
+      throw new Error("GitHub token exchange failed. Check the GitHub App OAuth configuration.");
+    }
+    return result;
+  }
+
+  async function accessToken(ownerId, accountId) {
+    const identity = await identities.get(ownerId, accountId);
+    if (!identity) throw new Error("The selected GitHub account is not linked to this user.");
+    const expiresAt = identity.token_expires_at ? new Date(identity.token_expires_at).getTime() : 0;
+    if (expiresAt > now() + 60_000) {
+      return decryptProviderSecret({
+        envelope: identity.encrypted_access_token,
+        key: encryptionKey,
+        ownerId,
+        providerId: "github",
+        credentialId: "account:" + accountId + ":access"
+      });
+    }
+    if (!identity.encrypted_refresh_token) throw new Error("GitHub authorization expired. Reconnect this account.");
+    const refreshToken = decryptProviderSecret({
+      envelope: identity.encrypted_refresh_token,
+      key: encryptionKey,
+      ownerId,
+      providerId: "github",
+      credentialId: "account:" + accountId + ":refresh"
+    });
+    const renewed = await exchange({
+      client_id: configuredClientId,
+      client_secret: configuredClientSecret,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken
+    });
+    await identities.upsert({
+      ownerId,
+      accountId,
+      login: identity.login,
+      displayName: identity.display_name,
+      avatarUrl: identity.avatar_url,
+      encryptedAccessToken: encryptedToken(renewed.access_token, encryptionKey, ownerId, accountId, "access"),
+      encryptedRefreshToken: encryptedToken(renewed.refresh_token, encryptionKey, ownerId, accountId, "refresh"),
+      tokenExpiresAt: Number.isFinite(renewed.expires_in) ? new Date(now() + renewed.expires_in * 1000) : null
+    });
+    return renewed.access_token;
+  }
+
   return Object.freeze({
-    async begin({ sessionId }) {
-      const transaction = await transactions.begin({ sessionId });
+    async begin({ sessionId, intentOwnerId = null }) {
+      const transaction = await transactions.begin({ sessionId, intentOwnerId });
       const url = new URL(AUTHORIZE_URL);
       url.searchParams.set("client_id", configuredClientId);
       url.searchParams.set("redirect_uri", configuredCallbackUrl);
@@ -38,24 +103,17 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
       }
       const transaction = await transactions.consume({ returnedState: state, sessionId });
       if (!transaction) throw new Error("GitHub authorization state is invalid, expired, or already used.");
-
-      const tokenResponse = await fetchImpl(TOKEN_URL, {
-        method: "POST",
-        headers: { accept: "application/json", "content-type": "application/json" },
-        body: JSON.stringify({
-          client_id: configuredClientId,
-          client_secret: configuredClientSecret,
-          code,
-          redirect_uri: configuredCallbackUrl,
-          code_verifier: transaction.codeVerifier
-        }),
-        signal: AbortSignal.timeout(10_000)
-      });
-      const tokenBody = await tokenResponse.json().catch(() => ({}));
-      if (!tokenResponse.ok || typeof tokenBody.access_token !== "string" || tokenBody.error) {
-        throw new Error("GitHub token exchange failed. Check the GitHub App OAuth configuration.");
+      if (transaction.intentOwnerId && transaction.intentOwnerId !== sessionOwnerId) {
+        throw new Error("The GitHub account-link request does not match the signed-in owner.");
       }
 
+      const tokenBody = await exchange({
+        client_id: configuredClientId,
+        client_secret: configuredClientSecret,
+        code,
+        redirect_uri: configuredCallbackUrl,
+        code_verifier: transaction.codeVerifier
+      });
       const profileResponse = await fetchImpl(PROFILE_URL, {
         headers: {
           accept: "application/vnd.github+json",
@@ -69,23 +127,17 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
         throw new Error("GitHub profile verification failed.");
       }
 
-      const ownerId = "github:" + profile.id;
       const accountId = String(profile.id);
-      const encryptedAccessToken = encryptProviderSecret({
-        secret: tokenBody.access_token,
-        key: encryptionKey,
-        ownerId,
-        providerId: "github",
-        credentialId: "account:" + accountId
-      });
+      const ownerId = transaction.intentOwnerId || "github:" + profile.id;
       await identities.upsert({
         ownerId,
         accountId,
         login: profile.login,
         displayName: typeof profile.name === "string" ? profile.name.slice(0, 256) : null,
         avatarUrl: typeof profile.avatar_url === "string" ? profile.avatar_url : null,
-        encryptedAccessToken,
-        tokenExpiresAt: Number.isFinite(tokenBody.expires_in) ? new Date(Date.now() + tokenBody.expires_in * 1000) : null
+        encryptedAccessToken: encryptedToken(tokenBody.access_token, encryptionKey, ownerId, accountId, "access"),
+        encryptedRefreshToken: encryptedToken(tokenBody.refresh_token, encryptionKey, ownerId, accountId, "refresh"),
+        tokenExpiresAt: Number.isFinite(tokenBody.expires_in) ? new Date(now() + tokenBody.expires_in * 1000) : null
       });
 
       const rotated = await sessions.rotate({ sessionId, ownerId: sessionOwnerId, newOwnerId: ownerId });
@@ -100,6 +152,37 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
         }),
         session: rotated
       });
+    },
+
+    async listAccounts(ownerId) {
+      return identities.list(ownerId);
+    },
+
+    async listRepositories({ ownerId, accountId }) {
+      const token = await accessToken(ownerId, String(accountId));
+      const response = await fetchImpl("https://api.github.com/user/repos?per_page=100&sort=updated", {
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: "Bearer " + token,
+          "x-github-api-version": "2022-11-28"
+        },
+        signal: AbortSignal.timeout(10_000)
+      });
+      if (!response.ok) throw new Error("Unable to list repositories for the selected GitHub account.");
+      const repositories = await response.json();
+      if (!Array.isArray(repositories)) throw new Error("GitHub returned an invalid repository list.");
+      return repositories.map(repo => ({
+        id: repo.id,
+        fullName: repo.full_name,
+        name: repo.name,
+        private: repo.private === true,
+        defaultBranch: repo.default_branch,
+        permissions: repo.permissions ? {
+          admin: repo.permissions.admin === true,
+          push: repo.permissions.push === true,
+          pull: repo.permissions.pull === true
+        } : null
+      }));
     }
   });
 }
