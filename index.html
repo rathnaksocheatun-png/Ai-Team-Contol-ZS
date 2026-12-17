@@ -12,7 +12,7 @@
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span><b>AI TEAM</b><small>CONTROL CENTER</small></span></a>
-      <div class="system-state"><span class="pulse"></span><span id="system-status">Checking backend…</span></div>
+      <div class="system-state"><span class="pulse"></span><span id="system-status">Checking backend…</span><a id="github-connect" class="secondary" href="/auth/github/start">Connect GitHub</a><button id="github-logout" class="secondary" type="button" hidden>Sign out</button></div>
     </header>
 
     <section class="hero">
@@ -32,9 +32,9 @@
         <div class="main-column">
           <section class="panel">
             <div class="section-heading"><div><p class="eyebrow">01 / TARGET</p><h2>Choose GitHub destination</h2></div><span class="tag">Manual selection</span></div>
-            <label>GitHub account<input id="account" autocomplete="off" placeholder="Enter or select connected account"></label>
-            <label>Repository<input id="repo" autocomplete="off" placeholder="owner/repository"></label>
-            <p class="hint">Account and repository must be selected explicitly for every task. GitHub login is not connected yet.</p>
+            <label>GitHub account<select id="account"><option value="">Connect GitHub first</option></select></label>
+            <label>Repository<select id="repo" disabled><option value="">Select a GitHub account first</option></select></label>
+            <p class="hint">Connect a GitHub account, then choose one of its accessible repositories for each task. You can link additional GitHub accounts to the same workspace.</p>
           </section>
 
           <section class="panel">
