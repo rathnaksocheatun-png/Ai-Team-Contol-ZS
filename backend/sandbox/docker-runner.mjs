@@ -13,7 +13,7 @@ function validateCommand(command) {
 }
 function inside(root, target) {
   const rel = relative(root, target);
-  return rel !== "" && rel !== ".." && !rel.startsWith(".." + sep) && !resolve(rel).startsWith(sep + "..");
+  return rel !== "" && rel !== ".." && !rel.startsWith(".." + sep);
 }
 export function buildSandboxArgs({ image, workspace, command }) {
   if (typeof image !== "string" || !IMAGE_DIGEST.test(image)) throw new TypeError("Sandbox image must be pinned by an immutable sha256 digest.");
@@ -49,8 +49,10 @@ export function createDockerSandboxRunner({ workspaceRoot, image, spawnImpl = sp
     async run({ workspace, command }) {
       validateCommand(command);
       const root = await realpath(workspaceRoot);
-      const actualWorkspace = await realpath(resolve(workspaceRoot, workspace));
-      if (!inside(root, actualWorkspace)) throw new Error("Workspace must be a child of the dedicated sandbox root.");
+      const candidate = resolve(root, workspace);
+      if (!inside(root, candidate)) throw new Error("Workspace must be a child of the dedicated sandbox root.");
+      const actualWorkspace = await realpath(candidate);
+      if (!inside(root, actualWorkspace)) throw new Error("Workspace must resolve inside the dedicated sandbox root.");
       const args = buildSandboxArgs({ image, workspace: actualWorkspace, command });
       return new Promise((resolveResult, reject) => {
         const child = spawnImpl("docker", args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
