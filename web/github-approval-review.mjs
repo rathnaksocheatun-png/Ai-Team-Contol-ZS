@@ -1,10 +1,14 @@
 const SCOPES=["contents:write","pull_requests:write"];
-const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DIGEST=/^[a-f0-9]{64}$/i,COMMIT=/^[a-f0-9]{40}$/i,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,IDENT=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
 function validReview(r){
- if(!r||!UUID.test(r.taskId??"")||typeof r.accountId!=="string"||typeof r.repositoryId!=="string"||typeof r.baseRef!=="string"||
-    !COMMIT.test(r.baseSha)||!DIGEST.test(r.planDigest)||!DIGEST.test(r.manifestDigest)||!Number.isFinite(new Date(r.expiresAt).getTime())||
-    !Array.isArray(r.changes)||r.changes.length<1||r.changes.length>20||r.totalFiles!==r.changes.length)return false;
+ const now=Date.now(),expiry=Date.parse(r?.expiresAt);
+ if(!r||!UUID.test(r.taskId??"")||!IDENT.test(r.accountId??"")||!IDENT.test(r.repositoryId??"")||
+    typeof r.baseRef!=="string"||!r.baseRef.trim()||r.baseRef.length>255||
+    !COMMIT.test(r.baseSha)||!DIGEST.test(r.planDigest)||!DIGEST.test(r.manifestDigest)||
+    !Number.isFinite(expiry)||expiry<=now||expiry-now>15*60*1000||
+    !Array.isArray(r.changes)||r.changes.length<1||r.changes.length>20||r.totalFiles!==r.changes.length||
+    !Number.isSafeInteger(r.totalBytes)||r.totalBytes<0||r.totalBytes>1024*1024)return false;
  let total=0,previous="",seen=new Set();
  for(const item of r.changes){
   if(!item||(item.operation!=="create"&&item.operation!=="update")||typeof item.path!=="string"||!item.path||item.path.length>240||
