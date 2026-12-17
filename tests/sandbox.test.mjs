@@ -20,7 +20,7 @@ test("runner only mounts a real workspace inside the configured root and invokes
  let invocation;
  const runner=createDockerSandboxRunner({workspaceRoot:root,image,spawnImpl:(cmd,args,opts)=>{invocation={cmd,args,opts};throw new Error("should not spawn for invalid workspace");}});
  // The fake spawn is not started because this test only validates path rejection below.
- await assert.rejects(()=>runner.run({workspace:"../outside",command:["npm","test"]}),/inside/);
+ await assert.rejects(()=>runner.run({workspace:"../outside",command:["npm","test"]}),/child/);
  assert.equal(invocation,undefined);
  await rm(root,{recursive:true,force:true});
 });
