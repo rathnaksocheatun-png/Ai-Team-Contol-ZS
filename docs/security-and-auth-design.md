@@ -33,7 +33,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 - Bind the transaction to the initiating browser session and intended GitHub App/client configuration in the server-side store.
 - Expire transactions quickly and consume them atomically exactly once before exchanging an authorization code.
 - Validate the callback state, redirect URI, issuer/client context, and any supported nonce before establishing a session.
-- The transaction-service adapter contract requires atomic `putIfAbsent` and `takeIfSession(key, sessionId)` operations. It stores only a SHA-256 digest of state as the lookup key. A wrong-session callback cannot delete another browser's transaction; the session comparison and one-time deletion must be a single atomic storage operation. Tests use a process-local fake adapter only. No production database adapter, shared persistence, GitHub token exchange, or authenticated session creation exists. Never use a process-local store in a multi-instance or production deployment.
+- The transaction-service adapter contract requires atomic `putIfAbsent` and `takeIfSession(key, sessionId)` operations. It stores only a SHA-256 digest of state as the lookup key. A wrong-session callback cannot delete another browser's transaction; the session comparison and one-time deletion must be a single atomic storage operation. Tests use a process-local fake adapter only. A PostgreSQL adapter and GitHub App OAuth authorization-code/PKCE service are now implemented. They remain disabled until DATABASE_URL, GitHub App client ID/secret/callback URL, and the separate credential encryption key are configured and tested in the deployment environment. Never use a process-local store in a multi-instance or production deployment.
 
 ## Provider credential protection
 
@@ -84,4 +84,4 @@ Do not enable live authentication or provider calls until all of the following e
 
 ## Open architecture decision
 
-The production persistence provider and deployment secret manager are not yet configured. Keep storage behind repository interfaces until the deployment target and data provider are selected. Do not create production credentials or enable live provider execution as a substitute for this decision.
+The application uses PostgreSQL for shared durable storage and requires a deployment secret manager for GitHub App credentials and the credential encryption key. Provision these secrets only in the deployment environment; never commit them or place them in browser configuration.
