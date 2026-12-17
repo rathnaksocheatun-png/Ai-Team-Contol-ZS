@@ -14,7 +14,7 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Deterministic task approval digest bound to owner, selected GitHub account, repository, task ID/version, and canonical plan. This is not itself a stored approval record.
 - Explicit task lifecycle transition rules with an approval gate before execution.
 - Secure/HttpOnly/SameSite cookie, session-bound CSRF, session lifecycle, OAuth state, PKCE, nonce, and one-time OAuth transaction primitives.
-- OAuth transaction consumption requires atomic session-bound compare-and-delete; wrong-session callbacks cannot consume another browser's transaction.
+- OAuth transaction consumption requires atomic session-bound compare-and-delete; wrong-session callbacks cannot consume another browser's transaction. Session rotation requires atomic owner-bound consume, preventing concurrent rotations from creating multiple successor sessions.
 - Tests for HTTP behavior, account-bound preflight, task transitions, provider metadata, migration integrity, and security primitives.
 - GitHub Actions runs syntax checks and tests for pull requests, with manual workflow dispatch also available.
 - Security design and release gates: [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
