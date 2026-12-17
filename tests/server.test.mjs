@@ -242,7 +242,7 @@ test("queues an approved task only for a linked account and accessible repositor
   };
   const githubOAuth = {
     async listAccounts() { return [{ account_id: "12345", login: "sample-user" }]; },
-    async listRepositories() { return [{ fullName: "org/project", permissions: { push: false } }]; }
+    async listRepositories() { return [{ fullName: "org/project", permissions: { push: true } }]; }
   };
   const server = createServer({
     sessionService: f.sessionService,
