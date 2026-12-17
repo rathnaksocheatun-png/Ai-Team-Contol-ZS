@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { callAIProvider } from "../backend/providers/adapters.mjs";
+
+const cases = [
+  ["openai", "https://api.openai.com/v1/responses", { output_text: "OpenAI response" }],
+  ["anthropic", "https://api.anthropic.com/v1/messages", { content: [{ type: "text", text: "Claude response" }] }],
+  ["google", "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent", { candidates: [{ content: { parts: [{ text: "Gemini response" }] } }] }],
+  ["deepseek", "https://api.deepseek.com/chat/completions", { choices: [{ message: { content: "DeepSeek response" } }] }],
+  ["xai", "https://api.x.ai/v1/chat/completions", { choices: [{ message: { content: "Grok response" } }] }]
+];
+
+for (const [providerId, expectedUrl, responseBody] of cases) {
+  test("calls the fixed endpoint and parses " + providerId, async () => {
+    let captured;
+    const result = await callAIProvider({
+      providerId, apiKey: "test-api-key-123", model: "model-test", prompt: "Review this plan",
+      fetchImpl: async (url, options) => {
+        captured = { url: String(url), options };
+        return { ok: true, async json() { return responseBody; } };
+      }
+    });
+    assert.equal(captured.url, expectedUrl);
+    assert.equal(captured.options.method, "POST");
+    assert.equal(result.providerId, providerId);
+    assert.match(result.text, /response/);
+    assert.ok(!JSON.stringify(result).includes("test-api-key"));
+  });
+}
+
+test("never accepts a caller-supplied endpoint", async () => {
+  await assert.rejects(callAIProvider({
+    providerId: "https://attacker.invalid", apiKey: "test-api-key", model: "m", prompt: "p"
+  }), /Unsupported AI provider/);
+});
+
+test("normalizes provider errors without returning raw response bodies", async () => {
+  await assert.rejects(callAIProvider({
+    providerId: "openai", apiKey: "test-api-key", model: "m", prompt: "p",
+    fetchImpl: async () => ({ ok: false, status: 401, async json() { return { error: "secret diagnostic" }; } })
+  }), error => error.statusCode === 502 && !error.message.includes("secret diagnostic"));
+});
