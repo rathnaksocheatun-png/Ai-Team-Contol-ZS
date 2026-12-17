@@ -238,6 +238,50 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
+    if (request.method === "POST" && /^\/api\/providers\/[a-z]+\/credential$/.test(url.pathname)) {
+      if (!credentialStore || !Buffer.isBuffer(encryptionKey)) { sendJson(response, 503, { error: "Encrypted provider credential storage is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      const providerId = url.pathname.split("/")[3];
+      if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) { sendJson(response, 404, { error: "Unknown AI provider." }); return; }
+      if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
+      try {
+        const body = await readJson(request);
+        const envelope = encryptProviderSecret({ secret: body.apiKey, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
+        await credentialStore.upsert({ ownerId: current.session.ownerId, providerId, credentialId: "default", envelope });
+        sendJson(response, 200, { saved: true, providerId });
+      } catch (error) { sendJson(response, 400, { error: error.message || "Unable to save provider credential." }); }
+      return;
+    }
+
+    if (request.method === "DELETE" && /^\/api\/providers\/[a-z]+\/credential$/.test(url.pathname)) {
+      if (!credentialStore) { sendJson(response, 503, { error: "Provider credential storage is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      const providerId = url.pathname.split("/")[3];
+      if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) { sendJson(response, 404, { error: "Unknown AI provider." }); return; }
+      const removed = await credentialStore.remove(current.session.ownerId, providerId, "default");
+      sendJson(response, 200, { removed, providerId });
+      return;
+    }
+
+    if (request.method === "POST" && /^\/api\/providers\/[a-z]+\/chat$/.test(url.pathname)) {
+      if (!credentialStore || !Buffer.isBuffer(encryptionKey)) { sendJson(response, 503, { error: "Encrypted provider credential storage is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      const providerId = url.pathname.split("/")[3];
+      if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) { sendJson(response, 404, { error: "Unknown AI provider." }); return; }
+      try {
+        const body = await readJson(request);
+        const envelope = await credentialStore.get(current.session.ownerId, providerId, "default");
+        if (!envelope) { sendJson(response, 409, { error: "Save this provider API key first." }); return; }
+        const apiKey = decryptProviderSecret({ envelope, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
+        const result = await providerCall({ providerId, apiKey, model: body.model, prompt: body.prompt });
+        sendJson(response, 200, { providerId, model: result.model, text: result.text });
+      } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message || "Provider request failed." }); }
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/api/providers") {
       sendJson(response, 200, {
         providers: getProviderCatalog(),
