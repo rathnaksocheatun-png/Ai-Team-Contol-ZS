@@ -44,3 +44,13 @@ test("rejects invalid keys, providers, and malformed envelopes", () => {
   assert.throws(() => decryptProviderSecret({ ...context, key, envelope: { version: 2 } }), /Unsupported/);
   assert.throws(() => decryptProviderSecret({ ...context, key, envelope: { version: 1, algorithm: "aes-256-gcm", iv: "bad!", ciphertext: "AA", authTag: "AA" } }), /IV/);
 });
+
+test("encrypts and decrypts a GitHub OAuth access token", () => {
+  const key = randomBytes(32);
+  const githubContext = { ownerId: "github:42", providerId: "github", credentialId: "account:42:access" };
+  const envelope = encryptProviderSecret({ ...githubContext, key, secret: "ghu-private-token" });
+  assert.equal(decryptProviderSecret({ ...githubContext, key, envelope }), "ghu-private-token");
+  assert.throws(() => decryptProviderSecret({
+    ...githubContext, credentialId: "account:99:access", key, envelope
+  }), /Unable to decrypt/);
+});
