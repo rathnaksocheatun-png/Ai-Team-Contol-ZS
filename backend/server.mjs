@@ -268,6 +268,9 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       sendJson(response, 200, {
         status: "ok",
         service: "ai-team-control-center",
+        persistenceConfigured: Boolean(sessionService),
+        githubOAuthConfigured: Boolean(githubOAuth),
+        providerCredentialsConfigured: Boolean(credentialStore && encryptionKey),
         executionEnabled: false,
         providersConnected: false
       });
