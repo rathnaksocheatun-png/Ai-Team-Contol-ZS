@@ -75,6 +75,15 @@ export async function ensurePostgresSchema(pool) {
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx ON aitcc_tasks (owner_id, created_at DESC)");
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_rate_limits (
+      scope_key text PRIMARY KEY,
+      window_started_at timestamptz NOT NULL,
+      request_count integer NOT NULL CHECK (request_count > 0),
+      expires_at timestamptz NOT NULL
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS aitcc_rate_limits_expiry_idx ON aitcc_rate_limits (expires_at)");
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS aitcc_task_audit_events (
       event_id uuid PRIMARY KEY,
       owner_id text NOT NULL,
@@ -258,6 +267,49 @@ export function createPrivateTrainingStore({ pool }) {
         [ownerId, noteId]
       );
       return result.rowCount === 1;
+    }
+  });
+}
+
+
+export function createPostgresRateLimitStore({ pool }) {
+  if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
+  return Object.freeze({
+    async consume(scopeKey, limit, windowMs) {
+      if (typeof scopeKey !== "string" || !/^[a-f0-9]{64}$/.test(scopeKey) ||
+          !Number.isSafeInteger(limit) || limit < 1 ||
+          !Number.isSafeInteger(windowMs) || windowMs < 1000) {
+        throw new TypeError("A hashed scope key, positive limit, and window of at least one second are required.");
+      }
+      const inserted = await pool.query(
+        `INSERT INTO aitcc_rate_limits (scope_key, window_started_at, request_count, expires_at)
+         VALUES ($1, now(), 1, now() + ($3::double precision * interval '1 millisecond'))
+         ON CONFLICT (scope_key) DO UPDATE SET
+           window_started_at = CASE
+             WHEN aitcc_rate_limits.window_started_at <= now() - ($3::double precision * interval '1 millisecond')
+             THEN now() ELSE aitcc_rate_limits.window_started_at END,
+           request_count = CASE
+             WHEN aitcc_rate_limits.window_started_at <= now() - ($3::double precision * interval '1 millisecond')
+             THEN 1 ELSE aitcc_rate_limits.request_count + 1 END,
+           expires_at = CASE
+             WHEN aitcc_rate_limits.window_started_at <= now() - ($3::double precision * interval '1 millisecond')
+             THEN now() + ($3::double precision * interval '1 millisecond')
+             ELSE aitcc_rate_limits.expires_at END
+         WHERE aitcc_rate_limits.window_started_at <= now() - ($3::double precision * interval '1 millisecond')
+            OR aitcc_rate_limits.request_count < $2
+         RETURNING request_count`,
+        [scopeKey, limit, windowMs]
+      );
+      if (inserted.rowCount === 1) return Object.freeze({ allowed: true, remaining: Math.max(0, limit - inserted.rows[0].request_count) });
+      const current = await pool.query(
+        "SELECT GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - now())) * 1000))::integer AS retry_after_ms FROM aitcc_rate_limits WHERE scope_key = $1",
+        [scopeKey]
+      );
+      return Object.freeze({ allowed: false, remaining: 0, retryAfterMs: current.rows[0]?.retry_after_ms ?? windowMs });
+    },
+    async purgeExpired() {
+      const result = await pool.query("DELETE FROM aitcc_rate_limits WHERE expires_at <= now()");
+      return result.rowCount;
     }
   });
 }
