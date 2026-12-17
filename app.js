@@ -9,6 +9,7 @@ const trainingStatus = document.querySelector("#training-status");
 const trainingNotes = document.querySelector("#training-notes");
 const taskList = document.querySelector("#task-list");
 let csrfToken = null;
+let isAuthenticated = false;
 let taskIdempotencyKey = null;
 
 const roles = {
@@ -61,7 +62,7 @@ async function loadRepositories() {
 }
 
 async function saveProviderCredential(providerId, input, button) {
-  if (!csrfToken || !input.value.trim()) {
+  if (!isAuthenticated || !csrfToken || !input.value.trim()) {
     statusEl.textContent = "Sign in and enter an API key first.";
     return;
   }
@@ -85,7 +86,7 @@ async function saveProviderCredential(providerId, input, button) {
 }
 
 async function removeProviderCredential(providerId, button) {
-  if (!csrfToken) return;
+  if (!isAuthenticated || !csrfToken) return;
   button.disabled = true;
   try {
     const response = await fetch("/api/providers/" + encodeURIComponent(providerId) + "/credential", {
@@ -125,13 +126,13 @@ function renderProviders(providers) {
     save.type = "button";
     save.className = "secondary";
     save.textContent = "Save key";
-    save.disabled = !csrfToken;
+    save.disabled = !isAuthenticated;
     save.addEventListener("click", () => saveProviderCredential(provider.id, input, save));
     remove.type = "button";
     remove.className = "secondary";
     remove.textContent = "Remove";
     remove.hidden = !provider.connected;
-    remove.disabled = !csrfToken;
+    remove.disabled = !isAuthenticated;
     remove.addEventListener("click", () => removeProviderCredential(provider.id, remove));
     controls.append(input, save, remove);
     article.append(name, role, state, controls);
@@ -140,7 +141,7 @@ function renderProviders(providers) {
 }
 
 async function loadTasks() {
-  if (!csrfToken) {
+  if (!isAuthenticated || !csrfToken) {
     taskList.textContent = "Sign in to view your private task queue.";
     return;
   }
@@ -189,7 +190,7 @@ async function loadTasks() {
 }
 
 async function cancelTask(taskId, button) {
-  if (!csrfToken) return;
+  if (!isAuthenticated || !csrfToken) return;
   button.disabled = true;
   try {
     const response = await fetch("/api/tasks/" + encodeURIComponent(taskId) + "/cancel", {
@@ -208,7 +209,7 @@ async function cancelTask(taskId, button) {
 }
 
 async function loadTrainingNotes() {
-  if (!csrfToken) {
+  if (!isAuthenticated || !csrfToken) {
     trainingStatus.textContent = "Sign in to use private training notes.";
     trainingNotes.replaceChildren();
     return;
@@ -243,7 +244,7 @@ async function saveTrainingNote() {
   const title = document.querySelector("#training-title").value.trim();
   const content = document.querySelector("#training-content").value.trim();
   const button = document.querySelector("#save-training-note");
-  if (!csrfToken) {
+  if (!isAuthenticated || !csrfToken) {
     trainingStatus.textContent = "Sign in first.";
     return;
   }
@@ -303,7 +304,8 @@ async function loadBackendStatus() {
       ? (health.persistenceConfigured ? "Backend online · PostgreSQL ready" : "Backend online · preview mode")
       : "Backend status unknown";
 
-    csrfToken = me.authenticated ? me.csrfToken : null;
+    isAuthenticated = me.authenticated === true;
+    csrfToken = typeof me.csrfToken === "string" ? me.csrfToken : null;
     if (me.authenticated) {
       connectLink.textContent = "Link another account";
       logoutButton.hidden = false;
@@ -368,7 +370,7 @@ document.querySelector("#task").addEventListener("input", () => { taskIdempotenc
 document.querySelector("#save-training-note").addEventListener("click", saveTrainingNote);
 
 logoutButton.addEventListener("click", async () => {
-  if (!csrfToken) return;
+  if (!isAuthenticated || !csrfToken) return;
   logoutButton.disabled = true;
   try {
     const response = await fetch("/auth/logout", {
@@ -414,7 +416,7 @@ document.querySelector("#start").addEventListener("click", async () => {
   statusEl.textContent = "Validating request with the backend…";
   try {
     const accountId = accountSelect.selectedOptions[0]?.dataset.accountId;
-    if (!csrfToken || !accountId) throw new Error("Sign in and select a linked GitHub account first.");
+    if (!isAuthenticated || !csrfToken || !accountId) throw new Error("Sign in and select a linked GitHub account first.");
     const validationResponse = await fetch("/api/tasks/validate", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
