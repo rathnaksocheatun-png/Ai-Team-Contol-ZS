@@ -12,15 +12,17 @@ function validateSessionId(sessionId) {
 }
 
 /**
- * Creates a one-time OAuth transaction service over a storage adapter.
+ * Creates a one-time OAuth transaction service over a shared storage adapter.
  * Adapter contract:
- * - putIfAbsent(key, value, ttlMs): atomically inserts only if key is absent.
- * - take(key): atomically returns and deletes the value, or null if absent.
+ * - putIfAbsent(key, value, ttlMs): atomic insert-if-absent.
+ * - takeIfSession(key, sessionId): atomically compare the stored sessionId and
+ *   delete/return the record only when it matches; otherwise leave it untouched.
  * The adapter must provide shared, durable, atomic semantics in production.
  */
 export function createOAuthTransactionService({ storage, now = Date.now }) {
-  if (!storage || typeof storage.putIfAbsent !== "function" || typeof storage.take !== "function") {
-    throw new TypeError("Storage must implement atomic putIfAbsent() and take().");
+  if (!storage || typeof storage.putIfAbsent !== "function" ||
+      typeof storage.takeIfSession !== "function") {
+    throw new TypeError("Storage must implement atomic putIfAbsent() and takeIfSession().");
   }
   if (typeof now !== "function") throw new TypeError("now must be a function.");
 
@@ -53,8 +55,10 @@ export function createOAuthTransactionService({ storage, now = Date.now }) {
     async consume({ returnedState, sessionId }) {
       validateSessionId(sessionId);
       if (typeof returnedState !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(returnedState)) return null;
-      const record = await storage.take(digestState(returnedState));
-      if (!record || record.sessionId !== sessionId) return null;
+      // Wrong-session requests must not consume another browser's transaction.
+      // The comparison and deletion must be one atomic storage operation.
+      const record = await storage.takeIfSession(digestState(returnedState), sessionId);
+      if (!record) return null;
       const transaction = { ...record, state: returnedState };
       if (!verifyOAuthTransaction({ transaction, returnedState, now: now() })) return null;
       return Object.freeze({
