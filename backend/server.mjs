@@ -15,10 +15,11 @@ const STATIC_ASSETS = new Map([
   ["/styles.css", { url: new URL("../styles.css", import.meta.url), type: "text/css; charset=utf-8" }]
 ]);
 
-function sendJson(response, status, payload) {
+function sendJson(response, status, payload, extraHeaders = {}) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store"
+    "cache-control": "no-store",
+    ...extraHeaders
   });
   response.end(JSON.stringify(payload));
 }
@@ -65,10 +66,20 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       const id = readSessionCookie(request.headers.cookie);
       return id && sessionService ? { id, session: await sessionService.get({ sessionId: id }) } : null;
     }
-    async function authorizedMutation() {
+    async function csrfProtectedSession() {
       const current = await currentSession();
-      if (!current?.session || current.session.ownerId.startsWith("anonymous:") || !await sessionService.verifyCsrf({ sessionId: current.id, suppliedToken: request.headers["x-csrf-token"] })) {
+      if (!current?.session || !sessionService ||
+          !await sessionService.verifyCsrf({ sessionId: current.id, suppliedToken: request.headers["x-csrf-token"] })) {
         sendJson(response, 403, { error: "A valid session and CSRF token are required." });
+        return null;
+      }
+      return current;
+    }
+    async function authorizedMutation() {
+      const current = await csrfProtectedSession();
+      if (!current) return null;
+      if (current.session.ownerId.startsWith("anonymous:")) {
+        sendJson(response, 403, { error: "Sign in before performing this action." });
         return null;
       }
       return current;
@@ -96,25 +107,17 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
     }
 
 
-    if (request.method === "GET" && url.pathname === "/auth/github/start") {
+    if (request.method === "POST" && url.pathname === "/auth/github/start") {
       if (!sessionService || !githubOAuth) {
         sendJson(response, 503, { error: "Authentication is not configured. Set PostgreSQL and GitHub App secrets first." });
         return;
       }
+      const current = await csrfProtectedSession();
+      if (!current) return;
       try {
-        let sessionId = readSessionCookie(request.headers.cookie);
-        let session = sessionId ? await sessionService.get({ sessionId }) : null;
-        const headers = {};
-        if (!session) {
-          const issued = await sessionService.create("anonymous:" + randomBytes(18).toString("hex"));
-          sessionId = issued.sessionId;
-          session = await sessionService.get({ sessionId });
-          headers["set-cookie"] = issued.cookie;
-        }
-        const intentOwnerId = session.ownerId.startsWith("anonymous:") ? null : session.ownerId;
-        const authorization = await githubOAuth.begin({ sessionId, intentOwnerId });
-        response.writeHead(302, { ...headers, location: authorization.url, "cache-control": "no-store" });
-        response.end();
+        const intentOwnerId = current.session.ownerId.startsWith("anonymous:") ? null : current.session.ownerId;
+        const authorization = await githubOAuth.begin({ sessionId: current.id, intentOwnerId });
+        sendJson(response, 200, { url: authorization.url, expiresAt: authorization.expiresAt });
       } catch {
         sendJson(response, 503, { error: "Unable to start GitHub authorization." });
       }
@@ -159,10 +162,21 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         sendJson(response, 200, { authenticated: false });
         return;
       }
-      const sessionId = readSessionCookie(request.headers.cookie);
-      const session = sessionId ? await sessionService.get({ sessionId }) : null;
-      if (!session || session.ownerId.startsWith("anonymous:")) {
-        sendJson(response, 200, { authenticated: false });
+      let sessionId = readSessionCookie(request.headers.cookie);
+      let session = sessionId ? await sessionService.get({ sessionId }) : null;
+      const headers = {};
+      if (!session) {
+        const issued = await sessionService.create("anonymous:" + randomBytes(18).toString("hex"));
+        sessionId = issued.sessionId;
+        session = await sessionService.get({ sessionId });
+        headers["set-cookie"] = issued.cookie;
+      }
+      if (!session) {
+        sendJson(response, 503, { error: "Unable to establish a browser session." });
+        return;
+      }
+      if (session.ownerId.startsWith("anonymous:")) {
+        sendJson(response, 200, { authenticated: false, csrfToken: session.csrfToken }, headers);
         return;
       }
       sendJson(response, 200, {
@@ -170,7 +184,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         ownerId: session.ownerId,
         csrfToken: session.csrfToken,
         accounts: githubOAuth ? await githubOAuth.listAccounts(session.ownerId) : []
-      });
+      }, headers);
       return;
     }
 
