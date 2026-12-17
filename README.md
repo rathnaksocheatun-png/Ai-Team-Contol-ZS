@@ -27,7 +27,7 @@ This repository is not yet a production-complete AI coding agent.
 
 ## Local development
 
-Requires Node.js 22+ and npm.
+Requires Node.js 22+ and npm. A production container definition is included in `Dockerfile`.
 
 ```sh
 npm install
