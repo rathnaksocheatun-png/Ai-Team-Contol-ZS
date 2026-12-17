@@ -18,7 +18,7 @@ In GitHub Settings → Developer settings → GitHub Apps:
 2. Set the Homepage URL to the HTTPS application URL.
 3. Set the Callback URL to exactly `https://YOUR-APP-DOMAIN/auth/github/callback`.
 4. Enable user authorization and expiring user access tokens. The backend uses authorization code + PKCE and stores access/refresh tokens encrypted.
-5. Request only the permissions needed for the intended repository workflow. For the current implemented flow, repository metadata read access is sufficient to enumerate accessible repositories; do not grant write permissions until branch/PR functionality is implemented and reviewed.
+5. Request only the permissions needed for the intended repository workflow. The task queue checks that the selected account has repository push access before accepting a build task. Grant Contents: read and write and Pull requests: read and write only for repositories the app is intended to work on. The current release still does not create branches or pull requests; those write operations remain disabled until worker isolation and approval gates are reviewed.
 6. Save the App Client ID and generate a Client Secret.
 7. Install the App on the GitHub user or organization accounts whose repositories should be available.
 
