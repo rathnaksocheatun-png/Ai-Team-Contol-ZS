@@ -7,6 +7,7 @@ function createFakePool() {
   const audit = [];
   const clone = row => row ? structuredClone(row) : null;
   async function query(sql, params = []) {
+    if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [], rowCount: 0 };
     if (sql.includes("INSERT INTO aitcc_tasks")) {
       const [id, owner_id, github_account_id, github_login, repository, description, idempotency_key] = params;
       if ([...tasks.values()].some(row => row.owner_id === owner_id && row.idempotency_key === idempotency_key)) return { rows: [], rowCount: 0 };
