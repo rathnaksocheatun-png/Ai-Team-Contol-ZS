@@ -65,6 +65,9 @@ test("schema creates owner-scoped durable stores and expiry index", async () => 
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_private_training")));
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_tasks_id_owner_uidx")));
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_task_audit_owner_task_fk")));
+  const ownerConstraint = pool.calls.find(call => call.sql.includes("aitcc_task_audit_owner_task_fk"));
+  assert.match(ownerConstraint.sql, /DO \\$\\$/);
+  assert.match(ownerConstraint.sql, /END\\s+\\$\\$/);
 });
 
 
