@@ -44,7 +44,10 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
   const configuredClientId = required(clientId, "GITHUB_APP_CLIENT_ID");
   const configuredClientSecret = required(clientSecret, "GITHUB_APP_CLIENT_SECRET");
   const configuredCallbackUrl = validateCallbackUrl(required(callbackUrl, "GITHUB_APP_CALLBACK_URL"));
-  if (!transactions || typeof transactions.begin !== "function" || typeof transactions.consume !== "function" ||\n      !sessions || typeof sessions.get !== "function" || typeof sessions.rotate !== "function" ||\n      !identities || typeof identities.upsert !== "function" || typeof identities.get !== "function" ||\n      typeof identities.list !== "function" || typeof fetchImpl !== "function") {
+  if (!transactions || typeof transactions.begin !== "function" || typeof transactions.consume !== "function" ||
+      !sessions || typeof sessions.get !== "function" || typeof sessions.rotate !== "function" ||
+      !identities || typeof identities.upsert !== "function" || typeof identities.get !== "function" ||
+      typeof identities.list !== "function" || typeof fetchImpl !== "function") {
     throw new TypeError("OAuth transaction, session, identity stores, and fetch are required.");
   }
   if (!Buffer.isBuffer(encryptionKey) || encryptionKey.length !== 32) {
@@ -153,7 +156,8 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
         signal: AbortSignal.timeout(10_000)
       });
       const profile = await profileResponse.json().catch(() => ({}));
-      if (!profileResponse.ok || !Number.isSafeInteger(profile.id) || profile.id < 1 ||\n          typeof profile.login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(profile.login)) {
+      if (!profileResponse.ok || !Number.isSafeInteger(profile.id) || profile.id < 1 ||
+          typeof profile.login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(profile.login)) {
         throw new Error("GitHub profile verification failed.");
       }
 
