@@ -53,13 +53,23 @@ function createServices({ ownerId = "app-user-1" } = {}) {
   return { sessionService, githubOAuth, calls };
 }
 
-test("GitHub start creates an anonymous session and binds authorization to it", async t => {
+test("bootstraps an anonymous CSRF session and starts GitHub authorization with POST", async t => {
   const services = createServices({ ownerId: "anonymous:browser-1" });
   const base = await withServer(t, services);
-  const response = await fetch(base + "/auth/github/start", { redirect: "manual" });
-  assert.equal(response.status, 302);
-  assert.match(response.headers.get("location"), /^https:\/\/github\.com\/login\/oauth\/authorize/);
-  assert.match(response.headers.get("set-cookie"), /__Host-aitcc_session=/);
+  const bootstrap = await fetch(base + "/api/me");
+  const me = await bootstrap.json();
+  assert.equal(bootstrap.status, 200);
+  assert.equal(me.authenticated, false);
+  assert.equal(me.csrfToken, "C".repeat(43));
+  assert.match(bootstrap.headers.get("set-cookie"), /__Host-aitcc_session=/);
+
+  const response = await fetch(base + "/auth/github/start", {
+    method: "POST",
+    headers: { cookie: COOKIE, "x-csrf-token": me.csrfToken }
+  });
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.match(result.url, /^https:\/\/github\.com\/login\/oauth\/authorize/);
   assert.equal(services.calls.created, 1);
   assert.deepEqual(services.calls.begin, [{ sessionId: SESSION_ID, intentOwnerId: null }]);
 });
@@ -68,12 +78,25 @@ test("GitHub start binds account linking to the already authenticated owner", as
   const services = createServices({ ownerId: "github:12345" });
   const base = await withServer(t, services);
   const response = await fetch(base + "/auth/github/start", {
-    redirect: "manual",
-    headers: { cookie: COOKIE }
+    method: "POST",
+    headers: { cookie: COOKIE, "x-csrf-token": "C".repeat(43) }
   });
-  assert.equal(response.status, 302);
+  assert.equal(response.status, 200);
   assert.deepEqual(services.calls.begin, [{ sessionId: SESSION_ID, intentOwnerId: "github:12345" }]);
   assert.equal(response.headers.get("set-cookie"), null);
+});
+
+test("rejects cross-site or missing-CSRF OAuth start attempts", async t => {
+  const services = createServices({ ownerId: "anonymous:browser-1" });
+  const base = await withServer(t, services);
+  const noToken = await fetch(base + "/auth/github/start", { method: "POST", headers: { cookie: COOKIE } });
+  assert.equal(noToken.status, 403);
+  const crossSite = await fetch(base + "/auth/github/start", {
+    method: "POST",
+    headers: { cookie: COOKIE, "x-csrf-token": "C".repeat(43), origin: "https://attacker.example" }
+  });
+  assert.equal(crossSite.status, 403);
+  assert.equal(services.calls.begin.length, 0);
 });
 
 test("GitHub callback rotates the session and redirects without exposing tokens", async t => {
@@ -133,6 +156,6 @@ test("logout requires session-bound CSRF and revokes the session", async t => {
 
 test("authentication endpoints fail closed when services are not configured", async t => {
   const base = await withServer(t);
-  const response = await fetch(base + "/auth/github/start");
+  const response = await fetch(base + "/auth/github/start", { method: "POST" });
   assert.equal(response.status, 503);
 });
