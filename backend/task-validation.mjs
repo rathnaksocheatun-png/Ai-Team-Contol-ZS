@@ -17,15 +17,12 @@ export function validateTaskRequest(input) {
   if (!REPO_PATTERN.test(repository) || repository.includes("..")) {
     return { ok: false, error: "Select a valid GitHub repository in owner/name format." };
   }
-  if (repository.split("/")[0].toLowerCase() !== account.toLowerCase()) {
-    return { ok: false, error: "The repository owner must match the selected GitHub account." };
-  }
   if (!task) return { ok: false, error: "Describe the task before continuing." };
   if (task.length > MAX_TASK_LENGTH) {
     return { ok: false, error: `Task description must be at most ${MAX_TASK_LENGTH} characters.` };
   }
   if (input.approved !== true) {
-    return { ok: false, error: "Explicit approval of the complete task plan is required." };
+    return { ok: false, error: "Explicit approval to submit this task request is required." };
   }
 
   return {
