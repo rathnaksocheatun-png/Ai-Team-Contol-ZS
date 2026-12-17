@@ -84,7 +84,7 @@ export function createPostgresStorage({ pool, namespace }) {
 
     async take(key) {
       const result = await pool.query(
-        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND expires_at > now() RETURNING payload",
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 RETURNING payload",
         [keyFor(key)]
       );
       return result.rows[0]?.payload ?? null;
@@ -92,7 +92,7 @@ export function createPostgresStorage({ pool, namespace }) {
 
     async takeIfSession(key, sessionId) {
       const result = await pool.query(
-        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'sessionId' = $2 AND expires_at > now() RETURNING payload",
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'sessionId' = $2 RETURNING payload",
         [keyFor(key), sessionId]
       );
       return result.rows[0]?.payload ?? null;
@@ -100,7 +100,7 @@ export function createPostgresStorage({ pool, namespace }) {
 
     async takeIfOwner(key, ownerId) {
       const result = await pool.query(
-        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'ownerId' = $2 AND expires_at > now() RETURNING payload",
+        "DELETE FROM aitcc_ephemeral_records WHERE record_key = $1 AND payload->>'ownerId' = $2 RETURNING payload",
         [keyFor(key), ownerId]
       );
       return result.rows[0]?.payload ?? null;
