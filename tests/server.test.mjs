@@ -9,6 +9,21 @@ async function withServer(t) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+test("serves the dashboard and its same-origin assets", async t => {
+  const base = await withServer(t);
+  const page = await fetch(base);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type"), /text\/html/);
+  assert.match(html, /AI Team Control Center/);
+  const script = await fetch(`${base}/app.js`);
+  assert.equal(script.status, 200);
+  assert.match(await script.text(), /loadBackendStatus/);
+  const style = await fetch(`${base}/styles.css`);
+  assert.equal(style.status, 200);
+  assert.match(style.headers.get("content-type"), /text\/css/);
+});
+
 test("health endpoint reports execution is disabled", async t => {
   const base = await withServer(t);
   const response = await fetch(`${base}/api/health`);
