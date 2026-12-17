@@ -13,7 +13,7 @@ test("sandbox args enforce no network, read-only root, non-root and resource bou
 test("sandbox requires immutable image digest and rejects unsafe command values",()=>{
  assert.throws(()=>buildSandboxArgs({image:"latest",workspace:"/tmp/x",command:["npm","test"]}),/digest/);
  assert.throws(()=>buildSandboxArgs({image,workspace:"/tmp/x",command:["npm","test\0"]}),/argument/);
- assert.throws(()=>buildSandboxArgs({image,workspace:"/tmp/x",command:["npm"],}),/argument/);
+ assert.throws(()=>buildSandboxArgs({image,workspace:"/tmp/x",command:[]}),/argument/);
 });
 test("runner only mounts a real workspace inside the configured root and invokes Docker without a shell",async()=>{
  const root=await mkdtemp(join(tmpdir(),"aitcc-sandbox-"));await mkdir(join(root,"task"));
