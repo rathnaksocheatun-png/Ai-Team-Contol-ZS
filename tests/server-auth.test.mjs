@@ -104,7 +104,7 @@ test("GitHub callback rotates the session and redirects without exposing tokens"
   const base = await withServer(t, services);
   const response = await fetch(base + "/auth/github/callback?code=secret-code&state=opaque-state", {
     redirect: "manual",
-    headers: { cookie: COOKIE }
+    headers: { cookie: COOKIE, origin: "https://github.com" }
   });
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("location"), "/?auth=connected");
