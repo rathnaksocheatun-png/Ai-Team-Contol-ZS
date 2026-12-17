@@ -1,12 +1,14 @@
 import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readSessionCookie } from "./security/session-csrf.mjs";
 import { validateTaskRequest } from "./task-validation.mjs";
 import { getProviderCatalog } from "./providers/catalog.mjs";
+import { callAIProvider } from "./providers/adapters.mjs";
+import { encryptProviderSecret, decryptProviderSecret } from "./security/provider-secret-envelope.mjs";
 
-const MAX_BODY_BYTES = 12 * 1024;
+const MAX_BODY_BYTES = 24 * 1024;
 const STATIC_ASSETS = new Map([
   ["/", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
   ["/index.html", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
@@ -55,9 +57,22 @@ async function readJson(request) {
   }
 }
 
-export function createServer({ sessionService = null, githubOAuth = null } = {}) {
+export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, encryptionKey = null, providerCall = callAIProvider } = {}) {
   return createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
+
+    async function currentSession() {
+      const id = readSessionCookie(request.headers.cookie);
+      return id && sessionService ? { id, session: await sessionService.get({ sessionId: id }) } : null;
+    }
+    async function authorizedMutation() {
+      const current = await currentSession();
+      if (!current?.session || !await sessionService.verifyCsrf({ sessionId: current.id, suppliedToken: request.headers["x-csrf-token"] })) {
+        sendJson(response, 403, { error: "A valid session and CSRF token are required." });
+        return null;
+      }
+      return current;
+    }
 
     if (!isSameOrigin(request)) {
       sendJson(response, 403, { error: "Cross-origin requests are not allowed." });
