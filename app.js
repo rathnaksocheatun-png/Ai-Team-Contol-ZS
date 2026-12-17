@@ -97,6 +97,7 @@ async function loadBackendStatus() {
         accountSelect.selectedIndex = 1;
         await loadRepositories();
       }
+      await loadTrainingNotes();
     } else {
       connectLink.textContent = "Connect GitHub";
       logoutButton.hidden = true;
@@ -108,6 +109,100 @@ async function loadBackendStatus() {
     systemStatus.textContent = "Backend not connected";
   }
 }
+
+async function loadTrainingNotes() {
+  const container = document.querySelector("#training-notes");
+  if (!container || !csrfToken) return;
+  try {
+    const response = await fetch("/api/training/notes", { headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error("Private training storage is not configured.");
+    const result = await response.json();
+    container.replaceChildren();
+    for (const note of result.notes) {
+      const item = document.createElement("article");
+      const title = document.createElement("b");
+      const content = document.createElement("p");
+      const remove = document.createElement("button");
+      title.textContent = note.title;
+      content.textContent = note.content;
+      remove.textContent = "Delete";
+      remove.className = "secondary";
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        const deleted = await fetch("/api/training/notes/" + encodeURIComponent(note.note_id), { method: "DELETE", headers: { "x-csrf-token": csrfToken } });
+        if (deleted.ok) await loadTrainingNotes();
+      });
+      item.append(title, content, remove);
+      container.append(item);
+    }
+    document.querySelector("#training-status").textContent = "Private notes loaded for this signed-in account.";
+  } catch (error) { document.querySelector("#training-status").textContent = error.message; }
+}
+
+document.querySelector("#save-training")?.addEventListener("click", async () => {
+  const title = document.querySelector("#training-title").value.trim();
+  const content = document.querySelector("#training-content").value.trim();
+  const status = document.querySelector("#training-status");
+  if (!csrfToken) { status.textContent = "Connect GitHub first."; return; }
+  try {
+    const response = await fetch("/api/training/notes", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+      body: JSON.stringify({ title, content })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Unable to save note.");
+    document.querySelector("#training-title").value = "";
+    document.querySelector("#training-content").value = "";
+    status.textContent = "Private note saved.";
+    await loadTrainingNotes();
+  } catch (error) { status.textContent = error.message; }
+});
+
+document.querySelectorAll("[data-save-provider]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const providerId = button.dataset.saveProvider;
+    const status = document.querySelector("#provider-settings-status");
+    const apiKey = document.querySelector("#key-" + providerId).value;
+    if (!csrfToken) { status.textContent = "Connect GitHub first."; return; }
+    if (!apiKey) { status.textContent = "Paste the provider API key first."; return; }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/providers/" + providerId + "/credential", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ apiKey })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to save provider key.");
+      document.querySelector("#key-" + providerId).value = "";
+      status.textContent = providerId + " key encrypted and saved.";
+      await loadBackendStatus();
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+});
+
+document.querySelectorAll("[data-test-provider]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const providerId = button.dataset.testProvider;
+    const model = document.querySelector("#model-" + providerId).value.trim();
+    const status = document.querySelector("#provider-settings-status");
+    if (!csrfToken) { status.textContent = "Connect GitHub first."; return; }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/providers/" + providerId + "/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+        body: JSON.stringify({ model, prompt: "Reply with a short connection confirmation and the provider name." })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Provider test failed.");
+      status.textContent = providerId + " connection test succeeded: " + result.text.slice(0, 240);
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+});
 
 accountSelect.addEventListener("change", loadRepositories);
 
