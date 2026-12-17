@@ -5,8 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readSessionCookie } from "./security/session-csrf.mjs";
 import { validateTaskRequest } from "./task-validation.mjs";
 import { getProviderCatalog } from "./providers/catalog.mjs";
-import { callAIProvider } from "./providers/adapters.mjs";
-import { encryptProviderSecret, decryptProviderSecret } from "./security/provider-secret-envelope.mjs";
+import { encryptProviderSecret } from "./security/provider-secret-envelope.mjs";
 
 const MAX_BODY_BYTES = 24 * 1024;
 const STATIC_ASSETS = new Map([
@@ -303,19 +302,14 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
     }
 
     if (request.method === "POST" && /^\/api\/providers\/[a-z]+\/chat$/.test(url.pathname)) {
-      if (!credentialStore || !Buffer.isBuffer(encryptionKey)) { sendJson(response, 503, { error: "Encrypted provider credential storage is not configured." }); return; }
-      const current = await authorizedMutation();
-      if (!current) return;
       const providerId = url.pathname.split("/")[3];
-      if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) { sendJson(response, 404, { error: "Unknown AI provider." }); return; }
-      try {
-        const body = await readJson(request);
-        const envelope = await credentialStore.get(current.session.ownerId, providerId, "default");
-        if (!envelope) { sendJson(response, 409, { error: "Save this provider API key first." }); return; }
-        const apiKey = decryptProviderSecret({ envelope, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
-        sendJson(response, 503, { error: "AI execution is disabled until per-user quotas, cost limits, and audit logging are enabled." });
+      if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) {
+        sendJson(response, 404, { error: "Unknown AI provider." });
         return;
-      } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message || "Provider request failed." }); }
+      }
+      sendJson(response, 503, {
+        error: "AI execution is disabled until durable per-user quotas, cost limits, concurrency controls, and audit logging are enabled."
+      });
       return;
     }
 
@@ -330,7 +324,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
           status: configuredIds.has(provider.id) ? "credential_saved" : "credential_missing",
           chatEnabled: false
         })),
-        message: "Provider API calls are available only for keys saved by the signed-in owner."
+        message: "API keys can be stored encrypted by the signed-in owner; AI execution remains disabled pending quota, cost, concurrency, and audit controls."
       });
       return;
     }
