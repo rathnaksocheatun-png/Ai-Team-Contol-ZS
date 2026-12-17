@@ -1,6 +1,6 @@
 # Security and Authentication Design
 
-Status: design baseline only. No OAuth provider, persistent session store, credential vault, or task execution endpoint is enabled by this document.
+Status: security design baseline with a backend implementation in progress. PostgreSQL session/identity/credential/training stores and GitHub OAuth/PKCE routes exist, but live operation requires deployment configuration and integration review. AI provider adapters are implemented; provider execution remains disabled.
 
 ## Protected assets
 
@@ -33,7 +33,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 - Bind the transaction to the initiating browser session and intended GitHub App/client configuration in the server-side store.
 - Expire transactions quickly and consume them atomically exactly once before exchanging an authorization code.
 - Validate the callback state, redirect URI, issuer/client context, and any supported nonce before establishing a session.
-- The transaction-service adapter contract requires atomic `putIfAbsent` and `takeIfSession(key, sessionId)` operations. A PostgreSQL implementation now exists in `backend/storage/postgres-security-storage.mjs` with schema in `migrations/001_security_storage.sql`; its conditional `DELETE ... RETURNING` performs session matching and consume atomically. The implementation accepts an injected pool and is not connected to the HTTP server or a provisioned database yet. It stores only a SHA-256 digest of state as the lookup key. A wrong-session callback cannot delete another browser's transaction; the session comparison and one-time deletion must be a single atomic storage operation. Tests use a process-local fake adapter only. A PostgreSQL adapter and GitHub App OAuth authorization-code/PKCE service are now implemented. They remain disabled until DATABASE_URL, GitHub App client ID/secret/callback URL, and the separate credential encryption key are configured and tested in the deployment environment. Never use a process-local store in a multi-instance or production deployment.
+- The transaction-service adapter contract requires atomic `putIfAbsent` and `takeIfSession(key, sessionId)` operations. A PostgreSQL implementation exists in `backend/storage/postgres.mjs`; its conditional `DELETE ... RETURNING` performs session matching and consume atomically. It stores only a SHA-256 digest of state as the lookup key. A wrong-session callback cannot delete another browser's transaction. GitHub OAuth authorization-code/PKCE routes, account linking, encrypted token storage, repository listing, and session rotation are implemented. They remain disabled until DATABASE_URL, GitHub App client ID/secret/callback URL, and the credential encryption key are configured and verified in the deployment environment. Never use a process-local store in a multi-instance or production deployment.
 
 ## Provider credential protection
 
@@ -43,7 +43,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 - Bind each encrypted secret to owner ID, provider ID, and credential record ID using authenticated additional data.
 - Never return ciphertext, plaintext, key material, or raw provider error bodies to the browser.
 - Provide explicit delete/rotate operations and audit metadata without logging secret values.
-- Provider calls must be disabled until authorization, encryption, rate limits, cost controls, and audit logging have passed review.
+- Provider calls are deliberately disabled in the HTTP API until authorization, encryption, durable per-user/provider quotas, cost ceilings, concurrency controls, timeouts, and audit logging have passed review. Provider keys may be saved encrypted, but the chat route currently returns 503.
 
 ## Task execution controls
 
@@ -74,9 +74,9 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 Do not enable live authentication or provider calls until all of the following exist and are tested:
 
 1. Threat-model review and data-retention policy.
-2. A production shared durable adapter implementing atomic OAuth transaction consumption and session storage, plus GitHub token exchange, HTTP callback integration, and end-to-end CSRF enforcement/revocation tests.
+2. Provisioned PostgreSQL with backups/TLS/least-privilege roles, plus deployment verification of atomic OAuth transaction consumption, session storage, GitHub token exchange, HTTP callback, and end-to-end CSRF enforcement/revocation tests.
 3. GitHub App permissions reviewed against actual operations.
-4. Encrypted secret storage with rotation and access isolation. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
+4. Encrypted provider/GitHub secret storage with rotation, access isolation, owner-scoped reads, and delete tests. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
 5. Durable task and approval storage with owner-consistency constraints.
 6. Worker isolation and network egress policy.
 7. Audit logging, rate limits, cost limits, and incident response.
