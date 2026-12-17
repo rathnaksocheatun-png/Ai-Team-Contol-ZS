@@ -75,7 +75,7 @@ document.querySelector("#start").addEventListener("click", async () => {
     const response = await fetch("/api/tasks/validate", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ repository, task, approved: true })
+      body: JSON.stringify({ account, repository, task, approved: true })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Task validation failed.");
