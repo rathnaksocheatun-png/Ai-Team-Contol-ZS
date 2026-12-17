@@ -62,3 +62,22 @@ test("schema creates owner-scoped durable stores and expiry index", async () => 
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_provider_credentials")));
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_private_training")));
 });
+
+
+test("Postgres rate limiter uses atomic bounded increments and hashed scope keys", async () => {
+  const pool = fakePool();
+  const storage = createPostgresRateLimitStore({ pool });
+  const result = await storage.consume("a".repeat(64), 5, 60_000);
+  assert.equal(result.allowed, true);
+  assert.match(pool.calls[0].sql, /ON CONFLICT \(scope_key\) DO UPDATE/);
+  assert.match(pool.calls[0].sql, /request_count < \$2/);
+  assert.equal(pool.calls[0].params[1], 5);
+  assert.equal(pool.calls[0].params[2], 60_000);
+});
+
+test("schema includes durable rate-limit storage and expiry cleanup index", async () => {
+  const pool = fakePool();
+  await ensurePostgresSchema(pool);
+  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_rate_limits")));
+  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_rate_limits_expiry_idx")));
+});
