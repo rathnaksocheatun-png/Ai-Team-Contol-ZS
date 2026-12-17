@@ -113,3 +113,39 @@ test("destroy aborts in-flight challenge preparation and ignores its late respon
   assert.equal(root.children.length,0);
  }finally{globalThis.document=previous.document;globalThis.fetch=previous.fetch;}
 });
+
+
+test("destroy aborts an in-flight explicit confirmation and ignores its late UI completion",async()=>{
+ const previous={document:globalThis.document,fetch:globalThis.fetch,confirm:globalThis.confirm};
+ const root={children:[],replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};
+ let resolveConfirm,requestSignal,completed=null;
+ globalThis.document={createElement:tag=>new Element(tag)};
+ globalThis.confirm=()=>true;
+ globalThis.fetch=async(path,options={})=>{
+  if(path==="/api/github/write-approvals/review/"+taskId)return{ok:true,json:async()=>({review:serverReview})};
+  if(path==="/auth/csrf")return{ok:true,json:async()=>({csrfToken:"csrf-test"})};
+  if(path==="/api/github/write-approvals/confirmation")return{ok:true,json:async()=>({challenge:{id:"challenge-1",token:"token-1",review:challengeReview}})};
+  if(path==="/api/github/write-approvals/confirmation/confirm"){
+   requestSignal=options.signal;
+   return new Promise(resolve=>{resolveConfirm=resolve;});
+  }
+  throw new Error("Unexpected URL");
+ };
+ try{
+  const controller=mountGithubApprovalReview({root,taskId,onComplete:value=>{completed=value;}});
+  await find(root,e=>e.tagName==="button"&&e.textContent==="Load server review").click();
+  await find(root,e=>e.tagName==="button"&&e.textContent==="Prepare confirmation").click();
+  const confirmButton=find(root,e=>e.tagName==="button"&&e.textContent==="Confirm approval");
+  const pending=confirmButton.click();
+  for(let i=0;i<10&&!resolveConfirm;i++)await Promise.resolve();
+  assert.ok(resolveConfirm);
+  controller.destroy();
+  assert.equal(requestSignal.aborted,true);
+  resolveConfirm({ok:true,json:async()=>({approval:{id:"late-approval"}})});
+  await pending;
+  assert.equal(root.children.length,0);
+  assert.equal(completed,null);
+ }finally{
+  globalThis.document=previous.document;globalThis.fetch=previous.fetch;globalThis.confirm=previous.confirm;
+ }
+});
