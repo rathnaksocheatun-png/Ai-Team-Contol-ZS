@@ -47,7 +47,7 @@ Status: security design baseline with a backend implementation in progress. Post
 
 ## Task execution controls
 
-- A task must move through queued -> planning -> awaiting_approval -> approved before execution.
+- A task is persisted as queued with an owner-scoped idempotency key and audit event. The storage layer supports guarded queued -> planning -> awaiting_approval -> approved transitions, but no planner or worker currently consumes queued tasks.
 - Approval must be a server-verified record bound to the exact plan digest, repository, account, and task version. A changed plan invalidates approval.
 - Use idempotency keys and durable state transitions to prevent duplicate worker execution.
 - Cancellation must revoke the worker lease and prevent new side effects where possible.
@@ -75,7 +75,7 @@ Do not enable live authentication or provider calls until all of the following e
 
 1. Threat-model review and data-retention policy.
 2. Provisioned PostgreSQL with backups/TLS/least-privilege roles, plus deployment verification of atomic OAuth transaction consumption, session storage, GitHub token exchange, HTTP callback, and end-to-end CSRF enforcement/revocation tests.
-3. GitHub App permissions reviewed against actual operations.
+3. GitHub App permissions reviewed against actual operations. Task queue creation requires repository visibility; write permission is checked again before any future branch/PR worker.
 4. Encrypted provider/GitHub secret storage with rotation, access isolation, owner-scoped reads, and delete tests. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
 5. Durable task and approval storage with owner-consistency constraints.
 6. Worker isolation and network egress policy.
