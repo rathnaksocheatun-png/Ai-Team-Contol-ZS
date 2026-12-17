@@ -64,19 +64,19 @@
             <div class="provider-settings">
               <label>ChatGPT / OpenAI API key<input type="password" id="key-openai" autocomplete="new-password" placeholder="Paste OpenAI API key"></label>
               <label>OpenAI model ID<input id="model-openai" value="gpt-4.1-mini"></label>
-              <button class="secondary" data-save-provider="openai" type="button">Save OpenAI key</button>
+              <div class="provider-actions"><button class="secondary" data-save-provider="openai" type="button">Save OpenAI key</button><button class="secondary" data-test-provider="openai" type="button">Test</button></div>
               <label>Claude / Anthropic API key<input type="password" id="key-anthropic" autocomplete="new-password" placeholder="Paste Anthropic API key"></label>
               <label>Claude model ID<input id="model-anthropic" value="claude-3-5-haiku-latest"></label>
-              <button class="secondary" data-save-provider="anthropic" type="button">Save Claude key</button>
+              <div class="provider-actions"><button class="secondary" data-save-provider="anthropic" type="button">Save Claude key</button><button class="secondary" data-test-provider="anthropic" type="button">Test</button></div>
               <label>Gemini / Google API key<input type="password" id="key-google" autocomplete="new-password" placeholder="Paste Google AI API key"></label>
               <label>Gemini model ID<input id="model-google" value="gemini-2.5-flash"></label>
-              <button class="secondary" data-save-provider="google" type="button">Save Gemini key</button>
+              <div class="provider-actions"><button class="secondary" data-save-provider="google" type="button">Save Gemini key</button><button class="secondary" data-test-provider="google" type="button">Test</button></div>
               <label>DeepSeek API key<input type="password" id="key-deepseek" autocomplete="new-password" placeholder="Paste DeepSeek API key"></label>
               <label>DeepSeek model ID<input id="model-deepseek" value="deepseek-chat"></label>
-              <button class="secondary" data-save-provider="deepseek" type="button">Save DeepSeek key</button>
+              <div class="provider-actions"><button class="secondary" data-save-provider="deepseek" type="button">Save DeepSeek key</button><button class="secondary" data-test-provider="deepseek" type="button">Test</button></div>
               <label>Grok / xAI API key<input type="password" id="key-xai" autocomplete="new-password" placeholder="Paste xAI API key"></label>
               <label>Grok model ID<input id="model-xai" value="grok-3-mini"></label>
-              <button class="secondary" data-save-provider="xai" type="button">Save Grok key</button>
+              <div class="provider-actions"><button class="secondary" data-save-provider="xai" type="button">Save Grok key</button><button class="secondary" data-test-provider="xai" type="button">Test</button></div>
             </div>
             <p id="provider-settings-status" class="status" aria-live="polite">Connect GitHub and configure backend secrets before saving provider keys.</p>
           </section>
