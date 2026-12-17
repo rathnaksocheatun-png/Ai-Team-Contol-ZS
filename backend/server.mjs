@@ -428,6 +428,27 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
+    if (request.method === "POST" && /^\/api\/tasks\/[a-f0-9-]{36}\/approve$/.test(url.pathname)) {
+      if (!taskStore || typeof taskStore.approve !== "function") { sendJson(response, 503, { error: "Task approval is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
+      try {
+        const body = await readJson(request);
+        if (!Number.isSafeInteger(body.taskVersion) || body.taskVersion < 1 ||
+            typeof body.approvalDigest !== "string" || !/^[a-f0-9]{64}$/.test(body.approvalDigest)) {
+          sendJson(response, 400, { error: "A valid task version and plan approval digest are required." }); return;
+        }
+        const task = await taskStore.approve({
+          ownerId: current.session.ownerId, taskId: url.pathname.split("/")[3],
+          taskVersion: body.taskVersion, suppliedDigest: body.approvalDigest
+        });
+        if (!task) { sendJson(response, 404, { error: "Task not found." }); return; }
+        sendJson(response, 200, { task, message: "Plan approved. No code execution, repository write, merge, or deployment has started." });
+      } catch (error) { sendJson(response, 409, { error: error.message || "Unable to approve this task plan." }); }
+      return;
+    }
+
     if (request.method === "POST" && /^\/api\/tasks\/[a-f0-9-]{36}\/cancel$/.test(url.pathname)) {
       if (!taskStore) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
       const current = await authorizedMutation();
