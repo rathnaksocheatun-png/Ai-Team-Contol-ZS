@@ -21,7 +21,7 @@ Status: security design baseline with a backend implementation in progress. Post
 ## Authentication direction
 
 - Prefer GitHub App user authorization and installation selection over a broad personal access token.
-- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies, and SameSite=Lax or stricter. The current modules provide OAuth transaction generation/validation, an atomic storage-adapter contract for one-time transactions, and a session-service abstraction for creation, lookup, CSRF verification, atomic owner-bound rotation, and revocation. The session service requires atomic owner-bound consume for rotation. A PostgreSQL adapter now implements this using a single conditional `DELETE ... RETURNING`; it is not connected to a provisioned database or HTTP login flow. Current tests use fake/in-memory adapters and do not replace live PostgreSQL integration tests.
+- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies, and SameSite=Lax or stricter. The current modules provide OAuth transaction generation/validation, atomic one-time transaction storage, and a session service for creation, lookup, CSRF verification, owner-bound rotation, and revocation. PostgreSQL storage and the HTTP GitHub OAuth callback/login routes are wired into production startup when deployment configuration is present. The repository has not yet been connected to a provisioned database; automated tests use fake/in-memory adapters and do not replace live PostgreSQL integration tests.
 - Rotate session identifiers after login and privilege changes. Support logout and server-side revocation. Host-prefixed cookies must retain the Secure attribute; do not weaken it for local development.
 - Store multiple connected GitHub identities separately and require an explicit account and repository choice for every task.
 - Never infer a target repository from the last-used account when a task is submitted.
@@ -47,7 +47,7 @@ Status: security design baseline with a backend implementation in progress. Post
 
 ## Task execution controls
 
-- A task is persisted as queued with an owner-scoped idempotency key and audit event. The storage layer supports guarded queued -> planning -> awaiting_approval -> approved transitions, but no planner or worker currently consumes queued tasks.
+- A task is persisted as queued only after the signed-in owner explicitly selects a linked GitHub account and a repository with push permission. The queue is owner-scoped, idempotent, versioned, cancellable, and writes audit metadata. The storage layer supports guarded queued -> planning -> awaiting_approval -> approved transitions and plan-digest binding, but no planner or worker currently consumes queued tasks. The HTTP API currently exposes create/list/get/cancel only.
 - Approval must be a server-verified record bound to the exact plan digest, repository, account, and task version. A changed plan invalidates approval.
 - Use idempotency keys and durable state transitions to prevent duplicate worker execution.
 - Cancellation must revoke the worker lease and prevent new side effects where possible.
