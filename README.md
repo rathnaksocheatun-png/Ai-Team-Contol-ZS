@@ -8,14 +8,16 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Node.js 22 backend foundation using built-in modules only.
 - Security headers, same-origin checks, bounded JSON request bodies, and no-store API responses.
 - Task preflight validation requires an explicit repository, non-empty task, and approval flag.
+- Provider catalog for ChatGPT, Claude, Gemini, and DeepSeek. It exposes metadata only; all providers remain disconnected and no API calls are made.
+- Explicit task lifecycle transition rules, including an approval gate before execution.
+- Automated tests for task validation, lifecycle transitions, provider metadata, and HTTP behavior.
 - Manual-only GitHub Actions quality workflow.
-- Automated tests for task validation and HTTP behavior.
 
 ## Important limitations
 
-This is an early foundation, not a completed AI control center. GitHub OAuth and multi-account selection, encrypted provider credential storage, provider adapters, durable task queue, cancellation, code execution sandbox, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
+This is an early foundation, not a completed AI control center. GitHub OAuth and multi-account selection, encrypted provider credential storage, provider adapters, durable task queue, cancellation handling at runtime, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
 
-The task endpoint only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The health endpoint explicitly reports that execution and provider connections are disabled.
+The task endpoint only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The task lifecycle module currently validates allowed state transitions only; it is not a persistent queue. The health endpoint explicitly reports that execution and provider connections are disabled.
 
 ## Safety rules
 
@@ -37,12 +39,18 @@ npm test
 npm start
 ```
 
-The backend binds to `127.0.0.1` by default. Check `GET /api/health` and submit a preflight request to `POST /api/tasks/validate`. Preflight success is not execution approval for any real GitHub or AI operation.
+The backend binds to `127.0.0.1` by default. Available endpoints:
+
+- `GET /api/health` — service status.
+- `GET /api/providers` — provider metadata and connection state.
+- `POST /api/tasks/validate` — validates a task request only.
+
+Preflight success is not execution approval for any real GitHub or AI operation.
 
 ## Next milestones
 
 1. Define threat model, user identity, session lifecycle, and OAuth account isolation.
-2. Implement secure GitHub OAuth with explicit repository scopes and account selection.
+2. Implement least-privilege GitHub App authentication and explicit account/repository selection.
 3. Add encrypted provider-secret storage and audited provider adapters.
 4. Add durable task lifecycle, idempotency, cancellation, and approval records.
 5. Add isolated code execution and read-only verification first.
