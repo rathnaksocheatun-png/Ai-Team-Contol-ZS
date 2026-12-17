@@ -67,6 +67,7 @@ Status: security design baseline with a backend implementation in progress. Post
 | Malicious generated code | Isolated worker, restricted egress, resource limits |
 | Duplicate or replayed task | Idempotency key, task version, approval digest |
 | Cost exhaustion | Per-user/provider quotas, budgets, timeout, concurrency limits |
+| Request flooding | Shared PostgreSQL-backed owner-scoped rate limits on OAuth starts, provider credential writes, and task submissions |
 | Confused-deputy repository selection | Explicit account/repository binding in each approved task |
 | Supply-chain compromise | Dependency pinning, lockfile review, secret scanning, CI security checks |
 
