@@ -19,7 +19,7 @@ Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, 
 This repository is not yet a production-complete AI coding agent.
 
 - AI provider execution endpoint returns 503 until durable per-owner quotas, spend controls, concurrency limits, usage accounting and audit logging are implemented. Provider keys may be stored encrypted, but no AI calls are made from the app.
-- Build validates and persists tasks in a private PostgreSQL queue after checking the selected linked GitHub account and that the account has repository push permission. Tasks remain queued; no AI planner, repository file changes, code execution, branch creation or pull request creation is active. Tasks remain queued; no AI planner, repository file changes, code execution, branch creation or pull request creation is active.
+- Build validates and persists tasks in a private PostgreSQL queue after checking the selected linked GitHub account and that the account has repository push permission. Tasks remain queued; no AI planner, repository file changes, code execution, branch creation or pull request creation is active.
 - Design Slide is a UI preview. PDF/PPTX parsing, slide redesign and export are not implemented.
 - Train AI personal notes work when PostgreSQL is configured. Admin-only shared training, embeddings and retrieval are not implemented.
 - GitHub account linking and repository listing are implemented. Branch/commit/PR creation and isolated worker execution are not implemented.
