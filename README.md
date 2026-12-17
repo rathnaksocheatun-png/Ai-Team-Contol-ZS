@@ -12,10 +12,11 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Explicit task lifecycle transition rules, including an approval gate before execution.
 - Automated tests for task validation, lifecycle transitions, provider metadata, and HTTP behavior.
 - Manual-only GitHub Actions quality workflow.
+- Security and authentication design documented in [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
 
 ## Important limitations
 
-This is an early foundation, not a completed AI control center. GitHub OAuth and multi-account selection, encrypted provider credential storage, provider adapters, durable task queue, cancellation handling at runtime, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
+This is an early foundation, not a completed AI control center. GitHub App OAuth and multi-account selection, encrypted provider credential storage, provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
 
 The task endpoint only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The task lifecycle module currently validates allowed state transitions only; it is not a persistent queue. The health endpoint explicitly reports that execution and provider connections are disabled.
 
@@ -49,10 +50,9 @@ Preflight success is not execution approval for any real GitHub or AI operation.
 
 ## Next milestones
 
-1. Define threat model, user identity, session lifecycle, and OAuth account isolation.
-2. Implement least-privilege GitHub App authentication and explicit account/repository selection.
-3. Add encrypted provider-secret storage and audited provider adapters.
-4. Add durable task lifecycle, idempotency, cancellation, and approval records.
-5. Add isolated code execution and read-only verification first.
-6. Add branch and pull-request creation only after review gates are enforced.
-7. Complete integration/security testing before any deployment discussion.
+1. Implement least-privilege GitHub App authentication and explicit account/repository selection.
+2. Add encrypted provider-secret storage and audited provider adapters.
+3. Add durable task lifecycle, idempotency, cancellation, and approval records.
+4. Add isolated code execution and read-only verification first.
+5. Add branch and pull-request creation only after review gates are enforced.
+6. Complete integration/security testing before any deployment discussion.
