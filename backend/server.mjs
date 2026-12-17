@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { validateTaskRequest } from "./task-validation.mjs";
+import { getProviderCatalog } from "./providers/catalog.mjs";
 
 const MAX_BODY_BYTES = 12 * 1024;
 
@@ -61,6 +62,14 @@ export function createServer() {
         service: "ai-team-control-center",
         executionEnabled: false,
         providersConnected: false
+      });
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/providers") {
+      sendJson(response, 200, {
+        providers: getProviderCatalog(),
+        message: "Provider adapters are not connected; no provider API calls can be made."
       });
       return;
     }
