@@ -27,13 +27,14 @@ export function createOAuthTransactionService({ storage, now = Date.now }) {
   if (typeof now !== "function") throw new TypeError("now must be a function.");
 
   return Object.freeze({
-    async begin({ sessionId }) {
+    async begin({ sessionId, intentOwnerId = null }) {
       validateSessionId(sessionId);
       const timestamp = now();
       const transaction = createOAuthTransaction({ now: timestamp });
       const key = digestState(transaction.state);
       const record = Object.freeze({
         sessionId,
+        intentOwnerId: typeof intentOwnerId === "string" ? intentOwnerId : null,
         createdAt: transaction.createdAt,
         expiresAt: transaction.expiresAt,
         codeVerifier: transaction.codeVerifier,
@@ -65,7 +66,8 @@ export function createOAuthTransactionService({ storage, now = Date.now }) {
         codeVerifier: record.codeVerifier,
         nonce: record.nonce,
         createdAt: record.createdAt,
-        expiresAt: record.expiresAt
+        expiresAt: record.expiresAt,
+        intentOwnerId: record.intentOwnerId
       });
     }
   });
