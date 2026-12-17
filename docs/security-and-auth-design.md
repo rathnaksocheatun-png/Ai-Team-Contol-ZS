@@ -80,7 +80,7 @@ Do not enable live authentication or provider calls until all of the following e
 4. Encrypted provider/GitHub secret storage with rotation, access isolation, owner-scoped reads, and delete tests. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
 5. Durable task and approval storage with owner-consistency constraints.
 6. Worker isolation and network egress policy.
-7. Audit logging, rate limits, cost limits, and incident response.
+7. Audit logging, per-provider quotas, spend caps, concurrency limits, and incident response. Shared request rate limits are implemented for OAuth starts, provider credential writes, and task submissions, but they do not replace provider spend controls.
 8. Automated integration and security tests.
 
 ## Open architecture decision
