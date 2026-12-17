@@ -151,14 +151,16 @@ test("rejects a mismatched session owner before consuming OAuth state", async ()
 });
 
 test("rejects an account-link intent for a different owner", async () => {
-  const { oauth, calls } = fixture({ intentOwnerId: "owner-a", ownerId: "owner-a" });
-  const result = await oauth.complete({
+  const { oauth, calls } = fixture({ intentOwnerId: "owner-b", ownerId: "owner-a" });
+  await assert.rejects(oauth.complete({
     code: "authorization-code",
     state: "A".repeat(43),
     sessionId: "session-id",
-    sessionOwnerId: "owner-b"
-  });
-  assert.fail("expected mismatched owner to be rejected");
+    sessionOwnerId: "owner-a"
+  }), /does not match the signed-in owner/);
+  assert.equal(calls.consumed, 1);
+  assert.equal(calls.requests.length, 0);
+  assert.equal(calls.identities.length, 0);
 });
 
 test("requires a secure callback URL and valid encryption key", async () => {
