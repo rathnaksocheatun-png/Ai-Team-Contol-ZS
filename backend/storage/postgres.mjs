@@ -112,7 +112,7 @@ export async function ensurePostgresSchema(pool) {
           ON DELETE CASCADE;
       END IF;
     END;
-    $;
+    $$;
   `);
 }
 
