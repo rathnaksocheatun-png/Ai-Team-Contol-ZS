@@ -479,7 +479,6 @@ async function createProductionServices() {
   const { createSessionService } = await import("./security/session-service.mjs");
   const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
   const pool = await createConfiguredPostgresPool();
-  await ensurePostgresSchema(pool);
   const rateLimitStore = createPostgresRateLimitStore({ pool });
   await rateLimitStore.purgeExpired();
   const rateLimiter = createRateLimiter({ storage: rateLimitStore });
