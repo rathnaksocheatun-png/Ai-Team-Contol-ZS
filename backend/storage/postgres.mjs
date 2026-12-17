@@ -74,6 +74,9 @@ export async function ensurePostgresSchema(pool) {
     )
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx ON aitcc_tasks (owner_id, created_at DESC)");
+  // A task's ID is globally unique, but the composite key makes owner binding
+  // enforceable by PostgreSQL for every dependent audit row as well.
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS aitcc_tasks_id_owner_uidx ON aitcc_tasks (id, owner_id)");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS aitcc_rate_limits (
       scope_key text PRIMARY KEY,
@@ -94,6 +97,23 @@ export async function ensurePostgresSchema(pool) {
     )
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_task_audit_owner_created_idx ON aitcc_task_audit_events (owner_id, created_at DESC)");
+  await pool.query(`
+    DO $
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'aitcc_task_audit_owner_task_fk'
+          AND conrelid = 'aitcc_task_audit_events'::regclass
+      ) THEN
+        ALTER TABLE aitcc_task_audit_events
+          ADD CONSTRAINT aitcc_task_audit_owner_task_fk
+          FOREIGN KEY (task_id, owner_id)
+          REFERENCES aitcc_tasks (id, owner_id)
+          ON DELETE CASCADE;
+      END IF;
+    END
+    $
+  `);
 }
 
 export function createPostgresStorage({ pool, namespace }) {
