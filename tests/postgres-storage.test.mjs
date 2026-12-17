@@ -62,7 +62,9 @@ test("schema creates owner-scoped durable stores and expiry index", async () => 
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_ephemeral_records")));
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_github_identities")));
   assert.ok(pool.calls.some(call => call.sql.includes("aitcc_provider_credentials")));
-  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_private_training")));\n  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_tasks_id_owner_uidx")));\n  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_task_audit_owner_task_fk")));
+  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_private_training")));
+  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_tasks_id_owner_uidx")));
+  assert.ok(pool.calls.some(call => call.sql.includes("aitcc_task_audit_owner_task_fk")));
 });
 
 
