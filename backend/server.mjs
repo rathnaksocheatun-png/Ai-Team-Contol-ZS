@@ -56,7 +56,7 @@ async function readJson(request) {
   }
 }
 
-export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, encryptionKey = null, providerCall = callAIProvider } = {}) {
+export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, encryptionKey = null } = {}) {
   return createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
 
