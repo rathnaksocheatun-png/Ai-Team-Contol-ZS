@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 const ALGORITHM = "aes-256-gcm";
 const KEY_BYTES = 32;
 const MAX_SECRET_BYTES = 16 * 1024;
-const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek", "xai"]);
+const PROVIDERS = new Set(["openai", "anthropic", "google", "deepseek", "xai", "github"]);
 
 function validateKey(key) {
   if (!Buffer.isBuffer(key) || key.length !== KEY_BYTES) {
