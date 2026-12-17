@@ -72,7 +72,7 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
     const identity = await identities.get(ownerId, accountId);
     if (!identity) throw new Error("The selected GitHub account is not linked to this user.");
     const expiresAt = identity.token_expires_at ? new Date(identity.token_expires_at).getTime() : 0;
-    if (expiresAt > now() + 60_000) {
+    if (!identity.token_expires_at || expiresAt > now() + 60_000) {
       return decryptProviderSecret({
         envelope: identity.encrypted_access_token,
         key: encryptionKey,
