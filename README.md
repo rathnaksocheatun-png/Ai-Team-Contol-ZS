@@ -10,8 +10,9 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Task preflight validation requires an explicit repository, non-empty task, and approval flag.
 - Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. It exposes metadata only; all providers remain disconnected and no API calls are made.
 - Standalone AES-256-GCM provider-secret envelope primitive with random nonces and owner/provider/credential-bound authenticated data. It is not wired to persistence, sessions, or provider calls.
+- Deterministic task approval digest bound to the owner, selected GitHub account, repository, task ID/version, and canonical plan. This digest is not itself an approval signature or a stored approval record.
 - Explicit task lifecycle transition rules, including an approval gate before execution.
-- Automated tests for task validation, lifecycle transitions, provider metadata, migration catalog integrity, secret-envelope tamper resistance, and HTTP behavior.
+- Automated tests for task validation, lifecycle transitions, provider metadata, migration catalog integrity, secret-envelope tamper resistance, approval-digest binding, and HTTP behavior.
 - Manual-only GitHub Actions quality workflow.
 - Security and authentication design documented in [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
 
