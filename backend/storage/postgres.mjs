@@ -98,7 +98,7 @@ export async function ensurePostgresSchema(pool) {
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_task_audit_owner_created_idx ON aitcc_task_audit_events (owner_id, created_at DESC)");
   await pool.query(`
-    DO $
+    DO $$
     BEGIN
       IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -112,7 +112,7 @@ export async function ensurePostgresSchema(pool) {
           ON DELETE CASCADE;
       END IF;
     END
-    $
+    $$
   `);
 }
 
