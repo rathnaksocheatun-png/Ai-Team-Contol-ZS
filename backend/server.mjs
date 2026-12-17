@@ -67,7 +67,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
     }
     async function authorizedMutation() {
       const current = await currentSession();
-      if (!current?.session || !await sessionService.verifyCsrf({ sessionId: current.id, suppliedToken: request.headers["x-csrf-token"] })) {
+      if (!current?.session || current.session.ownerId.startsWith("anonymous:") || !await sessionService.verifyCsrf({ sessionId: current.id, suppliedToken: request.headers["x-csrf-token"] })) {
         sendJson(response, 403, { error: "A valid session and CSRF token are required." });
         return null;
       }
@@ -313,8 +313,8 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         const envelope = await credentialStore.get(current.session.ownerId, providerId, "default");
         if (!envelope) { sendJson(response, 409, { error: "Save this provider API key first." }); return; }
         const apiKey = decryptProviderSecret({ envelope, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
-        const result = await providerCall({ providerId, apiKey, model: body.model, prompt: body.prompt });
-        sendJson(response, 200, { providerId, model: result.model, text: result.text });
+        sendJson(response, 503, { error: "AI execution is disabled until per-user quotas, cost limits, and audit logging are enabled." });
+        return;
       } catch (error) { sendJson(response, error.statusCode || 400, { error: error.message || "Provider request failed." }); }
       return;
     }
@@ -328,7 +328,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
           ...provider,
           connected: configuredIds.has(provider.id),
           status: configuredIds.has(provider.id) ? "credential_saved" : "credential_missing",
-          chatEnabled: configuredIds.has(provider.id) && Boolean(credentialStore && encryptionKey)
+          chatEnabled: false
         })),
         message: "Provider API calls are available only for keys saved by the signed-in owner."
       });
