@@ -283,9 +283,17 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
     }
 
     if (request.method === "GET" && url.pathname === "/api/providers") {
+      const current = await currentSession();
+      const configured = current?.session && credentialStore ? await credentialStore.list(current.session.ownerId) : [];
+      const configuredIds = new Set(configured.map(item => item.provider_id));
       sendJson(response, 200, {
-        providers: getProviderCatalog(),
-        message: "Provider adapters are not connected; no provider API calls can be made."
+        providers: getProviderCatalog().map(provider => ({
+          ...provider,
+          connected: configuredIds.has(provider.id),
+          status: configuredIds.has(provider.id) ? "credential_saved" : "credential_missing",
+          chatEnabled: configuredIds.has(provider.id) && Boolean(credentialStore && encryptionKey)
+        })),
+        message: "Provider API calls are available only for keys saved by the signed-in owner."
       });
       return;
     }
