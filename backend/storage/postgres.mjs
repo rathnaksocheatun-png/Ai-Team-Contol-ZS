@@ -55,6 +55,36 @@ export async function ensurePostgresSchema(pool) {
       PRIMARY KEY (owner_id, note_id)
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_tasks (
+      id uuid PRIMARY KEY,
+      owner_id text NOT NULL,
+      github_account_id text NOT NULL,
+      github_login text NOT NULL,
+      repository text NOT NULL,
+      description text NOT NULL,
+      status text NOT NULL CHECK (status IN ('queued','planning','awaiting_approval','approved','executing','verifying','completed','failed','cancelled')),
+      task_version integer NOT NULL DEFAULT 1 CHECK (task_version > 0),
+      idempotency_key uuid NOT NULL,
+      plan jsonb,
+      approval_digest char(64),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (owner_id, idempotency_key)
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx ON aitcc_tasks (owner_id, created_at DESC)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS aitcc_task_audit_events (
+      event_id uuid PRIMARY KEY,
+      owner_id text NOT NULL,
+      task_id uuid NOT NULL REFERENCES aitcc_tasks(id) ON DELETE CASCADE,
+      event_type text NOT NULL,
+      payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS aitcc_task_audit_owner_created_idx ON aitcc_task_audit_events (owner_id, created_at DESC)");
 }
 
 export function createPostgresStorage({ pool, namespace }) {
