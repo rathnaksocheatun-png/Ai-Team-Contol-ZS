@@ -1,0 +1,26 @@
+name: Staging Smoke Check
+on:
+  workflow_dispatch:
+    inputs:
+      staging_base_url:
+        description: HTTPS origin of the already deployed Staging app
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 5
+    env:
+      STAGING_BASE_URL: ${{ inputs.staging_base_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify Staging readiness
+        run: npm run staging:smoke

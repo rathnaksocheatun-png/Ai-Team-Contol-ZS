@@ -61,3 +61,35 @@ After configuration is reviewed, a maintainer can run the application in a stagi
 - CI syntax checks and all tests pass.
 
 No merge, production deployment, or production credential creation is performed by this repository change.
+
+
+## 6. Isolated code sandbox (maintainer setup)
+
+The Docker sandbox runner is intentionally not started by the web server. Before enabling a dedicated worker:
+
+1. Provision a separate worker host with Docker Engine; do not mount the Docker socket into the web application container.
+2. Build and security-scan a minimal worker image, publish it to a private registry, and pin the exact immutable `@sha256:<digest>` in `AITCC_SANDBOX_IMAGE`.
+3. Configure a dedicated, non-web workspace root for disposable per-task directories.
+4. Keep network egress disabled. Do not pass GitHub tokens, provider keys, database credentials, or host environment variables into the sandbox.
+5. Run the sandbox worker under a separate OS identity with CPU, memory, PID, filesystem, timeout and log limits. Review the host's container runtime and seccomp policy before any real repository content is processed.
+6. Do not set `AITCC_SANDBOX_ENABLED` until the worker host and security review are complete. The current application does not enable code execution.
+
+## 7. GitHub branch / commit / pull-request workflow
+
+The backend adapter now supports branch creation, Git blobs/tree/commit and draft pull-request creation. It requires a server-side approval callback bound to owner, task ID, task version and approval digest, and a server-side token lookup for the explicitly selected GitHub account. It refuses changes under `.github/workflows/`, checks repository push permission and enforces bounded file counts/sizes. It does not merge or deploy.
+
+The adapter is not yet connected to a trusted worker artifact store or task execution endpoint. Do not expose its file payload to a browser request. Before enabling it, provision a server-side artifact store, bind artifacts to the approved task/version, and require a separate final output review before calling the adapter.
+
+## 8. Design Slide intake and Staging smoke test
+
+The slide pipeline accepts only signature-checked PDF/PPTX input up to 50 MiB. It requires a trusted extractor, a redesign adapter that returns the exact extracted text manifest, and a renderer that confirms animation output when requested. The adapters are deliberately not stubbed as successful; PDF/PPTX parsing and actual PPTX export are not enabled until reviewed libraries and isolated processing are installed.
+
+To run the manual Staging smoke workflow:
+
+1. Create a GitHub Environment named `staging` in repository Settings → Environments.
+2. Configure a staging URL as the `STAGING_BASE_URL` repository/environment variable or provide it as the workflow input.
+3. Configure the Staging service separately with PostgreSQL, GitHub App OAuth callback and encryption key. The callback must be exactly `https://YOUR-STAGING-DOMAIN/auth/github/callback`.
+4. Run Actions → Staging Smoke Check → Run workflow and provide the HTTPS Staging origin.
+5. Complete the interactive GitHub login in the browser separately; the smoke job only verifies the OAuth authorization URL and does not sign in as the owner.
+
+The smoke workflow is a manual verification only; it performs no deployment, merge, database migration or production action.

@@ -66,3 +66,13 @@ See [docs/setup.md](docs/setup.md). Do not commit secrets.
 ## Security design
 
 See [docs/security-and-auth-design.md](docs/security-and-auth-design.md) for trust boundaries, threat model and release gates.
+
+
+## Security foundations added for the next release gate
+
+- A Docker sandbox runner requires an immutable image digest and applies no-network, read-only-root, non-root, dropped capabilities, no-new-privileges, PID/memory/CPU limits, bounded output and execution timeout. It is not enabled or connected to a task worker by default.
+- A GitHub repository workflow adapter creates an isolated branch, commit and draft pull request only after a server-side approval callback confirms the exact task version and digest. It refuses workflow-file changes, enforces file limits, checks repository push permission, and never merges or deploys. It is not exposed to browser-supplied files or wired to a worker artifact store yet.
+- Design Slide intake validates PDF/PPTX signatures and size, and its pipeline contract requires exact preservation of extracted source text plus renderer confirmation of requested animations. Trusted PDF/PPTX extraction and rendering adapters are not wired yet.
+- A manual Staging smoke workflow checks PostgreSQL readiness, GitHub OAuth/PKCE start, provider catalog and the execution-off safety gate. It does not deploy or complete the interactive OAuth callback.
+
+See [docs/setup.md](docs/setup.md) for the remaining manual setup gates.

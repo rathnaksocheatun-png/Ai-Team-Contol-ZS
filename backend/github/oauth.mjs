@@ -191,6 +191,8 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
       });
     },
 
+    async getAccessToken({ ownerId, accountId }) { return accessToken(ownerId, String(accountId)); },
+
     async listAccounts(ownerId) {
       return identities.list(ownerId);
     },
