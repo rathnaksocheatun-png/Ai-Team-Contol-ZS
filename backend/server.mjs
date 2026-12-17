@@ -85,12 +85,12 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return current;
     }
 
-    if (!isSameOrigin(request)) {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const isOAuthCallback = request.method === "GET" && url.pathname === "/auth/github/callback";
+    if (!isOAuthCallback && !isSameOrigin(request)) {
       sendJson(response, 403, { error: "Cross-origin requests are not allowed." });
       return;
     }
-
-    const url = new URL(request.url ?? "/", "http://localhost");
     if (request.method === "GET" && STATIC_ASSETS.has(url.pathname)) {
       const asset = STATIC_ASSETS.get(url.pathname);
       try {
