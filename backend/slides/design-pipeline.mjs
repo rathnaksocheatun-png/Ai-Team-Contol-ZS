@@ -35,7 +35,8 @@ export function createSlideDesignPipeline({ extractText, redesign, render }) {
         preserveAllSourceText: true, includeAnimations
       });
       if (!design || design.preservedSourceText !== extracted.text || !Array.isArray(design.slides) ||
-          design.slides.length !== extracted.slideCount) throw new Error("Redesign must preserve the exact extracted source text and slide count.");
+          design.slides.length !== extracted.slideCount || design.slides.some(slide => !slide || typeof slide.text !== "string") ||
+          design.slides.map(slide => slide.text).join("") !== extracted.text) throw new Error("Redesign must preserve the exact extracted source text and slide count.");
       const output = await render({ design, includeAnimations, format: "pptx" });
       if (!(output instanceof Uint8Array) || output.byteLength < 8 || output.byteLength > MAX_OUTPUT_BYTES ||
           output[0] !== 0x50 || output[1] !== 0x4b || output[2] !== 0x03 || output[3] !== 0x04) {
