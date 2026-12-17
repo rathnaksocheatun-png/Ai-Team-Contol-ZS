@@ -30,6 +30,7 @@ Status: security design baseline with a backend implementation in progress. Post
 
 - Generate unpredictable state, PKCE verifier, and nonce values independently for every authorization attempt.
 - Use S256 for the PKCE challenge; never accept a plain verifier challenge.
+- Start authorization through a same-origin POST protected by the initiating session's CSRF token. The OAuth callback is a cross-site top-level GET by design; it is exempted from the same-origin header check only because state, PKCE, and the initiating session are validated before token exchange. Never add a user-controlled redirect target.
 - Bind the transaction to the initiating browser session and intended GitHub App/client configuration in the server-side store.
 - Expire transactions quickly and consume them atomically exactly once before exchanging an authorization code.
 - Validate the callback state, redirect URI, issuer/client context, and any supported nonce before establishing a session.
