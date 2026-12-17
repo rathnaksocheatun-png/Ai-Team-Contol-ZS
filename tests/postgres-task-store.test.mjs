@@ -42,6 +42,13 @@ function createFakePool() {
       row.status = "awaiting_approval"; row.plan = JSON.parse(plan); row.approval_digest = digest; row.task_version = version; row.updated_at = new Date();
       return { rows: [clone(row)], rowCount: 1 };
     }
+    if (sql.includes("UPDATE aitcc_tasks SET status = 'cancelled'")) {
+      const [owner, id, version, expectedStatus] = params;
+      const row = tasks.get(id);
+      if (!row || row.owner_id !== owner || row.task_version !== version || row.status !== expectedStatus) return { rows: [], rowCount: 0 };
+      row.status = "cancelled"; row.task_version += 1; row.updated_at = new Date();
+      return { rows: [clone(row)], rowCount: 1 };
+    }
     if (sql.includes("UPDATE aitcc_tasks SET status = 'approved'")) {
       const [owner, id, version, digest] = params;
       const row = tasks.get(id);
