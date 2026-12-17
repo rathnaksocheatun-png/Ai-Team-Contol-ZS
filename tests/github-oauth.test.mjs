@@ -176,6 +176,57 @@ test("requires a secure callback URL and valid encryption key", async () => {
   assert.throws(() => createGitHubAppOAuth({ ...base, callbackUrl: "https://example.com/callback", encryptionKey: Buffer.alloc(8) }), /32-byte/);
 });
 
+
+test("preserves the existing encrypted refresh token when GitHub omits a replacement", async () => {
+  const key = Buffer.alloc(32, 9);
+  const oldRefresh = "ghr_existing_refresh_token";
+  const oldEnvelope = (await import("../security/provider-secret-envelope.mjs")).encryptProviderSecret({
+    secret: oldRefresh, key, ownerId: "github:77", providerId: "github", credentialId: "account:77:refresh"
+  });
+  let saved;
+  const identities = {
+    async list() { return []; },
+    async get() {
+      return {
+        login: "refresh-user", display_name: null, avatar_url: null,
+        encrypted_access_token: (await import("../security/provider-secret-envelope.mjs")).encryptProviderSecret({
+          secret: "expired-access", key, ownerId: "github:77", providerId: "github", credentialId: "account:77:access"
+        }),
+        encrypted_refresh_token: oldEnvelope,
+        token_expires_at: new Date(NOW - 1000)
+      };
+    },
+    async upsert(row) { saved = row; }
+  };
+  const transactions = { async begin() {}, async consume() {} };
+  const sessions = { async get() { return { ownerId: "github:77" }; }, async rotate() {} };
+  const fetchImpl = async (url) => {
+    assert.equal(String(url), "https://github.com/login/oauth/access_token");
+    return { ok: true, json: async () => ({ access_token: "gho_new_access_token", expires_in: 3600 }) };
+  };
+  const oauth = createGitHubAppOAuth({
+    clientId: "id", clientSecret: "secret", callbackUrl: "https://app.example/callback",
+    transactions, sessions, identities, encryptionKey: key, fetchImpl, now: () => NOW
+  });
+  // Repository listing forces the expired access token through the refresh flow.
+  const reposFetch = async (url) => {
+    if (String(url) === "https://github.com/login/oauth/access_token") {
+      return { ok: true, json: async () => ({ access_token: "gho_new_access_token", expires_in: 3600 }) };
+    }
+    return { ok: true, json: async () => [] };
+  };
+  const refreshedOAuth = createGitHubAppOAuth({
+    clientId: "id", clientSecret: "secret", callbackUrl: "https://app.example/callback",
+    transactions, sessions, identities, encryptionKey: key, fetchImpl: reposFetch, now: () => NOW
+  });
+  await refreshedOAuth.listRepositories({ ownerId: "github:77", accountId: "77" });
+  assert.ok(saved.encryptedRefreshToken);
+  assert.equal((await import("../security/provider-secret-envelope.mjs")).decryptProviderSecret({
+    envelope: saved.encryptedRefreshToken, key, ownerId: "github:77",
+    providerId: "github", credentialId: "account:77:refresh"
+  }), oldRefresh);
+});
+
 test("lists only repository metadata for a linked GitHub account", async () => {
   const rows = new Map();
   const calls = [];
