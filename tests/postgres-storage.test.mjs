@@ -28,7 +28,8 @@ test("Postgres ephemeral adapter uses namespaced keys and insert-if-absent", asy
   const storage = createPostgresStorage({ pool, namespace: "oauth" });
   assert.equal(await storage.putIfAbsent("state-hash", { sessionId: "s" }, 60000), true);
   assert.equal(pool.calls[0].params[0], "oauth:state-hash");
-  assert.match(pool.calls[0].sql, /ON CONFLICT \(record_key\) DO UPDATE/);\n  assert.match(pool.calls[0].sql, /expires_at <= now\(\)/);
+  assert.match(pool.calls[0].sql, /ON CONFLICT \(record_key\) DO UPDATE/);
+  assert.match(pool.calls[0].sql, /expires_at <= now\(\)/);
 });
 
 test("OAuth and session consumption use single-statement owner-bound deletes", async () => {
