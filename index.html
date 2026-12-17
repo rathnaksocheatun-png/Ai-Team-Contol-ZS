@@ -58,6 +58,28 @@
             </div>
             <p class="hint">Provider status is read from the backend. No API keys are requested or exposed in this preview.</p>
           </section>
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">04 / PROVIDER SETTINGS</p><h2>Connect AI providers</h2></div><span class="tag">Encrypted storage</span></div>
+            <p class="hint">Save each provider key after connecting GitHub. Keys are encrypted on the server and never shown again.</p>
+            <div class="provider-settings">
+              <label>ChatGPT / OpenAI API key<input type="password" id="key-openai" autocomplete="new-password" placeholder="Paste OpenAI API key"></label>
+              <label>OpenAI model ID<input id="model-openai" value="gpt-4.1-mini"></label>
+              <button class="secondary" data-save-provider="openai" type="button">Save OpenAI key</button>
+              <label>Claude / Anthropic API key<input type="password" id="key-anthropic" autocomplete="new-password" placeholder="Paste Anthropic API key"></label>
+              <label>Claude model ID<input id="model-anthropic" value="claude-3-5-haiku-latest"></label>
+              <button class="secondary" data-save-provider="anthropic" type="button">Save Claude key</button>
+              <label>Gemini / Google API key<input type="password" id="key-google" autocomplete="new-password" placeholder="Paste Google AI API key"></label>
+              <label>Gemini model ID<input id="model-google" value="gemini-2.5-flash"></label>
+              <button class="secondary" data-save-provider="google" type="button">Save Gemini key</button>
+              <label>DeepSeek API key<input type="password" id="key-deepseek" autocomplete="new-password" placeholder="Paste DeepSeek API key"></label>
+              <label>DeepSeek model ID<input id="model-deepseek" value="deepseek-chat"></label>
+              <button class="secondary" data-save-provider="deepseek" type="button">Save DeepSeek key</button>
+              <label>Grok / xAI API key<input type="password" id="key-xai" autocomplete="new-password" placeholder="Paste xAI API key"></label>
+              <label>Grok model ID<input id="model-xai" value="grok-3-mini"></label>
+              <button class="secondary" data-save-provider="xai" type="button">Save Grok key</button>
+            </div>
+            <p id="provider-settings-status" class="status" aria-live="polite">Connect GitHub and configure backend secrets before saving provider keys.</p>
+          </section>
           <section class="panel guard">
             <p class="eyebrow">SAFETY GATE</p>
             <h2>Human control stays on.</h2>
@@ -81,8 +103,11 @@
       <section class="panel">
         <p class="eyebrow">PERSONAL KNOWLEDGE</p><h2>Train your AI workspace</h2>
         <p class="muted">Personal training content will be private to its owner. Admin-only training content will never be exposed to normal users. Storage and access controls are not connected yet.</p>
-        <label>Private notes<textarea rows="6" placeholder="Add project conventions, preferred architecture or coding standards…"></textarea></label>
-        <p class="status">Private training storage is not enabled yet.</p>
+                <label>Note title<input id="training-title" maxlength="120" placeholder="e.g. My project coding standards"></label>
+        <label>Private notes<textarea id="training-content" rows="6" maxlength="20000" placeholder="Add project conventions, preferred architecture or coding standards…"></textarea></label>
+        <button id="save-training" class="primary" type="button">Save private note</button>
+        <div id="training-notes" class="saved-notes" aria-live="polite"></div>
+        <p id="training-status" class="status">Private notes are available after GitHub sign-in and PostgreSQL setup.</p>
       </section>
     </section>
 
