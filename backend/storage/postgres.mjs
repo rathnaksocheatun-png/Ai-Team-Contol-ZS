@@ -25,12 +25,14 @@ export async function ensurePostgresSchema(pool) {
       display_name text,
       avatar_url text,
       encrypted_access_token jsonb NOT NULL,
+      encrypted_refresh_token jsonb,
       token_expires_at timestamptz,
       created_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (owner_id, account_id)
     )
   `);
+  await pool.query("ALTER TABLE aitcc_github_identities ADD COLUMN IF NOT EXISTS encrypted_refresh_token jsonb");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS aitcc_provider_credentials (
       owner_id text NOT NULL,
@@ -125,19 +127,20 @@ export async function createConfiguredPostgresPool({ connectionString = process.
 export function createGitHubIdentityStore({ pool }) {
   if (!pool || typeof pool.query !== "function") throw new TypeError("A PostgreSQL-compatible pool is required.");
   return Object.freeze({
-    async upsert({ ownerId, accountId, login, displayName = null, avatarUrl = null, encryptedAccessToken, tokenExpiresAt = null }) {
+    async upsert({ ownerId, accountId, login, displayName = null, avatarUrl = null, encryptedAccessToken, encryptedRefreshToken = null, tokenExpiresAt = null }) {
       await pool.query(
         `INSERT INTO aitcc_github_identities
-          (owner_id, account_id, login, display_name, avatar_url, encrypted_access_token, token_expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+          (owner_id, account_id, login, display_name, avatar_url, encrypted_access_token, encrypted_refresh_token, token_expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)
          ON CONFLICT (owner_id, account_id) DO UPDATE SET
           login = EXCLUDED.login,
           display_name = EXCLUDED.display_name,
           avatar_url = EXCLUDED.avatar_url,
           encrypted_access_token = EXCLUDED.encrypted_access_token,
+          encrypted_refresh_token = EXCLUDED.encrypted_refresh_token,
           token_expires_at = EXCLUDED.token_expires_at,
           updated_at = now()`,
-        [ownerId, String(accountId), login, displayName, avatarUrl, JSON.stringify(encryptedAccessToken), tokenExpiresAt]
+        [ownerId, String(accountId), login, displayName, avatarUrl, JSON.stringify(encryptedAccessToken), encryptedRefreshToken ? JSON.stringify(encryptedRefreshToken) : null, tokenExpiresAt]
       );
     },
     async list(ownerId) {
@@ -149,7 +152,7 @@ export function createGitHubIdentityStore({ pool }) {
     },
     async get(ownerId, accountId) {
       const result = await pool.query(
-        "SELECT account_id, login, display_name, avatar_url, encrypted_access_token, token_expires_at FROM aitcc_github_identities WHERE owner_id = $1 AND account_id = $2",
+        "SELECT account_id, login, display_name, avatar_url, encrypted_access_token, encrypted_refresh_token, token_expires_at FROM aitcc_github_identities WHERE owner_id = $1 AND account_id = $2",
         [ownerId, String(accountId)]
       );
       return result.rows[0] ?? null;
