@@ -258,35 +258,38 @@ export function createServer({ sessionService = null, githubOAuth = null } = {})
 
 
 async function createProductionServices() {
-  if (!process.env.DATABASE_URL || !process.env.GITHUB_APP_CLIENT_ID ||
-      !process.env.GITHUB_APP_CLIENT_SECRET || !process.env.GITHUB_APP_CALLBACK_URL ||
-      !process.env.CREDENTIAL_ENCRYPTION_KEY) return {};
-  const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
-  if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
-    throw new Error("CREDENTIAL_ENCRYPTION_KEY must be canonical base64 for exactly 32 random bytes.");
-  }
+  if (!process.env.DATABASE_URL) return {};
   const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore } = await import("./storage/postgres.mjs");
   const { createSessionService } = await import("./security/session-service.mjs");
   const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
-  const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
   const pool = await createConfiguredPostgresPool();
   await ensurePostgresSchema(pool);
   const sessionService = createSessionService({
     storage: createPostgresStorage({ pool, namespace: "session" })
   });
-  const transactions = createOAuthTransactionService({
-    storage: createPostgresStorage({ pool, namespace: "oauth" })
-  });
-  const githubOAuth = createGitHubAppOAuth({
-    clientId: process.env.GITHUB_APP_CLIENT_ID,
-    clientSecret: process.env.GITHUB_APP_CLIENT_SECRET,
-    callbackUrl: process.env.GITHUB_APP_CALLBACK_URL,
-    transactions,
-    sessions: sessionService,
-    identities: createGitHubIdentityStore({ pool }),
-    encryptionKey: key
-  });
-  return { sessionService, githubOAuth, pool };
+  const services = { sessionService, pool };
+  if (process.env.GITHUB_APP_CLIENT_ID && process.env.GITHUB_APP_CLIENT_SECRET &&
+      process.env.GITHUB_APP_CALLBACK_URL && process.env.CREDENTIAL_ENCRYPTION_KEY) {
+    const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
+    if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
+      throw new Error("CREDENTIAL_ENCRYPTION_KEY must be canonical base64 for exactly 32 random bytes.");
+    }
+    const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
+    const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
+    const transactions = createOAuthTransactionService({
+      storage: createPostgresStorage({ pool, namespace: "oauth" })
+    });
+    services.githubOAuth = createGitHubAppOAuth({
+      clientId: process.env.GITHUB_APP_CLIENT_ID,
+      clientSecret: process.env.GITHUB_APP_CLIENT_SECRET,
+      callbackUrl: process.env.GITHUB_APP_CALLBACK_URL,
+      transactions,
+      sessions: sessionService,
+      identities: createGitHubIdentityStore({ pool }),
+      encryptionKey: key
+    });
+  }
+  return services;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
