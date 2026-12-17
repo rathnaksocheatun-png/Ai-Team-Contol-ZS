@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGitHubAppOAuth } from "../backend/github/oauth.mjs";
-import { decryptProviderSecret } from "../backend/security/provider-secret-envelope.mjs";
+import { decryptProviderSecret, encryptProviderSecret } from "../backend/security/provider-secret-envelope.mjs";
 
 const KEY = Buffer.alloc(32, 7);
 const NOW = Date.now();
@@ -180,7 +180,7 @@ test("requires a secure callback URL and valid encryption key", async () => {
 test("preserves the existing encrypted refresh token when GitHub omits a replacement", async () => {
   const key = Buffer.alloc(32, 9);
   const oldRefresh = "ghr_existing_refresh_token";
-  const oldEnvelope = (await import("../backend/security/provider-secret-envelope.mjs")).encryptProviderSecret({
+  const oldEnvelope = encryptProviderSecret({
     secret: oldRefresh, key, ownerId: "github:77", providerId: "github", credentialId: "account:77:refresh"
   });
   let saved;
@@ -221,7 +221,7 @@ test("preserves the existing encrypted refresh token when GitHub omits a replace
   });
   await refreshedOAuth.listRepositories({ ownerId: "github:77", accountId: "77" });
   assert.ok(saved.encryptedRefreshToken);
-  assert.equal((await import("../backend/security/provider-secret-envelope.mjs")).decryptProviderSecret({
+  assert.equal(decryptProviderSecret({
     envelope: saved.encryptedRefreshToken, key, ownerId: "github:77",
     providerId: "github", credentialId: "account:77:refresh"
   }), oldRefresh);
