@@ -8,7 +8,7 @@ const CSRF = "Q".repeat(43);
 const TASK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 async function withServer(t, { ownerId = "github:100", push = true } = {}) {
-  const calls = { created: [], cancelled: [], accountLookups: [], repositoryLookups: [] };
+  const calls = { created: [], cancelled: [], approved: [], accountLookups: [], repositoryLookups: [] };
   const task = {
     id: TASK_ID,
     ownerId,
@@ -38,7 +38,8 @@ async function withServer(t, { ownerId = "github:100", push = true } = {}) {
     async create(input) { calls.created.push(input); return task; },
     async list(requestOwner) { return requestOwner === ownerId ? [task] : []; },
     async get(requestOwner, id) { return requestOwner === ownerId && id === TASK_ID ? task : null; },
-    async cancel(input) { calls.cancelled.push(input); return input.ownerId === ownerId && input.taskId === TASK_ID ? { ...task, status: "cancelled" } : null; }
+    async cancel(input) { calls.cancelled.push(input); return input.ownerId === ownerId && input.taskId === TASK_ID ? { ...task, status: "cancelled" } : null; },
+    async approve(input) { calls.approved.push(input); return input.ownerId === ownerId && input.taskId === TASK_ID ? { ...task, status: "approved", taskVersion: input.taskVersion + 1 } : null; }
   };
   const server = createServer({ sessionService, githubOAuth, taskStore });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -130,6 +131,23 @@ test("lists, fetches, and cancels tasks only for the signed-in owner", async t =
   });
   assert.equal(cancel.status, 200);
   assert.deepEqual(calls.cancelled, [{ ownerId: "github:100", taskId: TASK_ID }]);
+});
+
+test("requires CSRF and the exact plan version digest before approving a task", async t => {
+  const { base, calls } = await withServer(t);
+  const invalid = await fetch(base + "/api/tasks/" + TASK_ID + "/approve", {
+    method: "POST", headers: { cookie: COOKIE, "x-csrf-token": CSRF, "content-type": "application/json" },
+    body: JSON.stringify({ taskVersion: 1, approvalDigest: "bad" })
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(calls.approved.length, 0);
+  const approved = await fetch(base + "/api/tasks/" + TASK_ID + "/approve", {
+    method: "POST", headers: { cookie: COOKIE, "x-csrf-token": CSRF, "content-type": "application/json" },
+    body: JSON.stringify({ taskVersion: 2, approvalDigest: "a".repeat(64) })
+  });
+  assert.equal(approved.status, 200);
+  assert.equal((await approved.json()).task.status, "approved");
+  assert.deepEqual(calls.approved, [{ ownerId: "github:100", taskId: TASK_ID, taskVersion: 2, suppliedDigest: "a".repeat(64) }]);
 });
 
 test("fails closed if persistent task queue is not configured", async t => {
