@@ -46,7 +46,7 @@ export function verifyCsrfToken({ sessionId, secret, suppliedToken }) {
   }
 }
 
-export function buildSessionCookie({ sessionId, secure = true, maxAgeSeconds = 3600 }) {
+export function buildSessionCookie({ sessionId, maxAgeSeconds = 3600 }) {
   validateSessionId(sessionId);
   if (!Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds < 1 || maxAgeSeconds > 86400) {
     throw new TypeError("Session cookie max-age must be between 1 and 86400 seconds.");
@@ -58,11 +58,11 @@ export function buildSessionCookie({ sessionId, secure = true, maxAgeSeconds = 3
     "SameSite=Lax",
     "Max-Age=" + maxAgeSeconds
   ];
-  if (secure) attributes.push("Secure");
+  attributes.push("Secure");
   return attributes.join("; ");
 }
 
-export function buildLogoutCookie({ secure = true } = {}) {
+export function buildLogoutCookie() {
   const attributes = [
     "__Host-aitcc_session=",
     "Path=/",
@@ -70,7 +70,7 @@ export function buildLogoutCookie({ secure = true } = {}) {
     "SameSite=Lax",
     "Max-Age=0"
   ];
-  if (secure) attributes.push("Secure");
+  attributes.push("Secure");
   return attributes.join("; ");
 }
 
