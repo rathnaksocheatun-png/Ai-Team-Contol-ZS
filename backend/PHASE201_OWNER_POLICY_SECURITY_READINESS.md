@@ -95,36 +95,30 @@ Each decision must be recorded by the accountable product, privacy/legal, and op
 
 ## Exact-head validation update (2026-12-16)
 
-After the documentation commit `10a1b59dbe56cc12983f92055b9dfec46958df75`, all three required pull-request workflows completed successfully against GitHub's synthetic merge commit `e16099acfbefaa9fdf096f801b40b1e97772f13f` (merge of that exact PR head into base `ba99194b74f8b958277abdb8d355461e755b6411`):
+The latest PR head is `32f95ffa98f6f99b77bb53afe991afacf0c542a0`, based on `ba99194b74f8b958277abdb8d355461e755b6411`. All three required pull-request workflows completed successfully for this exact PR head:
 
 | Workflow | Run ID | Job conclusion |
 |---|---:|---|
-| Backend Tests | `49893997226` | `test`: success; `postgres-integration`: success |
-| CodeQL Security Analysis | `49893996586` | `Analyze JavaScript and TypeScript`: success |
-| Dependency Review | `49893996480` | `Review dependency changes`: success |
+| Backend Tests | `49894417771` | `test`: success; `postgres-integration`: success |
+| CodeQL Security Analysis | `49894417338` | `Analyze JavaScript and TypeScript`: success |
+| Dependency Review | `49894417244` | `Review dependency changes`: success |
 
-The PostgreSQL job applied every migration to disposable PostgreSQL and completed its owner/approval/checkpoint/outbox, HTTP confirmation, atomic authorization, entitlement, worker-fence, queue, outbox, approval single-use/expiry/revoke-race, lease, provider-failure, and row-level-privacy checks. Dependency Review reported no high-or-higher vulnerable packages and no denied packages in the reviewed dependency changes; this still does not prove complete repository manifest/transitive inventory coverage. CodeQL completed successfully, but independent alert review remains outstanding.
+The PostgreSQL integration job applied every migration to disposable PostgreSQL and completed the owner/approval/checkpoint/outbox, HTTP confirmation, atomic authorization, entitlement, worker-fence, queue, outbox, approval single-use/expiry/revoke-race, lease, provider-failure, and row-level-privacy checks. CodeQL completed successfully. Dependency Review reported no high-or-higher vulnerable packages and no denied packages in the reviewed dependency changes; this does not prove complete repository manifest or transitive-dependency inventory coverage.
 
-This exact-head CI result supersedes the earlier note that validation had only been observed on the preceding documentation commit. It does not change the human-review, owner-decision, or production-release gates below.
+These runs validate the current PR head in pull-request CI. They do not validate a future release commit, replace independent alert/security review, or satisfy owner policy and production release gates.
 
 ## Security and release-readiness checklist
 
 ### Source and CI evidence
 
-**Phase 201 PR validation (2026-12-16):** The following workflows completed successfully for PR #157 head commit `93431785e6acc74b2dd23e648b2525be7f2f536d`. Backend unit tests, PostgreSQL integration tests, and CodeQL checked out GitHub's synthetic PR merge commit `1d9e754` (merge of the PR head into base `ba99194b74f8b958277abdb8d355461e755b6411`). This is PR validation evidence, not a claim that a future release commit has been tested.
+**Current PR validation (2026-12-16):** Exact-head workflow evidence is recorded in the section above for PR head `32f95ffa98f6f99b77bb53afe991afacf0c542a0`. The following checks are confirmed:
 
-| Workflow | Run ID | Job conclusion | Evidence |
-|---|---:|---|---|
-| Backend Tests | `49893600830` | `test`: success; `postgres-integration`: success | Unit tests and disposable-PostgreSQL migrations/integration checks completed. The integration job covered approval single-use, expiry and revoke races among other store-level checks. |
-| CodeQL Security Analysis | `49893601124` | `Analyze JavaScript and TypeScript`: success | CodeQL analysis completed successfully; independent alert review remains required. |
-| Dependency Review | `49893600926` | `Review dependency changes`: success | Logs report no high-or-higher vulnerable packages and no denied packages among reviewed dependency changes. The log does not establish a full repository manifest or transitive-dependency inventory. |
-
-- [x] Backend unit tests and disposable-PostgreSQL integration tests passed for the PR merge ref.
-- [x] CodeQL workflow completed successfully for the PR merge ref.
-- [x] Workflow run IDs, conclusions, PR head SHA, base SHA, and tested merge-ref identifier are recorded above.
+- [x] Backend unit tests and disposable-PostgreSQL integration tests passed.
+- [x] CodeQL workflow completed successfully.
+- [x] Dependency Review workflow completed successfully for reviewed dependency changes.
 - [ ] Re-run all required workflows on the exact proposed release commit.
 - [ ] Independently review CodeQL alerts and findings.
-- [ ] Verify Dependency Review actually inventories the repository's supported dependency manifests and transitive dependencies; a successful diff review is not proof of full manifest coverage.
+- [ ] Verify Dependency Review inventories the repository's supported dependency manifests and transitive dependencies; a successful diff review is not proof of full manifest coverage.
 
 ### Human security review
 - [ ] Independent reviewer inspects the full PR chain and migration diffs.
