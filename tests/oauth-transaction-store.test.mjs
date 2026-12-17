@@ -11,8 +11,9 @@ function createAtomicTestStore() {
       values.set(key, value);
       return true;
     },
-    async take(key) {
+    async takeIfSession(key, sessionId) {
       const value = values.get(key) ?? null;
+      if (!value || value.sessionId !== sessionId) return null;
       values.delete(key);
       return value;
     },
@@ -34,16 +35,23 @@ test("stores OAuth transactions without storing raw state and consumes once", as
   assert.equal(storage.size(), 0);
 });
 
-test("rejects cross-session, invalid, expired, and replayed transactions", async () => {
-  let now = 20_000;
+test("wrong-session attempts do not consume another session's transaction", async () => {
   const storage = createAtomicTestStore();
-  const service = createOAuthTransactionService({ storage, now: () => now });
+  const service = createOAuthTransactionService({ storage, now: () => 20_000 });
   const ownerSession = createSessionId();
   const otherSession = createSessionId();
   const started = await service.begin({ sessionId: ownerSession });
   assert.equal(await service.consume({ returnedState: started.state, sessionId: otherSession }), null);
-  assert.equal(await service.consume({ returnedState: started.state, sessionId: ownerSession }), null);
+  assert.equal(storage.size(), 1);
+  assert.ok(await service.consume({ returnedState: started.state, sessionId: ownerSession }));
+  assert.equal(storage.size(), 0);
+});
 
+test("rejects invalid, expired, and replayed transactions", async () => {
+  let now = 30_000;
+  const storage = createAtomicTestStore();
+  const service = createOAuthTransactionService({ storage, now: () => now });
+  const ownerSession = createSessionId();
   const expired = await service.begin({ sessionId: ownerSession });
   now = expired.expiresAt;
   assert.equal(await service.consume({ returnedState: expired.state, sessionId: ownerSession }), null);
