@@ -105,12 +105,13 @@ export function createSessionService({ storage, now = Date.now, ttlSeconds = DEF
       return record !== null && record !== undefined;
     },
 
-    async rotate({ sessionId, ownerId }) {
+    async rotate({ sessionId, ownerId, newOwnerId = ownerId }) {
       validateOwnerId(ownerId);
+      validateOwnerId(newOwnerId);
       if (typeof sessionId !== "string") return null;
       const record = await storage.takeIfOwner(digestSessionId(sessionId), ownerId);
       if (!record || !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= now()) return null;
-      return issue(ownerId);
+      return issue(newOwnerId);
     },
 
     logoutCookie: buildLogoutCookie
