@@ -26,13 +26,16 @@ function validateOwnerId(ownerId) {
  * - putIfAbsent(key, value, ttlMs): atomic insert-if-absent.
  * - get(key): read without mutation.
  * - take(key): atomic read-and-delete.
+ * - takeIfOwner(key, ownerId): atomically compare the owner and delete/return
+ *   the record only when it matches; otherwise leave it untouched.
  * Use a shared durable store in production; never use process-local memory
  * for a multi-instance deployment.
  */
 export function createSessionService({ storage, now = Date.now, ttlSeconds = DEFAULT_TTL_SECONDS }) {
   if (!storage || typeof storage.putIfAbsent !== "function" ||
-      typeof storage.get !== "function" || typeof storage.take !== "function") {
-    throw new TypeError("Storage must implement putIfAbsent(), get(), and take().");
+      typeof storage.get !== "function" || typeof storage.take !== "function" ||
+      typeof storage.takeIfOwner !== "function") {
+    throw new TypeError("Storage must implement putIfAbsent(), get(), take(), and takeIfOwner().");
   }
   if (typeof now !== "function") throw new TypeError("now must be a function.");
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > MAX_TTL_SECONDS) {
@@ -104,9 +107,9 @@ export function createSessionService({ storage, now = Date.now, ttlSeconds = DEF
 
     async rotate({ sessionId, ownerId }) {
       validateOwnerId(ownerId);
-      const current = await this.get({ sessionId });
-      if (!current || current.ownerId !== ownerId) return null;
-      await storage.take(digestSessionId(sessionId));
+      if (typeof sessionId !== "string") return null;
+      const record = await storage.takeIfOwner(digestSessionId(sessionId), ownerId);
+      if (!record || !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= now()) return null;
       return issue(ownerId);
     },
 
