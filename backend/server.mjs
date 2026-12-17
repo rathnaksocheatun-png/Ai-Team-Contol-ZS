@@ -58,7 +58,7 @@ async function readJson(request) {
   }
 }
 
-export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, taskStore = null, encryptionKey = null } = {}) {
+export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, taskStore = null, encryptionKey = null, rateLimiter = null } = {}) {
   const server = createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
 
@@ -83,6 +83,21 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         return null;
       }
       return current;
+    }
+    async function enforceRateLimit(key, limit, windowMs) {
+      if (!rateLimiter) return true;
+      try {
+        const result = await rateLimiter.consume({ key, limit, windowMs });
+        if (result.allowed) return true;
+        const retryAfterSeconds = Math.max(1, Math.ceil((result.retryAfterMs ?? windowMs) / 1000));
+        sendJson(response, 429, { error: "Too many requests. Please wait before trying again.", retryAfterSeconds }, {
+          "retry-after": String(retryAfterSeconds)
+        });
+        return false;
+      } catch {
+        sendJson(response, 503, { error: "Rate-limit protection is temporarily unavailable. Please retry later." });
+        return false;
+      }
     }
 
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -114,6 +129,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       }
       const current = await csrfProtectedSession();
       if (!current) return;
+      if (!await enforceRateLimit("github-oauth-start:" + current.session.ownerId, 5, 15 * 60 * 1000)) return;
       try {
         const intentOwnerId = current.session.ownerId.startsWith("anonymous:") ? null : current.session.ownerId;
         const authorization = await githubOAuth.begin({ sessionId: current.id, intentOwnerId });
@@ -297,6 +313,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       if (!credentialStore || !Buffer.isBuffer(encryptionKey)) { sendJson(response, 503, { error: "Encrypted provider credential storage is not configured." }); return; }
       const current = await authorizedMutation();
       if (!current) return;
+      if (!await enforceRateLimit("provider-credential-write:" + current.session.ownerId, 20, 60 * 60 * 1000)) return;
       const providerId = url.pathname.split("/")[3];
       if (!["openai", "anthropic", "google", "deepseek", "xai"].includes(providerId)) { sendJson(response, 404, { error: "Unknown AI provider." }); return; }
       if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
@@ -360,6 +377,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       if (!taskStore || !sessionService || !githubOAuth) { sendJson(response, 503, { error: "Persistent task queue and GitHub integration are not configured." }); return; }
       const current = await authorizedMutation();
       if (!current) return;
+      if (!await enforceRateLimit("task-create:" + current.session.ownerId, 10, 60 * 60 * 1000)) return;
       if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
       try {
         const body = await readJson(request);
@@ -455,16 +473,20 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
 
 async function createProductionServices() {
   if (!process.env.DATABASE_URL) return {};
-  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore } = await import("./storage/postgres.mjs");
+  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore, createPostgresRateLimitStore } = await import("./storage/postgres.mjs");
+  const { createRateLimiter } = await import("./security/rate-limiter.mjs");
   const { createPostgresTaskStore } = await import("./storage/postgres-task-store.mjs");
   const { createSessionService } = await import("./security/session-service.mjs");
   const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
   const pool = await createConfiguredPostgresPool();
   await ensurePostgresSchema(pool);
+  const rateLimitStore = createPostgresRateLimitStore({ pool });
+  await rateLimitStore.purgeExpired();
+  const rateLimiter = createRateLimiter({ storage: rateLimitStore });
   const sessionService = createSessionService({
     storage: createPostgresStorage({ pool, namespace: "session" })
   });
-  const services = { sessionService, pool, trainingStore: createPrivateTrainingStore({ pool }), taskStore: createPostgresTaskStore({ pool }) };
+  const services = { sessionService, rateLimiter, pool, trainingStore: createPrivateTrainingStore({ pool }), taskStore: createPostgresTaskStore({ pool }) };
   if (process.env.CREDENTIAL_ENCRYPTION_KEY) {
     const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
     if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
