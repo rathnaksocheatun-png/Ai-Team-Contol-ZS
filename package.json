@@ -1,0 +1,12 @@
+{
+  "name": "ai-team-control-center",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node backend/server.mjs",
+    "test": "node --test",
+    "check": "node --check backend/server.mjs && node --check backend/task-validation.mjs"
+  }
+}
