@@ -78,7 +78,21 @@ test("allows only one concurrent rotation of a session", async () => {
   assert.equal(await service.get({ sessionId: original.sessionId }), null);
 });
 
-test("requires a durable-store contract and valid session settings", () => {
+
+test("rotates a session to a new authenticated owner after login", async () => {
+  const storage = createStore();
+  const service = createSessionService({ storage, now: () => 15_000 });
+  const anonymous = await service.create("anonymous:challenge");
+  const authenticated = await service.rotate({
+    sessionId: anonymous.sessionId,
+    ownerId: "anonymous:challenge",
+    newOwnerId: "github:12345"
+  });
+  assert.ok(authenticated);
+  assert.equal((await service.get({ sessionId: authenticated.sessionId })).ownerId, "github:12345");
+  assert.equal(await service.get({ sessionId: anonymous.sessionId }), null);
+});
+\ntest("requires a durable-store contract and valid session settings", () => {
   assert.throws(() => createSessionService({ storage: {} }), /putIfAbsent/);
   assert.throws(() => createSessionService({ storage: createStore(), ttlSeconds: 0 }), /TTL/);
 });
