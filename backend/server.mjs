@@ -57,7 +57,7 @@ async function readJson(request) {
   }
 }
 
-export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, encryptionKey = null } = {}) {
+export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, taskStore = null, encryptionKey = null } = {}) {
   const server = createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
 
@@ -333,6 +333,80 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/tasks") {
+      if (!taskStore || !sessionService) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
+      const current = await currentSession();
+      if (!current?.session || current.session.ownerId.startsWith("anonymous:")) { sendJson(response, 401, { error: "Sign in first." }); return; }
+      sendJson(response, 200, { tasks: await taskStore.list(current.session.ownerId) });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/tasks") {
+      if (!taskStore || !sessionService || !githubOAuth) { sendJson(response, 503, { error: "Persistent task queue and GitHub integration are not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
+      try {
+        const body = await readJson(request);
+        const validated = validateTaskRequest({
+          account: body.account,
+          repository: body.repository,
+          task: body.task,
+          approved: body.approved
+        });
+        if (!validated.ok) { sendJson(response, 400, { error: validated.error }); return; }
+        const accountId = typeof body.accountId === "string" ? body.accountId : "";
+        if (!/^\\d{1,20}$/.test(accountId)) { sendJson(response, 400, { error: "Select a linked GitHub account." }); return; }
+        const accounts = await githubOAuth.listAccounts(current.session.ownerId);
+        const account = accounts.find(item => String(item.account_id) === accountId && item.login === validated.value.account);
+        if (!account) { sendJson(response, 403, { error: "The selected GitHub account is not linked to this workspace." }); return; }
+        const repositories = await githubOAuth.listRepositories({ ownerId: current.session.ownerId, accountId });
+        const selectedRepository = repositories.find(item => item.fullName === validated.value.repository);
+        if (!selectedRepository || selectedRepository.permissions?.push !== true) {
+          sendJson(response, 403, { error: "The selected repository is not accessible with write permission for this GitHub account." });
+          return;
+        }
+        const task = await taskStore.create({
+          ownerId: current.session.ownerId,
+          githubAccountId: accountId,
+          githubLogin: validated.value.account,
+          repository: validated.value.repository,
+          description: validated.value.task,
+          idempotencyKey: body.idempotencyKey || randomUUID()
+        });
+        sendJson(response, 202, {
+          task,
+          message: "Task saved as queued. No AI provider call, code execution, or repository change has started."
+        });
+      } catch (error) {
+        const status = /idempotency key was already used/i.test(error.message || "") ? 409 : (error.statusCode || 400);
+        sendJson(response, status, { error: error.message || "Unable to queue task." });
+      }
+      return;
+    }
+
+    if (request.method === "GET" && /^\\/api\\/tasks\\/[a-f0-9-]{36}$/.test(url.pathname)) {
+      if (!taskStore || !sessionService) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
+      const current = await currentSession();
+      if (!current?.session || current.session.ownerId.startsWith("anonymous:")) { sendJson(response, 401, { error: "Sign in first." }); return; }
+      const task = await taskStore.get(current.session.ownerId, url.pathname.split("/").pop());
+      if (!task) { sendJson(response, 404, { error: "Task not found." }); return; }
+      sendJson(response, 200, { task });
+      return;
+    }
+
+    if (request.method === "POST" && /^\\/api\\/tasks\\/[a-f0-9-]{36}\\/cancel$/.test(url.pathname)) {
+      if (!taskStore) { sendJson(response, 503, { error: "Persistent task queue is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      try {
+        const task = await taskStore.cancel({ ownerId: current.session.ownerId, taskId: url.pathname.split("/")[3] });
+        if (!task) { sendJson(response, 404, { error: "Task not found." }); return; }
+        sendJson(response, 200, { task });
+      } catch (error) { sendJson(response, 409, { error: error.message || "Unable to cancel task." }); }
+      return;
+    }
+
     if (request.method === "POST" && url.pathname === "/api/tasks/validate") {
       if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
         sendJson(response, 415, { error: "Content-Type must be application/json." });
@@ -367,6 +441,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
 async function createProductionServices() {
   if (!process.env.DATABASE_URL) return {};
   const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore } = await import("./storage/postgres.mjs");
+  const { createPostgresTaskStore } = await import("./storage/postgres-task-store.mjs");
   const { createSessionService } = await import("./security/session-service.mjs");
   const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
   const pool = await createConfiguredPostgresPool();
@@ -374,7 +449,7 @@ async function createProductionServices() {
   const sessionService = createSessionService({
     storage: createPostgresStorage({ pool, namespace: "session" })
   });
-  const services = { sessionService, pool, trainingStore: createPrivateTrainingStore({ pool }) };
+  const services = { sessionService, pool, trainingStore: createPrivateTrainingStore({ pool }), taskStore: createPostgresTaskStore({ pool }) };
   if (process.env.CREDENTIAL_ENCRYPTION_KEY) {
     const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
     if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
