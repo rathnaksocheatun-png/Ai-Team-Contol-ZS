@@ -5,10 +5,12 @@ The application code is prepared for PostgreSQL and GitHub App authentication, b
 ## 1. Provision PostgreSQL
 
 1. Create a PostgreSQL database in the intended hosting project.
-2. Copy its private connection string into the application environment as `DATABASE_URL`.
-3. Set `DATABASE_SSL=require` in production.
-4. Keep the database private; do not expose its port publicly.
-5. On startup, the backend creates its required tables and expiry index. Back up the database before upgrades.
+2. Create a migration role with DDL privileges and a separate runtime role with only the DML privileges needed by the app.
+3. Run `npm run migrate` with `MIGRATION_DATABASE_URL` set to the migration-role connection string (or `DATABASE_URL` for a temporary initial migration).
+4. Set `DATABASE_URL` to the restricted runtime-role connection string for the application.
+5. Set `DATABASE_SSL=require` in production.
+6. Keep the database private; do not expose its port publicly.
+7. The application no longer creates or alters tables at runtime. Run the migration command explicitly before releasing a schema change, and back up the database before upgrades.
 
 ## 2. Create a GitHub App
 
