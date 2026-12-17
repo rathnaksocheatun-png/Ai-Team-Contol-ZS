@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS aitcc_tasks (
 CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx
   ON aitcc_tasks (owner_id, created_at DESC);
 
+ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_token uuid;
+ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_expires_at timestamptz;
+ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS planning_attempts integer NOT NULL DEFAULT 0;
+
+
 CREATE TABLE IF NOT EXISTS aitcc_task_audit_events (
   event_id uuid PRIMARY KEY,
   owner_id text NOT NULL,

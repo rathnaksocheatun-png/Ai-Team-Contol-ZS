@@ -74,6 +74,9 @@ export async function ensurePostgresSchema(pool) {
     )
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx ON aitcc_tasks (owner_id, created_at DESC)");
+  await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_token uuid");
+  await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_expires_at timestamptz");
+  await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS planning_attempts integer NOT NULL DEFAULT 0");
   // A task's ID is globally unique, but the composite key makes owner binding
   // enforceable by PostgreSQL for every dependent audit row as well.
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS aitcc_tasks_id_owner_uidx ON aitcc_tasks (id, owner_id)");
