@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createConfiguredPostgresPool, ensurePostgresSchema } from "../backend/storage/postgres.mjs";
+import { createPostgresTaskStore } from "../backend/storage/postgres-task-store.mjs";
+
+const connectionString = process.env.AITCC_TEST_DATABASE_URL;
+
+test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity", {
+  skip: !connectionString
+}, async () => {
+  const pool = await createConfiguredPostgresPool({ connectionString });
+  const ownerId = "integration:" + randomUUID();
+  const otherOwnerId = "integration:" + randomUUID();
+  const taskIdempotencyKey = randomUUID();
+  const store = createPostgresTaskStore({ pool });
+
+  try {
+    await ensurePostgresSchema(pool);
+    const created = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/example",
+      description: "Verify PostgreSQL task lifecycle and owner isolation.",
+      idempotencyKey: taskIdempotencyKey
+    });
+    assert.equal(created.status, "queued");
+    assert.equal(await store.get(otherOwnerId, created.id), null);
+
+    const planning = await store.transition({
+      ownerId,
+      taskId: created.id,
+      nextStatus: "planning"
+    });
+    assert.equal(planning.status, "planning");
+
+    const awaiting = await store.setPlanForApproval({
+      ownerId,
+      taskId: created.id,
+      plan: { summary: "Integration test plan", steps: ["inspect", "verify"] }
+    });
+    assert.equal(awaiting.status, "awaiting_approval");
+    assert.match(awaiting.approvalDigest, /^[a-f0-9]{64}$/);
+
+    const approved = await store.approve({
+      ownerId,
+      taskId: created.id,
+      taskVersion: awaiting.taskVersion,
+      suppliedDigest: awaiting.approvalDigest
+    });
+    assert.equal(approved.status, "approved");
+
+    const cancelled = await store.cancel({ ownerId, taskId: created.id });
+    assert.equal(cancelled.status, "cancelled");
+
+    const auditCount = await pool.query(
+      "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
+      [ownerId, created.id]
+    );
+    assert.equal(auditCount.rows[0].count, 5);
+
+    await assert.rejects(
+      pool.query(
+        "INSERT INTO aitcc_task_audit_events (event_id, owner_id, task_id, event_type) VALUES ($1, $2, $3, $4)",
+        [randomUUID(), otherOwnerId, created.id, "integration.invalid_owner"]
+      ),
+      error => error.code === "23503"
+    );
+  } finally {
+    await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.end();
+  }
+});
