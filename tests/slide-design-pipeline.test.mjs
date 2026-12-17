@@ -13,13 +13,13 @@ test("slide pipeline preserves exact extracted text and requires animation confi
  const calls=[];
  const pipeline=createSlideDesignPipeline({
   extractText:async()=>({text:"Revenue 2026: $100",slideCount:1}),
-  redesign:async input=>{calls.push(input);return{preservedSourceText:input.originalTextAndData,slides:[{}],animationsIncluded:true};},
+  redesign:async input=>{calls.push(input);return{preservedSourceText:input.originalTextAndData,slides:[{text:input.originalTextAndData}],animationsIncluded:true};},
   render:async()=>pptx
  });
  const result=await pipeline.process({filename:"deck.pdf",mimeType:"application/pdf",bytes:pdf,instructions:"Modern green style"});
  assert.equal(result.sourceTextPreserved,true);assert.equal(result.animationsIncluded,true);assert.equal(calls[0].preserveAllSourceText,true);
 });
 test("slide pipeline refuses to export when original text is missing",async()=>{
- const pipeline=createSlideDesignPipeline({extractText:async()=>({text:"Important data",slideCount:1}),redesign:async()=>({preservedSourceText:"",slides:[{}],animationsIncluded:true}),render:async()=>pptx});
+ const pipeline=createSlideDesignPipeline({extractText:async()=>({text:"Important data",slideCount:1}),redesign:async()=>({preservedSourceText:"",slides:[{text:""}],animationsIncluded:true}),render:async()=>pptx});
  await assert.rejects(()=>pipeline.process({filename:"deck.pdf",mimeType:"application/pdf",bytes:pdf,instructions:"Redesign"}),/preserve/);
 });
