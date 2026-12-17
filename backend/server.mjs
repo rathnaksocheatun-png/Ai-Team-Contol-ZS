@@ -363,7 +363,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
 
 async function createProductionServices() {
   if (!process.env.DATABASE_URL) return {};
-  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore } = await import("./storage/postgres.mjs");
+  const { createConfiguredPostgresPool, ensurePostgresSchema, createPostgresStorage, createGitHubIdentityStore, createProviderCredentialStore, createPrivateTrainingStore } = await import("./storage/postgres.mjs");
   const { createSessionService } = await import("./security/session-service.mjs");
   const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
   const pool = await createConfiguredPostgresPool();
@@ -371,15 +371,18 @@ async function createProductionServices() {
   const sessionService = createSessionService({
     storage: createPostgresStorage({ pool, namespace: "session" })
   });
-  const services = { sessionService, pool };
-  if (process.env.GITHUB_APP_CLIENT_ID && process.env.GITHUB_APP_CLIENT_SECRET &&
-      process.env.GITHUB_APP_CALLBACK_URL && process.env.CREDENTIAL_ENCRYPTION_KEY) {
+  const services = { sessionService, pool, trainingStore: createPrivateTrainingStore({ pool }) };
+  if (process.env.CREDENTIAL_ENCRYPTION_KEY) {
     const key = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, "base64");
     if (key.length !== 32 || key.toString("base64") !== process.env.CREDENTIAL_ENCRYPTION_KEY) {
       throw new Error("CREDENTIAL_ENCRYPTION_KEY must be canonical base64 for exactly 32 random bytes.");
     }
+    services.encryptionKey = key;
+    services.credentialStore = createProviderCredentialStore({ pool });
+  }
+  if (process.env.GITHUB_APP_CLIENT_ID && process.env.GITHUB_APP_CLIENT_SECRET &&
+      process.env.GITHUB_APP_CALLBACK_URL && services.encryptionKey) {
     const { createGitHubAppOAuth } = await import("./github/oauth.mjs");
-    const { createOAuthTransactionService } = await import("./security/oauth-transaction-store.mjs");
     const transactions = createOAuthTransactionService({
       storage: createPostgresStorage({ pool, namespace: "oauth" })
     });
@@ -390,7 +393,7 @@ async function createProductionServices() {
       transactions,
       sessions: sessionService,
       identities: createGitHubIdentityStore({ pool }),
-      encryptionKey: key
+      encryptionKey: services.encryptionKey
     });
   }
   return services;
