@@ -64,6 +64,33 @@ CREATE TABLE IF NOT EXISTS aitcc_tasks (
 CREATE INDEX IF NOT EXISTS aitcc_tasks_owner_created_idx
   ON aitcc_tasks (owner_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS aitcc_ai_usage_budgets (
+  owner_id text NOT NULL,
+  provider_id text NOT NULL CHECK (provider_id IN ('openai','anthropic','google','deepseek','xai')),
+  period_start date NOT NULL,
+  budget_micros bigint NOT NULL CHECK (budget_micros >= 0),
+  reserved_micros bigint NOT NULL DEFAULT 0 CHECK (reserved_micros >= 0),
+  spent_micros bigint NOT NULL DEFAULT 0 CHECK (spent_micros >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, provider_id, period_start)
+);
+CREATE TABLE IF NOT EXISTS aitcc_ai_usage_reservations (
+  reservation_id uuid PRIMARY KEY,
+  owner_id text NOT NULL,
+  provider_id text NOT NULL,
+  period_start date NOT NULL,
+  reserved_micros bigint NOT NULL CHECK (reserved_micros > 0),
+  actual_micros bigint,
+  status text NOT NULL CHECK (status IN ('reserved','settled','released')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (owner_id, provider_id, period_start)
+    REFERENCES aitcc_ai_usage_budgets(owner_id, provider_id, period_start)
+);
+CREATE INDEX IF NOT EXISTS aitcc_ai_usage_owner_period_idx
+  ON aitcc_ai_usage_reservations (owner_id, period_start DESC);
+
+
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_token uuid;
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_expires_at timestamptz;
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS planning_attempts integer NOT NULL DEFAULT 0;

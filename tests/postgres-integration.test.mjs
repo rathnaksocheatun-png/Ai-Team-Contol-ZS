@@ -83,6 +83,21 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       plan: { summary: "Stale worker", steps: [] }
     }), null);
 
+    const usage = (await import("../backend/storage/postgres-usage-store.mjs")).createPostgresUsageStore({ pool });
+    const reservationId = randomUUID();
+    const reservation = await usage.reserve({
+      ownerId, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 250_000, reservationId
+    });
+    assert.equal(reservation.status, "reserved");
+    assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).reservedMicros, 250_000);
+    assert.equal(await usage.reserve({
+      ownerId, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 900_000, reservationId: randomUUID()
+    }), null);
+    assert.equal((await usage.settle({ reservationId, actualMicros: 180_000 })).status, "settled");
+    assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).spentMicros, 180_000);
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
