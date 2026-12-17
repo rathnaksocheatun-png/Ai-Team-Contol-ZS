@@ -228,6 +228,43 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/training/notes") {
+      if (!trainingStore || !sessionService) { sendJson(response, 503, { error: "Private training storage is not configured." }); return; }
+      const current = await currentSession();
+      if (!current?.session || current.session.ownerId.startsWith("anonymous:")) { sendJson(response, 401, { error: "Sign in first." }); return; }
+      sendJson(response, 200, { notes: await trainingStore.list(current.session.ownerId) });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/training/notes") {
+      if (!trainingStore) { sendJson(response, 503, { error: "Private training storage is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      try {
+        const body = await readJson(request);
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        const content = typeof body.content === "string" ? body.content.trim() : "";
+        const noteId = typeof body.noteId === "string" && /^[a-f0-9-]{36}$/.test(body.noteId) ? body.noteId : randomUUID();
+        if (!title || title.length > 120 || !content || Buffer.byteLength(content, "utf8") > 20 * 1024) {
+          sendJson(response, 400, { error: "A title up to 120 characters and content up to 20 KiB are required." });
+          return;
+        }
+        await trainingStore.upsert({ ownerId: current.session.ownerId, noteId, title, content });
+        sendJson(response, 200, { saved: true, noteId });
+      } catch (error) { sendJson(response, 400, { error: error.message || "Unable to save private training note." }); }
+      return;
+    }
+
+    if (request.method === "DELETE" && /^\/api\/training\/notes\/[a-f0-9-]{36}$/.test(url.pathname)) {
+      if (!trainingStore) { sendJson(response, 503, { error: "Private training storage is not configured." }); return; }
+      const current = await authorizedMutation();
+      if (!current) return;
+      const noteId = url.pathname.split("/").pop();
+      const removed = await trainingStore.remove(current.session.ownerId, noteId);
+      sendJson(response, 200, { removed });
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/api/health") {
       sendJson(response, 200, {
         status: "ok",
