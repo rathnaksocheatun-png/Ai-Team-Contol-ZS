@@ -66,7 +66,19 @@ test("rotates session identifiers and rejects owner mismatch", async () => {
   assert.equal((await service.get({ sessionId: rotated.sessionId })).ownerId, "owner-a");
 });
 
-test("allows only one concurrent rotation of a session", async () => {\n  const storage = createStore();\n  const service = createSessionService({ storage, now: () => 12_000 });\n  const original = await service.create("owner-race");\n  const results = await Promise.all([\n    service.rotate({ sessionId: original.sessionId, ownerId: "owner-race" }),\n    service.rotate({ sessionId: original.sessionId, ownerId: "owner-race" })\n  ]);\n  assert.equal(results.filter(Boolean).length, 1);\n  assert.equal(await service.get({ sessionId: original.sessionId }), null);\n});\n\ntest("requires a durable-store contract and valid session settings", () => {
+test("allows only one concurrent rotation of a session", async () => {
+  const storage = createStore();
+  const service = createSessionService({ storage, now: () => 12_000 });
+  const original = await service.create("owner-race");
+  const results = await Promise.all([
+    service.rotate({ sessionId: original.sessionId, ownerId: "owner-race" }),
+    service.rotate({ sessionId: original.sessionId, ownerId: "owner-race" })
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.equal(await service.get({ sessionId: original.sessionId }), null);
+});
+
+test("requires a durable-store contract and valid session settings", () => {
   assert.throws(() => createSessionService({ storage: {} }), /putIfAbsent/);
   assert.throws(() => createSessionService({ storage: createStore(), ttlSeconds: 0 }), /TTL/);
 });
