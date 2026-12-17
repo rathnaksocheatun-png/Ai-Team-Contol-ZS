@@ -98,7 +98,7 @@ export function createPostgresStorage({ pool, namespace }) {
         throw new TypeError("A key and positive integer TTL are required.");
       }
       const result = await pool.query(
-        "INSERT INTO aitcc_ephemeral_records (record_key, payload, expires_at) VALUES ($1, $2::jsonb, now() + ($3::double precision * interval '1 millisecond')) ON CONFLICT (record_key) DO NOTHING RETURNING record_key",
+        "INSERT INTO aitcc_ephemeral_records (record_key, payload, expires_at) VALUES ($1, $2::jsonb, now() + ($3::double precision * interval '1 millisecond')) ON CONFLICT (record_key) DO UPDATE SET payload = EXCLUDED.payload, expires_at = EXCLUDED.expires_at WHERE aitcc_ephemeral_records.expires_at <= now() RETURNING record_key",
         [keyFor(key), JSON.stringify(value), ttlMs]
       );
       return result.rowCount === 1;
