@@ -198,7 +198,21 @@ export function createPostgresTaskStore({ pool, now = () => new Date() }) {
     },
 
     async cancel({ ownerId, taskId }) {
-      return this.transition({ ownerId, taskId, nextStatus: "cancelled" });
+      // Avoid dynamic method binding so a detached method reference is safe.
+      return withTransaction(pool, async client => {
+        const row = await getWithClient(client, ownerId, taskId, true);
+        if (!row) return null;
+        if (!canTransitionTask(row.status, "cancelled")) {
+          throw new Error("Invalid task transition: " + row.status + " -> cancelled.");
+        }
+        const updated = await client.query(
+          "UPDATE aitcc_tasks SET status = 'cancelled', task_version = task_version + 1, updated_at = now() WHERE owner_id = $1 AND id = $2 AND task_version = $3 AND status = $4 RETURNING *",
+          [ownerId, taskId, row.task_version, row.status]
+        );
+        if (!updated.rows[0]) throw new Error("Task changed concurrently; reload before cancelling.");
+        await audit(client, { ownerId, taskId, eventType: "task.cancelled", payload: { from: row.status, to: "cancelled" } });
+        return mapTask(updated.rows[0]);
+      });
     }
   });
 }
