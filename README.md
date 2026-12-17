@@ -11,7 +11,7 @@ Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, 
 - Fixed-endpoint provider adapters for all five AI vendors, with unit tests for request/response parsing and sanitized errors.
 - Private Train AI notes stored in PostgreSQL with owner-scoped reads, updates and deletion.
 - Security headers, same-origin checks, CSRF checks on state-changing routes, bounded JSON bodies and no-store API responses.
-- Task preflight validation, deterministic approval-digest primitives and guarded task lifecycle state transitions.
+- Durable owner-scoped task queue with idempotent submission, task status/version tracking, cancellation, audit events, plan-digest binding and guarded approval transitions. Tasks are saved as queued; no planner or worker consumes them yet.
 - GitHub Actions quality workflow runs syntax checks and tests.
 
 ## Deliberately disabled / not finished
@@ -19,7 +19,7 @@ Secure-first multi-AI workspace for ChatGPT, Claude, Gemini, DeepSeek and Grok, 
 This repository is not yet a production-complete AI coding agent.
 
 - AI provider execution endpoint returns 503 until durable per-owner quotas, spend controls, concurrency limits, usage accounting and audit logging are implemented. Provider keys may be stored encrypted, but no AI calls are made from the app.
-- Build currently validates task requests only. It does not create an AI plan, modify repository files, run code, create branches or open pull requests.
+- Build can validate and persist tasks in a private PostgreSQL queue after checking the selected linked GitHub account and repository write permission. Tasks remain queued; no AI planner, repository file changes, code execution, branch creation or pull request creation is active.
 - Design Slide is a UI preview. PDF/PPTX parsing, slide redesign and export are not implemented.
 - Train AI personal notes work when PostgreSQL is configured. Admin-only shared training, embeddings and retrieval are not implemented.
 - GitHub account linking and repository listing are implemented. Branch/commit/PR creation and isolated worker execution are not implemented.
@@ -58,7 +58,10 @@ See [docs/setup.md](docs/setup.md). Do not commit secrets.
 - `POST|DELETE /api/providers/:provider/credential`: encrypted owner-scoped API-key management.
 - `POST /api/providers/:provider/chat`: intentionally disabled until cost and audit controls exist.
 - `GET|POST /api/training/notes`, `DELETE /api/training/notes/:id`: private owner-scoped notes.
-- `POST /api/tasks/validate`: preflight validation only.
+- `POST /api/tasks/validate`: preflight validation.
+- `POST /api/tasks`: persist a validated task to the owner-scoped queue after account/repository permission checks.
+- `GET /api/tasks`, `GET /api/tasks/:id`: list and retrieve only the signed-in owner's tasks.
+- `POST /api/tasks/:id/cancel`: cancel a task before a terminal state.
 
 ## Security design
 
