@@ -381,7 +381,7 @@ document.querySelector("#start").addEventListener("click", async () => {
     return;
   }
   if (!approved) {
-    statusEl.textContent = "Approve preflight validation and planning before continuing.";
+    statusEl.textContent = "Approve adding this task to the private queue first.";
     return;
   }
 
