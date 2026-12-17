@@ -21,7 +21,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 ## Authentication direction
 
 - Prefer GitHub App user authorization and installation selection over a broad personal access token.
-- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies, and SameSite=Lax or stricter. The current modules provide OAuth state/PKCE transaction generation and validation plus cookie formatting and session-bound CSRF primitives. They do not persist transactions, consume state atomically, create authenticated sessions, or perform token exchange.
+- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies, and SameSite=Lax or stricter. The current modules provide OAuth transaction generation/validation, an atomic storage-adapter contract for one-time transactions, and a session-service abstraction for creation, lookup, CSRF verification, rotation, and revocation. The session service is not connected to a production database or HTTP login flow; tests use an in-memory adapter only.
 - Rotate session identifiers after login and privilege changes. Support logout and server-side revocation. Host-prefixed cookies must retain the Secure attribute; do not weaken it for local development.
 - Store multiple connected GitHub identities separately and require an explicit account and repository choice for every task.
 - Never infer a target repository from the last-used account when a task is submitted.
@@ -74,7 +74,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 Do not enable live authentication or provider calls until all of the following exist and are tested:
 
 1. Threat-model review and data-retention policy.
-2. Atomic one-time OAuth state/PKCE transaction storage and consumption, token exchange, persistent server-side session lifecycle, and CSRF enforcement with revocation.
+2. A production shared durable adapter implementing atomic OAuth transaction consumption and session storage, plus GitHub token exchange, HTTP callback integration, and end-to-end CSRF enforcement/revocation tests.
 3. GitHub App permissions reviewed against actual operations.
 4. Encrypted secret storage with rotation and access isolation.
 5. Durable task and approval storage with owner-consistency constraints.
