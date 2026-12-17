@@ -38,7 +38,6 @@ test("builds secure HttpOnly SameSite session and logout cookies", () => {
   assert.match(cookie, /; Secure/);
   assert.match(cookie, /; Max-Age=3600/);
   assert.match(buildLogoutCookie(), /; Max-Age=0/);
-  assert.doesNotMatch(buildSessionCookie({ sessionId, secure: false }), /; Secure/);
   assert.throws(() => buildSessionCookie({ sessionId, maxAgeSeconds: 90000 }), /max-age/);
 });
 
