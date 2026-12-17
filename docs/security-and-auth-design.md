@@ -21,8 +21,8 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 ## Authentication direction
 
 - Prefer GitHub App user authorization and installation selection over a broad personal access token.
-- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies in production, and SameSite=Lax or stricter.
-- Rotate session identifiers after login and privilege changes. Support logout and server-side revocation.
+- Use OAuth state and PKCE where supported, short-lived server-side sessions, HttpOnly cookies, Secure cookies, and SameSite=Lax or stricter. The current session/CSRF module provides cookie formatting and session-bound CSRF primitives only; it does not create or persist authenticated sessions.
+- Rotate session identifiers after login and privilege changes. Support logout and server-side revocation. Host-prefixed cookies must retain the Secure attribute; do not weaken it for local development.
 - Store multiple connected GitHub identities separately and require an explicit account and repository choice for every task.
 - Never infer a target repository from the last-used account when a task is submitted.
 
@@ -65,7 +65,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 Do not enable live authentication or provider calls until all of the following exist and are tested:
 
 1. Threat-model review and data-retention policy.
-2. Session and CSRF implementation with revocation.
+2. Persistent server-side session lifecycle, OAuth state/PKCE transaction storage, and CSRF enforcement with revocation.
 3. GitHub App permissions reviewed against actual operations.
 4. Encrypted secret storage with rotation and access isolation.
 5. Durable task and approval storage with owner-consistency constraints.
