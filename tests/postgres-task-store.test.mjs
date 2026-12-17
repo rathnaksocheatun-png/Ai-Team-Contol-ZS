@@ -138,6 +138,16 @@ test("cancels queued tasks and refuses cancellation after a terminal state", asy
   await assert.rejects(store.cancel({ ownerId: "user-1", taskId: task.id }), /Invalid task transition/);
 });
 
+test("cancel can be safely passed as a standalone method reference", async () => {
+  const pool = createFakePool();
+  const store = createPostgresTaskStore({ pool });
+  const task = await store.create(validTask());
+  const { cancel } = store;
+  const result = await cancel({ ownerId: "user-1", taskId: task.id });
+  assert.equal(result.status, "cancelled");
+  assert.equal(pool.audit.at(-1).event_type, "task.cancelled");
+});
+
 test("rejects malformed task data and requires transactional PostgreSQL pool", async () => {
   assert.throws(() => createPostgresTaskStore({ pool: { query() {} } }), /connect/);
   const store = createPostgresTaskStore({ pool: createFakePool() });
