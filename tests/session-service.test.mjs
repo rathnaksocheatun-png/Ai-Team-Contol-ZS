@@ -118,7 +118,8 @@ test("rotates a session to a new authenticated owner after login", async () => {
   assert.equal((await service.get({ sessionId: authenticated.sessionId })).ownerId, "github:12345");
   assert.equal(await service.get({ sessionId: anonymous.sessionId }), null);
 });
-\ntest("requires a durable-store contract and valid session settings", () => {
+
+test("requires a durable-store contract and valid session settings", () => {
   assert.throws(() => createSessionService({ storage: {} }), /putIfAbsent/);
   assert.throws(() => createSessionService({ storage: createStore(), ttlSeconds: 0 }), /TTL/);
 });
