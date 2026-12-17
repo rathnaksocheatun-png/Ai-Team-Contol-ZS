@@ -9,14 +9,15 @@ A secure-first foundation for a multi-AI workspace coordinating ChatGPT, Claude,
 - Security headers, same-origin checks, bounded JSON request bodies, and no-store API responses.
 - Task preflight validation requires an explicit repository, non-empty task, and approval flag.
 - Provider catalog for ChatGPT, Claude, Gemini, DeepSeek, and Grok. It exposes metadata only; all providers remain disconnected and no API calls are made.
+- Standalone AES-256-GCM provider-secret envelope primitive with random nonces and owner/provider/credential-bound authenticated data. It is not wired to persistence, sessions, or provider calls.
 - Explicit task lifecycle transition rules, including an approval gate before execution.
-- Automated tests for task validation, lifecycle transitions, provider metadata, and HTTP behavior.
+- Automated tests for task validation, lifecycle transitions, provider metadata, migration catalog integrity, secret-envelope tamper resistance, and HTTP behavior.
 - Manual-only GitHub Actions quality workflow.
 - Security and authentication design documented in [docs/security-and-auth-design.md](docs/security-and-auth-design.md).
 
 ## Important limitations
 
-This is an early foundation, not a completed AI control center. GitHub App OAuth and multi-account selection, encrypted provider credential storage, provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
+This is an early foundation, not a completed AI control center. GitHub App OAuth and multi-account selection, persistent encrypted provider credential storage, provider adapters, durable task queue, runtime cancellation, isolated code execution, GitHub branch/commit/PR workflow, and end-to-end tests remain unimplemented.
 
 The task endpoint only validates a request. It does not call an AI provider, access GitHub, create a branch, execute code, or start a background job. The task lifecycle module currently validates allowed state transitions only; it is not a persistent queue. The health endpoint explicitly reports that execution and provider connections are disabled.
 
