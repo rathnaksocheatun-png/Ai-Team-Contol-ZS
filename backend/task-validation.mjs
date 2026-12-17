@@ -1,4 +1,5 @@
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const ACCOUNT_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const MAX_TASK_LENGTH = 8000;
 
 export function validateTaskRequest(input) {
@@ -6,11 +7,18 @@ export function validateTaskRequest(input) {
     return { ok: false, error: "Request body must be a JSON object." };
   }
 
+  const account = typeof input.account === "string" ? input.account.trim() : "";
   const repository = typeof input.repository === "string" ? input.repository.trim() : "";
   const task = typeof input.task === "string" ? input.task.trim() : "";
 
+  if (!ACCOUNT_PATTERN.test(account)) {
+    return { ok: false, error: "Select a valid GitHub account explicitly." };
+  }
   if (!REPO_PATTERN.test(repository) || repository.includes("..")) {
     return { ok: false, error: "Select a valid GitHub repository in owner/name format." };
+  }
+  if (repository.split("/")[0].toLowerCase() !== account.toLowerCase()) {
+    return { ok: false, error: "The repository owner must match the selected GitHub account." };
   }
   if (!task) return { ok: false, error: "Describe the task before continuing." };
   if (task.length > MAX_TASK_LENGTH) {
@@ -23,6 +31,7 @@ export function validateTaskRequest(input) {
   return {
     ok: true,
     value: Object.freeze({
+      account,
       repository,
       task,
       approved: true,
