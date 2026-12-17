@@ -5,6 +5,7 @@ import {
   createGitHubIdentityStore,
   createProviderCredentialStore,
   createPrivateTrainingStore,
+  createPostgresRateLimitStore,
   ensurePostgresSchema
 } from "../backend/storage/postgres.mjs";
 
@@ -16,6 +17,7 @@ function fakePool() {
       calls.push({ sql, params });
       if (sql.includes("RETURNING payload")) return { rowCount: 0, rows: [] };
       if (sql.includes("RETURNING record_key")) return { rowCount: 1, rows: [{ record_key: params[0] }] };
+      if (sql.includes("RETURNING request_count")) return { rowCount: 1, rows: [{ request_count: 1 }] };
       if (sql.includes("RETURNING account_id") || sql.includes("RETURNING credential_id") || sql.includes("RETURNING note_id")) return { rowCount: 1, rows: [{ id: "x" }] };
       if (sql.startsWith("SELECT")) return { rowCount: 0, rows: [] };
       return { rowCount: 0, rows: [] };
