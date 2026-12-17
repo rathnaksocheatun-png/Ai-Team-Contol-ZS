@@ -27,6 +27,7 @@ function applySecurityHeaders(response) {
   response.setHeader("x-content-type-options", "nosniff");
   response.setHeader("x-frame-options", "DENY");
   response.setHeader("referrer-policy", "no-referrer");
+  if (process.env.NODE_ENV === "production") response.setHeader("strict-transport-security", "max-age=31536000; includeSubDomains");
   response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()");
   response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 }
@@ -57,7 +58,7 @@ async function readJson(request) {
 }
 
 export function createServer({ sessionService = null, githubOAuth = null, credentialStore = null, trainingStore = null, encryptionKey = null } = {}) {
-  return createHttpServer(async (request, response) => {
+  const server = createHttpServer(async (request, response) => {
     applySecurityHeaders(response);
 
     async function currentSession() {
@@ -355,6 +356,11 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
 
     sendJson(response, 404, { error: "Not found." });
   });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 30_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxHeadersCount = 50;
+  return server;
 }
 
 
