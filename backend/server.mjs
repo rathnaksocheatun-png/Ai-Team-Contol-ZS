@@ -171,7 +171,7 @@ export function createServer({ sessionService = null, githubOAuth = null } = {})
         return;
       }
       const accountId = url.searchParams.get("accountId");
-      if (!accountId || !/^\\d{1,20}$/.test(accountId)) {
+      if (!accountId || !/^\d{1,20}$/.test(accountId)) {
         sendJson(response, 400, { error: "Select a linked GitHub account." });
         return;
       }
