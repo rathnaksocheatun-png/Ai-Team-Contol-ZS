@@ -272,6 +272,7 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         persistenceConfigured: Boolean(sessionService),
         githubOAuthConfigured: Boolean(githubOAuth),
         providerCredentialsConfigured: Boolean(credentialStore && encryptionKey),
+        taskQueueConfigured: Boolean(taskStore),
         executionEnabled: false,
         providersConnected: false
       });
