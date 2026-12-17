@@ -54,3 +54,13 @@ test("encrypts and decrypts a GitHub OAuth access token", () => {
     ...githubContext, credentialId: "account:99:access", key, envelope
   }), /Unable to decrypt/);
 });
+
+test("encrypts GitHub OAuth tokens with a dedicated identity context", () => {
+  const key = randomBytes(32);
+  const githubContext = { ownerId: "github:42", providerId: "github", credentialId: "account:42:access" };
+  const envelope = encryptProviderSecret({ ...githubContext, key, secret: "ghu-private-token" });
+  assert.equal(decryptProviderSecret({ ...githubContext, key, envelope }), "ghu-private-token");
+  assert.throws(() => decryptProviderSecret({
+    ...githubContext, credentialId: "account:99:access", key, envelope
+  }), /Unable to decrypt/);
+});
