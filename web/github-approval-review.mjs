@@ -17,14 +17,14 @@ function validReview(r){
  }
  return r.totalBytes===total;
 }
-async function jsonRequest(path,method,body,csrfToken){
- const response=await fetch(path,{method,credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(body)});
+async function jsonRequest(path,method,body,csrfToken,signal){
+ const response=await fetch(path,{method,credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(body),signal});
  const data=await response.json().catch(()=>({error:"invalid_response"}));
  if(!response.ok)throw new Error(data.error||"Approval request failed.");
  return data;
 }
-async function readReview(taskId){
- const response=await fetch("/api/github/write-approvals/review/"+encodeURIComponent(taskId),{method:"GET",credentials:"same-origin",headers:{"accept":"application/json"}});
+async function readReview(taskId,signal){
+ const response=await fetch("/api/github/write-approvals/review/"+encodeURIComponent(taskId),{method:"GET",credentials:"same-origin",headers:{"accept":"application/json"},signal});
  const data=await response.json().catch(()=>({error:"invalid_response"}));
  if(!response.ok)throw new Error(data.error||"Approval review is unavailable.");
  return data.review;
@@ -72,46 +72,52 @@ export function mountGithubApprovalReview({root,taskId,review:preview,onComplete
  const confirm=node("button","danger","Confirm approval");confirm.disabled=true;confirm.hidden=true;
  const cancel=node("button","secondary","Cancel");
  panel.append(details,status,load,prepare,confirm,cancel);root.append(panel);
- let activeReview=null,challenge=null,csrfToken=null,busy=false;
- const setBusy=value=>{busy=value;load.disabled=value||Boolean(activeReview);prepare.disabled=value||!activeReview||Boolean(challenge);confirm.disabled=value||!challenge;cancel.disabled=value;};
+ let activeReview=null,challenge=null,csrfToken=null,busy=false,destroyed=false;
+ const lifecycle=new AbortController();
+ const setBusy=value=>{if(destroyed)return;busy=value;load.disabled=value||Boolean(activeReview);prepare.disabled=value||!activeReview||Boolean(challenge);confirm.disabled=value||!challenge;cancel.disabled=value;};
  load.addEventListener("click",async()=>{
-  if(busy||activeReview)return;setBusy(true);
+  if(destroyed||busy||activeReview)return;setBusy(true);
   try{
-   const serverReview=await readReview(selectedTaskId);
+   const serverReview=await readReview(selectedTaskId,lifecycle.signal);
+   if(destroyed)return;
    if(!validReview(serverReview)||serverReview.taskId!==selectedTaskId)throw Error("The server returned an invalid task approval review.");
    activeReview=serverReview;details.replaceChildren();renderReview(details,activeReview);
    status.textContent="Server review loaded. Check every file path, operation, digest, target, and scope before preparing confirmation.";
    load.hidden=true;prepare.hidden=false;prepare.disabled=false;
-  }catch(error){status.textContent=error.message||"Unable to load server review.";load.disabled=false;}
-  finally{busy=false;}
+  }catch(error){if(!destroyed){status.textContent=error.message||"Unable to load server review.";load.disabled=false;}}
+  finally{if(!destroyed)busy=false;}
  });
  prepare.addEventListener("click",async()=>{
-  if(busy||!activeReview||challenge)return;setBusy(true);
+  if(destroyed||busy||!activeReview||challenge)return;setBusy(true);
   try{
-   const csrf=await fetch("/auth/csrf",{credentials:"same-origin",headers:{"accept":"application/json"}});
+   const csrf=await fetch("/auth/csrf",{credentials:"same-origin",headers:{"accept":"application/json"},signal:lifecycle.signal});
+   if(destroyed)return;
    if(!csrf.ok)throw Error("Sign-in or CSRF verification is unavailable.");
-   const csrfData=await csrf.json();csrfToken=csrfData.csrfToken;
-   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",{taskId:selectedTaskId},csrfToken);
+   const csrfData=await csrf.json();if(destroyed)return;csrfToken=csrfData.csrfToken;
+   const result=await jsonRequest("/api/github/write-approvals/confirmation","POST",{taskId:selectedTaskId},csrfToken,lifecycle.signal);
+   if(destroyed)return;
    if(!result.challenge||!validReview(result.challenge.review)||result.challenge.review.taskId!==selectedTaskId)throw Error("The server returned an invalid approval challenge review.");
    challenge=result.challenge;activeReview=challenge.review;
    details.replaceChildren();renderReview(details,activeReview);
    status.textContent="One-time challenge prepared. Re-check the server-verified file manifest before confirming.";
    prepare.hidden=true;confirm.hidden=false;confirm.disabled=false;cancel.disabled=false;
-  }catch(error){status.textContent=error.message||"Unable to prepare confirmation.";prepare.disabled=false;cancel.disabled=false;}
-  finally{busy=false;}
+  }catch(error){if(!destroyed){status.textContent=error.message||"Unable to prepare confirmation.";prepare.disabled=false;cancel.disabled=false;}}
+  finally{if(!destroyed)busy=false;}
  });
  confirm.addEventListener("click",async()=>{
-  if(busy||!challenge||!csrfToken)return;
+  if(destroyed||busy||!challenge||!csrfToken)return;
   const accepted=globalThis.confirm("Create this time-limited GitHub write approval for the exact Build task, repository, base commit, file operations, manifest, and scopes shown?");
   if(!accepted)return;
   setBusy(true);
   try{
-   const result=await jsonRequest("/api/github/write-approvals/confirmation/confirm","POST",{challengeId:challenge.id,token:challenge.token},csrfToken);
+   const result=await jsonRequest("/api/github/write-approvals/confirmation/confirm","POST",{challengeId:challenge.id,token:challenge.token},csrfToken,lifecycle.signal);
+   if(destroyed)return;
    challenge=null;status.textContent="Approval created. GitHub writes are still not executed; merge and deployment remain separate approvals.";
    confirm.hidden=true;onComplete(result.approval);
-  }catch(error){status.textContent=error.message||"Approval confirmation failed.";confirm.disabled=false;}
-  finally{busy=false;cancel.disabled=false;}
+  }catch(error){if(!destroyed){status.textContent=error.message||"Approval confirmation failed.";confirm.disabled=false;}}
+  finally{if(!destroyed){busy=false;cancel.disabled=false;}}
  });
- cancel.addEventListener("click",()=>{challenge=null;csrfToken=null;activeReview=null;root.replaceChildren();});
- return Object.freeze({destroy(){challenge=null;csrfToken=null;activeReview=null;root.replaceChildren();}});
+ const destroy=()=>{if(destroyed)return;destroyed=true;lifecycle.abort();challenge=null;csrfToken=null;activeReview=null;busy=false;root.replaceChildren();};
+ cancel.addEventListener("click",destroy);
+ return Object.freeze({destroy});
 }
