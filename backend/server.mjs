@@ -362,8 +362,8 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
         if (!account) { sendJson(response, 403, { error: "The selected GitHub account is not linked to this workspace." }); return; }
         const repositories = await githubOAuth.listRepositories({ ownerId: current.session.ownerId, accountId });
         const selectedRepository = repositories.find(item => item.fullName === validated.value.repository);
-        if (!selectedRepository || selectedRepository.permissions?.push !== true) {
-          sendJson(response, 403, { error: "The selected repository is not accessible with write permission for this GitHub account." });
+        if (!selectedRepository) {
+          sendJson(response, 403, { error: "The selected repository is not accessible to this linked GitHub account." });
           return;
         }
         const task = await taskStore.create({
@@ -478,7 +478,7 @@ async function createProductionServices() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const host = process.env.HOST || "127.0.0.1";
+  const host = process.env.HOST || "0.0.0.0";
   const port = Number.parseInt(process.env.PORT || "3000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("PORT must be an integer between 1 and 65535.");
