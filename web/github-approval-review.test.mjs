@@ -60,3 +60,56 @@ test("requires a valid Build task UUID and never mounts from browser-supplied re
   assert.throws(()=>mountGithubApprovalReview({root,review:{accountId:"attacker",repositoryId:"repo"}}),/valid Build task ID/);
  }finally{globalThis.document=previous;}
 });
+
+
+test("destroy aborts an in-flight server review read and ignores its late response",async()=>{
+ const previous={document:globalThis.document,fetch:globalThis.fetch};
+ const root={children:[],replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};
+ let resolveRead,requestSignal;
+ globalThis.document={createElement:tag=>new Element(tag)};
+ globalThis.fetch=(path,options={})=>{
+  assert.equal(path,"/api/github/write-approvals/review/"+taskId);
+  requestSignal=options.signal;
+  return new Promise(resolve=>{resolveRead=resolve;});
+ };
+ try{
+  const controller=mountGithubApprovalReview({root,taskId});
+  const load=find(root,e=>e.tagName==="button"&&e.textContent==="Load server review");
+  const pending=load.click();
+  assert.ok(resolveRead);
+  controller.destroy();
+  assert.equal(requestSignal.aborted,true);
+  resolveRead({ok:true,json:async()=>({review:serverReview})});
+  await pending;
+  assert.equal(root.children.length,0);
+ }finally{globalThis.document=previous.document;globalThis.fetch=previous.fetch;}
+});
+
+test("destroy aborts in-flight challenge preparation and ignores its late response",async()=>{
+ const previous={document:globalThis.document,fetch:globalThis.fetch};
+ const root={children:[],replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};
+ let resolvePrepare,requestSignal;
+ globalThis.document={createElement:tag=>new Element(tag)};
+ globalThis.fetch=async(path,options={})=>{
+  if(path==="/api/github/write-approvals/review/"+taskId)return{ok:true,json:async()=>({review:serverReview})};
+  if(path==="/auth/csrf")return{ok:true,json:async()=>({csrfToken:"csrf-test"})};
+  if(path==="/api/github/write-approvals/confirmation"){
+   requestSignal=options.signal;
+   return new Promise(resolve=>{resolvePrepare=resolve;});
+  }
+  throw new Error("Unexpected URL");
+ };
+ try{
+  const controller=mountGithubApprovalReview({root,taskId});
+  await find(root,e=>e.tagName==="button"&&e.textContent==="Load server review").click();
+  const prepare=find(root,e=>e.tagName==="button"&&e.textContent==="Prepare confirmation");
+  const pending=prepare.click();
+  for(let i=0;i<10&&!resolvePrepare;i++)await Promise.resolve();
+  assert.ok(resolvePrepare);
+  controller.destroy();
+  assert.equal(requestSignal.aborted,true);
+  resolvePrepare({ok:true,json:async()=>({challenge:{id:"late-challenge",token:"late-token",review:challengeReview}})});
+  await pending;
+  assert.equal(root.children.length,0);
+ }finally{globalThis.document=previous.document;globalThis.fetch=previous.fetch;}
+});
