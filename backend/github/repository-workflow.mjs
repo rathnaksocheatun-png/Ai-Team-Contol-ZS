@@ -71,9 +71,14 @@ export function createGitHubRepositoryWorkflow({ getAccessToken, isTaskApproved,
       const ref = await request(token, "/repos/" + encodeURIComponent(repoOwner) + "/" + encodeURIComponent(repoName) + "/git/ref/heads/" + encodeURIComponent(base));
       const baseSha = ref.object?.sha;
       if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) throw new Error("Unable to resolve the selected repository base branch.");
-      const branch = "aitcc/task-" + taskId.slice(0, 8) + "-" + String(makeId()).replace(/[^a-f0-9]/gi, "").slice(0, 12).toLowerCase();
+      const branch = "aitcc/task-" + taskId.slice(0, 8) + "-v" + taskVersion;
       if (!/^[a-z0-9/-]{10,80}$/.test(branch)) throw new Error("Unable to create a safe task branch name.");
       const prefix = "/repos/" + encodeURIComponent(repoOwner) + "/" + encodeURIComponent(repoName);
+      const existingPulls = await request(token, prefix + "/pulls?state=open&head=" + encodeURIComponent(repoOwner + ":" + branch) + "&base=" + encodeURIComponent(base));
+      if (Array.isArray(existingPulls) && existingPulls.length) {
+        const existing = existingPulls[0];
+        return Object.freeze({ repository: repo, branch, base, commitSha: existing.head?.sha ?? null, pullRequestNumber: existing.number, pullRequestUrl: existing.html_url, merged: false, deployed: false, idempotent: true });
+      }
       await request(token, prefix + "/git/refs", { method: "POST", body: { ref: "refs/heads/" + branch, sha: baseSha } });
       const tree = [];
       for (const file of validatedFiles) {
