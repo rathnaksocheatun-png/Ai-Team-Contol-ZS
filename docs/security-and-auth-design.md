@@ -76,7 +76,7 @@ Do not enable live authentication or provider calls until all of the following e
 1. Threat-model review and data-retention policy.
 2. A production shared durable adapter implementing atomic OAuth transaction consumption and session storage, plus GitHub token exchange, HTTP callback integration, and end-to-end CSRF enforcement/revocation tests.
 3. GitHub App permissions reviewed against actual operations.
-4. Encrypted secret storage with rotation and access isolation.
+4. Encrypted secret storage with rotation and access isolation. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
 5. Durable task and approval storage with owner-consistency constraints.
 6. Worker isolation and network egress policy.
 7. Audit logging, rate limits, cost limits, and incident response.
