@@ -6,7 +6,7 @@ function validReview(r){
  if(!r||!UUID.test(r.taskId??"")||!IDENT.test(r.accountId??"")||!IDENT.test(r.repositoryId??"")||
     typeof r.baseRef!=="string"||!r.baseRef.trim()||r.baseRef.length>255||
     !COMMIT.test(r.baseSha)||!DIGEST.test(r.planDigest)||!DIGEST.test(r.manifestDigest)||
-    !Number.isFinite(expiry)||expiry<=now||expiry-now>15*60*1000||
+    !Number.isFinite(expiry)||expiry<=now||
     !Array.isArray(r.changes)||r.changes.length<1||r.changes.length>20||r.totalFiles!==r.changes.length||
     !Number.isSafeInteger(r.totalBytes)||r.totalBytes<0||r.totalBytes>1024*1024)return false;
  let total=0,previous="",seen=new Set();
