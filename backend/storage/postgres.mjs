@@ -111,8 +111,8 @@ export async function ensurePostgresSchema(pool) {
           REFERENCES aitcc_tasks (id, owner_id)
           ON DELETE CASCADE;
       END IF;
-    END
-    $$
+    END;
+    $;
   `);
 }
 
