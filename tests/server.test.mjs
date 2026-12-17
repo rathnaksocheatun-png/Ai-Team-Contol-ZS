@@ -18,12 +18,12 @@ test("health endpoint reports execution is disabled", async t => {
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 
-test("provider endpoint lists planned providers without enabling calls", async t => {
+test("provider endpoint lists all five planned providers without enabling calls", async t => {
   const base = await withServer(t);
   const response = await fetch(`${base}/api/providers`);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(body.providers.map(provider => provider.id), ["openai", "anthropic", "google", "deepseek"]);
+  assert.deepEqual(body.providers.map(provider => provider.id), ["openai", "anthropic", "google", "deepseek", "xai"]);
   assert.ok(body.providers.every(provider => provider.connected === false && provider.executionEnabled === false));
   assert.match(body.message, /no provider API calls/);
 });
