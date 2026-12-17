@@ -33,7 +33,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 - Bind the transaction to the initiating browser session and intended GitHub App/client configuration in the server-side store.
 - Expire transactions quickly and consume them atomically exactly once before exchanging an authorization code.
 - Validate the callback state, redirect URI, issuer/client context, and any supported nonce before establishing a session.
-- The current OAuth helper is a stateless cryptographic primitive only. Its caller must supply a protected, short-lived, one-time transaction store before any real login flow is enabled.
+- The current OAuth helper is a stateless cryptographic primitive. A transaction-service wrapper now defines an adapter contract using atomic `putIfAbsent` and `take` operations, stores only a SHA-256 digest of state as the lookup key, binds the transaction to the initiating session, and consumes it before validation so it cannot be replayed. Tests use a process-local fake adapter only; no production database adapter, shared persistence, GitHub token exchange, or authenticated session creation exists. Never use a process-local store in a multi-instance or production deployment.
 
 ## Provider credential protection
 
