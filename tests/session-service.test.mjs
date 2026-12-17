@@ -66,6 +66,32 @@ test("rotates session identifiers and rejects owner mismatch", async () => {
   assert.equal((await service.get({ sessionId: rotated.sessionId })).ownerId, "owner-a");
 });
 
+test("can rotate an anonymous session into a verified owner without reusing its identifier", async () => {
+  const storage = createStore();
+  const service = createSessionService({ storage, now: () => 11_000 });
+  const anonymous = await service.create("anonymous:browser");
+  const authenticated = await service.rotate({
+    sessionId: anonymous.sessionId,
+    ownerId: "anonymous:browser",
+    newOwnerId: "github:12345"
+  });
+  assert.ok(authenticated);
+  assert.equal(await service.get({ sessionId: anonymous.sessionId }), null);
+  assert.equal((await service.get({ sessionId: authenticated.sessionId })).ownerId, "github:12345");
+});
+
+test("rejects session rotation when the current owner does not match", async () => {
+  const storage = createStore();
+  const service = createSessionService({ storage, now: () => 11_500 });
+  const anonymous = await service.create("anonymous:browser");
+  assert.equal(await service.rotate({
+    sessionId: anonymous.sessionId,
+    ownerId: "attacker",
+    newOwnerId: "github:12345"
+  }), null);
+  assert.equal((await service.get({ sessionId: anonymous.sessionId })).ownerId, "anonymous:browser");
+});
+
 test("allows only one concurrent rotation of a session", async () => {
   const storage = createStore();
   const service = createSessionService({ storage, now: () => 12_000 });
