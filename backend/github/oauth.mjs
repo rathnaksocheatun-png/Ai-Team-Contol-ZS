@@ -95,6 +95,9 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
       grant_type: "refresh_token",
       refresh_token: refreshToken
     });
+    const encryptedRefreshToken = typeof renewed.refresh_token === "string" && renewed.refresh_token
+      ? encryptedToken(renewed.refresh_token, encryptionKey, ownerId, accountId, "refresh")
+      : identity.encrypted_refresh_token;
     await identities.upsert({
       ownerId,
       accountId,
@@ -102,7 +105,7 @@ export function createGitHubAppOAuth({ clientId, clientSecret, callbackUrl, tran
       displayName: identity.display_name,
       avatarUrl: identity.avatar_url,
       encryptedAccessToken: encryptedToken(renewed.access_token, encryptionKey, ownerId, accountId, "access"),
-      encryptedRefreshToken: encryptedToken(renewed.refresh_token, encryptionKey, ownerId, accountId, "refresh"),
+      encryptedRefreshToken,
       tokenExpiresAt: Number.isFinite(renewed.expires_in) ? new Date(now() + renewed.expires_in * 1000) : null
     });
     return renewed.access_token;
