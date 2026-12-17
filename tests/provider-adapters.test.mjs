@@ -40,3 +40,24 @@ test("normalizes provider errors without returning raw response bodies", async (
     fetchImpl: async () => ({ ok: false, status: 401, async json() { return { error: "secret diagnostic" }; } })
   }), error => error.statusCode === 502 && !error.message.includes("secret diagnostic"));
 });
+
+test("rejects provider responses larger than one MiB", async () => {
+  const oversized = JSON.stringify({ output_text: "x".repeat(1024 * 1024 + 100) });
+  await assert.rejects(callAIProvider({
+    providerId: "openai", apiKey: "test-api-key", model: "m", prompt: "p",
+    fetchImpl: async () => new Response(oversized, {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    })
+  }), /exceeded the allowed size/);
+});
+
+test("rejects invalid provider timeout settings before making a request", async () => {
+  let called = false;
+  await assert.rejects(callAIProvider({
+    providerId: "openai", apiKey: "test-api-key", model: "m", prompt: "p",
+    timeoutMs: 0,
+    fetchImpl: async () => { called = true; return new Response("{}"); }
+  }), /timeout must be between/);
+  assert.equal(called, false);
+});
