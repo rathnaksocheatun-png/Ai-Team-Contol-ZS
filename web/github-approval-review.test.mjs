@@ -149,3 +149,28 @@ test("destroy aborts an in-flight explicit confirmation and ignores its late UI 
   globalThis.document=previous.document;globalThis.fetch=previous.fetch;globalThis.confirm=previous.confirm;
  }
 });
+
+
+test("rejects incomplete, inconsistent, or expired server review metadata before rendering",async()=>{
+ const previous={document:globalThis.document,fetch:globalThis.fetch};
+ globalThis.document={createElement:tag=>new Element(tag)};
+ const invalidReviews=[
+  {...serverReview,accountId:""},
+  {...serverReview,repositoryId:""},
+  {...serverReview,baseRef:"   "},
+  {...serverReview,totalBytes:serverReview.totalBytes+1},
+  {...serverReview,expiresAt:"2000-01-01T00:00:00.000Z"}
+ ];
+ try{
+  for(const invalidReview of invalidReviews){
+   const root={children:[],replaceChildren(...children){this.children=[...children];},append(...children){this.children.push(...children);}};
+   globalThis.fetch=async()=>({ok:true,json:async()=>({review:invalidReview})});
+   const controller=mountGithubApprovalReview({root,taskId});
+   await find(root,e=>e.tagName==="button"&&e.textContent==="Load server review").click();
+   const status=find(root,e=>e.className==="status");
+   assert.match(status.textContent,/invalid task approval review/i);
+   assert.equal(textContent(root).includes("Exact files and operations"),false);
+   controller.destroy();
+  }
+ }finally{globalThis.document=previous.document;globalThis.fetch=previous.fetch;}
+});
