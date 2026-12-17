@@ -33,7 +33,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 - Bind the transaction to the initiating browser session and intended GitHub App/client configuration in the server-side store.
 - Expire transactions quickly and consume them atomically exactly once before exchanging an authorization code.
 - Validate the callback state, redirect URI, issuer/client context, and any supported nonce before establishing a session.
-- The current OAuth helper is a stateless cryptographic primitive. A transaction-service wrapper now defines an adapter contract using atomic `putIfAbsent` and `take` operations, stores only a SHA-256 digest of state as the lookup key, binds the transaction to the initiating session, and consumes it before validation so it cannot be replayed. Tests use a process-local fake adapter only; no production database adapter, shared persistence, GitHub token exchange, or authenticated session creation exists. Never use a process-local store in a multi-instance or production deployment.
+- The transaction-service adapter contract requires atomic `putIfAbsent` and `takeIfSession(key, sessionId)` operations. It stores only a SHA-256 digest of state as the lookup key. A wrong-session callback cannot delete another browser's transaction; the session comparison and one-time deletion must be a single atomic storage operation. Tests use a process-local fake adapter only. No production database adapter, shared persistence, GitHub token exchange, or authenticated session creation exists. Never use a process-local store in a multi-instance or production deployment.
 
 ## Provider credential protection
 
@@ -67,7 +67,7 @@ Status: design baseline only. No OAuth provider, persistent session store, crede
 | Duplicate or replayed task | Idempotency key, task version, approval digest |
 | Cost exhaustion | Per-user/provider quotas, budgets, timeout, concurrency limits |
 | Confused-deputy repository selection | Explicit account/repository binding in each approved task |
-| Supply-chain compromise | Dependency pinning, lockfile review, CI security checks |
+| Supply-chain compromise | Dependency pinning, lockfile review, secret scanning, CI security checks |
 
 ## Release gates
 
