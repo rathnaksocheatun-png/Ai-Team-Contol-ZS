@@ -7,6 +7,6 @@
   "scripts": {
     "start": "node backend/server.mjs",
     "test": "node --test",
-    "check": "node --check backend/server.mjs && node --check backend/task-validation.mjs && node --check backend/task-state.mjs && node --check backend/migration-catalog-review.mjs && node --check backend/providers/catalog.mjs"
+    "check": "node --check backend/server.mjs && node --check backend/task-validation.mjs && node --check backend/task-state.mjs && node --check backend/migration-catalog-review.mjs && node --check backend/security/provider-secret-envelope.mjs && node --check backend/providers/catalog.mjs"
   }
 }
