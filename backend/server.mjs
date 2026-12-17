@@ -1,9 +1,16 @@
 import { createServer as createHttpServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { validateTaskRequest } from "./task-validation.mjs";
 import { getProviderCatalog } from "./providers/catalog.mjs";
 
 const MAX_BODY_BYTES = 12 * 1024;
+const STATIC_ASSETS = new Map([
+  ["/", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
+  ["/index.html", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
+  ["/app.js", { url: new URL("../app.js", import.meta.url), type: "text/javascript; charset=utf-8" }],
+  ["/styles.css", { url: new URL("../styles.css", import.meta.url), type: "text/css; charset=utf-8" }]
+]);
 
 function sendJson(response, status, payload) {
   response.writeHead(status, {
@@ -18,7 +25,7 @@ function applySecurityHeaders(response) {
   response.setHeader("x-frame-options", "DENY");
   response.setHeader("referrer-policy", "no-referrer");
   response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()");
-  response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
 }
 
 function isSameOrigin(request) {
@@ -56,6 +63,21 @@ export function createServer() {
     }
 
     const url = new URL(request.url ?? "/", "http://localhost");
+    if (request.method === "GET" && STATIC_ASSETS.has(url.pathname)) {
+      const asset = STATIC_ASSETS.get(url.pathname);
+      try {
+        const content = await readFile(asset.url);
+        response.writeHead(200, {
+          "content-type": asset.type,
+          "cache-control": "no-store"
+        });
+        response.end(content);
+      } catch {
+        sendJson(response, 500, { error: "Unable to load the application asset." });
+      }
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/api/health") {
       sendJson(response, 200, {
         status: "ok",
