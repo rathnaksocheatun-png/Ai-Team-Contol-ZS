@@ -41,7 +41,7 @@ async function withServer(t, ownerId = "github:12345") {
 
 test("stores provider API keys encrypted and never returns the secret", async t => {
   const { base, records } = await withServer(t);
-  const secret = "sk-test-provider-secret-123";
+  const secret = "provider-test-secret-value-123";
   const response = await fetch(base + "/api/providers/openai/credential", {
     method: "POST",
     headers: {
