@@ -37,6 +37,11 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   if (!env.AI_PROVIDER_PRICING_JSON) throw new Error("AI_PROVIDER_PRICING_JSON is required; unknown model pricing fails closed.");
   const pricing = parseProviderPricingConfig(env.AI_PROVIDER_PRICING_JSON);
   if (Object.keys(pricing).length < 1) throw new Error("At least one exact provider model price is required.");
+  for (const [providerId, rates] of Object.entries(pricing)) {
+    if (rates.inputMicrosPerMillionTokens < 1 || rates.outputMicrosPerMillionTokens < 1) {
+      throw new Error("Both input and output rates must be positive for provider " + providerId + ".");
+    }
+  }
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
   const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL });
