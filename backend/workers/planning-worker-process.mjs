@@ -29,10 +29,14 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   if (env.AI_PLANNING_WORKER_ENABLED !== "true") {
     throw new Error("Planning worker is disabled. Set AI_PLANNING_WORKER_ENABLED=true only on a dedicated Staging worker service.");
   }
+  if (env.AI_PLANNING_WORKER_ENVIRONMENT !== "staging") {
+    throw new Error("Planning worker can run only when AI_PLANNING_WORKER_ENVIRONMENT=staging.");
+  }
   const monthlyBudgetMicros = parseMonthlyBudgetMicros(env.AI_MONTHLY_BUDGET_MICROS ?? "0");
   if (monthlyBudgetMicros < 1) throw new Error("AI_MONTHLY_BUDGET_MICROS must be explicitly set above zero before provider calls can run.");
   if (!env.AI_PROVIDER_PRICING_JSON) throw new Error("AI_PROVIDER_PRICING_JSON is required; unknown model pricing fails closed.");
   const pricing = parseProviderPricingConfig(env.AI_PROVIDER_PRICING_JSON);
+  if (Object.keys(pricing).length < 1) throw new Error("At least one exact provider model price is required.");
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
   const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL });
