@@ -19,6 +19,10 @@ test("serves the dashboard and its same-origin assets", async t => {
   const script = await fetch(`${base}/app.js`);
   assert.equal(script.status, 200);
   assert.match(await script.text(), /loadBackendStatus/);
+  const languageScript = await fetch(`${base}/i18n.js`);
+  assert.equal(languageScript.status, 200);
+  assert.match(languageScript.headers.get("content-type"), /javascript/);
+  assert.match(await languageScript.text(), /function setLanguage/);
   const style = await fetch(`${base}/styles.css`);
   assert.equal(style.status, 200);
   assert.match(style.headers.get("content-type"), /text\/css/);
