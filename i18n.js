@@ -98,45 +98,97 @@
     "ខ្មែរ":"ខ្មែរ"
   };
   const reverse = new Map(Object.entries(translations).map(([en, km]) => [km, en]));
-  let language = localStorage.getItem("atcc-language") === "km" ? "km" : "en";
+  // Storage access can throw in restricted browser contexts; language switching
+  // must still work for the current page even when persistence is unavailable.
+  function readSavedLanguage() {
+    try { return localStorage.getItem("atcc-language") === "km" ? "km" : "en"; }
+    catch { return "en"; }
+  }
+  function saveLanguage(value) {
+    try { localStorage.setItem("atcc-language", value); } catch { /* session-only */ }
+  }
+
+  let language = readSavedLanguage();
   const original = new WeakMap();
+  const attributeState = new WeakMap();
+
+  function translated(value) {
+    const base = reverse.get(value) || value;
+    return language === "km" ? (translations[base] || base) : base;
+  }
+
   function translateNode(node) {
-    if (node.nodeType !== Node.TEXT_NODE) return;
-    const raw = node.nodeValue;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+    const raw = node.nodeValue || "";
     const trimmed = raw.trim();
     if (!trimmed) return;
     const leading = raw.match(/^\s*/)?.[0] || "";
     const trailing = raw.match(/\s*$/)?.[0] || "";
-    const current = trimmed;
-    const base = original.get(node) || (reverse.get(current) || current);
-    if (!original.has(node)) original.set(node, base);
-    const next = language === "km" ? (translations[base] || base) : base;
-    if (next !== current) node.nodeValue = leading + next + trailing;
+    let state = original.get(node);
+    // If another script changed this node since our last translation, treat
+    // that new text as the source instead of restoring stale cached text.
+    if (!state) {
+      state = { base: reverse.get(trimmed) || trimmed, last: trimmed };
+      original.set(node, state);
+    } else if (trimmed !== state.last) {
+      state.base = reverse.get(trimmed) || trimmed;
+      state.last = trimmed;
+    }
+    const next = language === "km" ? (translations[state.base] || state.base) : state.base;
+    const output = leading + next + trailing;
+    if (node.nodeValue !== output) node.nodeValue = output;
+    state.last = next;
   }
+
+  function translateAttribute(element, attribute) {
+    if (!element.hasAttribute(attribute)) return;
+    let state = attributeState.get(element);
+    if (!state) { state = {}; attributeState.set(element, state); }
+    const current = element.getAttribute(attribute) || "";
+    let item = state[attribute];
+    if (!item) item = state[attribute] = { base: reverse.get(current) || current, last: current };
+    else if (current !== item.last) {
+      item.base = reverse.get(current) || current;
+      item.last = current;
+    }
+    const next = language === "km" ? (translations[item.base] || item.base) : item.base;
+    if (current !== next) element.setAttribute(attribute, next);
+    item.last = next;
+  }
+
   function apply(root = document.body) {
+    if (!root) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) translateNode(node);
-    root.querySelectorAll?.("input[placeholder],textarea[placeholder],button[aria-label],label[aria-label]").forEach(el => {
-      const attr = el.hasAttribute("placeholder") ? "placeholder" : "aria-label";
-      const value = el.getAttribute(attr);
-      if (!el.dataset["i18nOriginal"]) el.dataset["i18nOriginal"] = reverse.get(value) || value;
-      const base = el.dataset["i18nOriginal"];
-      el.setAttribute(attr, language === "km" ? (translations[base] || base) : base);
-    });
+    if (root.nodeType === Node.ELEMENT_NODE) {
+      const candidates = [];
+      if (root.matches?.("input[placeholder],textarea[placeholder],button[aria-label],label[aria-label]")) candidates.push(root);
+      candidates.push(...(root.querySelectorAll?.("input[placeholder],textarea[placeholder],button[aria-label],label[aria-label]") || []));
+      for (const element of candidates) {
+        translateAttribute(element, "placeholder");
+        translateAttribute(element, "aria-label");
+      }
+    }
     document.documentElement.lang = language === "km" ? "km" : "en";
     document.getElementById("lang-en")?.classList.toggle("active", language === "en");
     document.getElementById("lang-km")?.classList.toggle("active", language === "km");
     document.getElementById("lang-en")?.setAttribute("aria-pressed", String(language === "en"));
     document.getElementById("lang-km")?.setAttribute("aria-pressed", String(language === "km"));
   }
+
   function setLanguage(next) {
+    if (next !== "en" && next !== "km") return;
     language = next;
-    localStorage.setItem("atcc-language", language);
+    saveLanguage(language);
     apply();
   }
+
+  // Bind controls before touching optional browser storage.
   document.getElementById("lang-en")?.addEventListener("click", () => setLanguage("en"));
   document.getElementById("lang-km")?.addEventListener("click", () => setLanguage("km"));
+
+  apply();
   const observer = new MutationObserver(records => {
     for (const record of records) {
       if (record.type === "characterData") translateNode(record.target);
@@ -144,8 +196,13 @@
         if (added.nodeType === Node.TEXT_NODE) translateNode(added);
         else if (added.nodeType === Node.ELEMENT_NODE) apply(added);
       }
+      if (record.type === "attributes" && record.target.nodeType === Node.ELEMENT_NODE) {
+        translateAttribute(record.target, record.attributeName);
+      }
     }
   });
-  apply();
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  observer.observe(document.body, {
+    subtree: true, childList: true, characterData: true,
+    attributes: true, attributeFilter: ["placeholder", "aria-label"]
+  });
 })();
