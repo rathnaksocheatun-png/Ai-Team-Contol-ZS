@@ -1,8 +1,10 @@
 name: Quality Check
 
 on:
+  push:
+    branches: [feat/secure-backend-foundation]
   pull_request:
-    branches: [main]
+    branches: [main, feat/secure-backend-foundation]
   workflow_dispatch:
 
 permissions:
