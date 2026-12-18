@@ -12,6 +12,7 @@ const STATIC_ASSETS = new Map([
   ["/", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
   ["/index.html", { url: new URL("../index.html", import.meta.url), type: "text/html; charset=utf-8" }],
   ["/app.js", { url: new URL("../app.js", import.meta.url), type: "text/javascript; charset=utf-8" }],
+  ["/i18n.js", { url: new URL("../i18n.js", import.meta.url), type: "text/javascript; charset=utf-8" }],
   ["/styles.css", { url: new URL("../styles.css", import.meta.url), type: "text/css; charset=utf-8" }]
 ]);
 
