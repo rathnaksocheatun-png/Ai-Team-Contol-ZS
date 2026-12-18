@@ -8,3 +8,5 @@
 .lang-button{border:1px solid transparent;border-radius:7px;padding:6px 9px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:800;cursor:pointer}
 .lang-button.active{background:var(--green);color:#06120a}
 @media(max-width:520px){.language-switch{margin:0 0 6px}.system-state{flex-wrap:wrap;justify-content:flex-end}}
+
+.task-plan-review{margin-top:12px;padding:12px;border:1px solid #31563d;border-radius:10px;background:#08110b}.task-plan-review>b{display:block;color:#a9e9bc;font-size:12px;margin-bottom:8px}.task-plan-content{max-height:280px;overflow:auto;margin:0;padding:10px;border-radius:8px;background:#050a07;color:#c9d8cd;font:11px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.task-footer{flex-wrap:wrap}.task-footer button:disabled{opacity:.6;cursor:wait}
