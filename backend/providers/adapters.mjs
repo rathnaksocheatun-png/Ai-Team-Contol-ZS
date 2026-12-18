@@ -66,6 +66,18 @@ async function readBoundedJson(response) {
   }
 }
 
+function extractUsage(providerId, data) {
+  const raw = providerId === "openai" ? data.usage :
+    providerId === "anthropic" ? data.usage :
+    providerId === "google" ? data.usageMetadata : data.usage;
+  if (!raw || typeof raw !== "object") return null;
+  const inputTokens = providerId === "google" ? raw.promptTokenCount : providerId === "openai" ? raw.input_tokens : raw.input_tokens ?? raw.prompt_tokens;
+  const outputTokens = providerId === "google" ? raw.candidatesTokenCount : providerId === "openai" ? raw.output_tokens : raw.output_tokens ?? raw.completion_tokens;
+  if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
+      !Number.isSafeInteger(outputTokens) || outputTokens < 0) return null;
+  return Object.freeze({ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens });
+}
+
 function extractText(providerId, data) {
   if (providerId === "openai") {
     if (typeof data.output_text === "string") return data.output_text;
@@ -130,5 +142,5 @@ export async function callAIProvider({ providerId, apiKey, model, prompt, fetchI
   }
   const text = extractText(providerId, data);
   if (!text.trim()) throw new Error("The AI provider returned no text response.");
-  return Object.freeze({ providerId, model, text });
+  return Object.freeze({ providerId, model, text, usage: extractUsage(providerId, data) });
 }
