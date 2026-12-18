@@ -1,0 +1,87 @@
+name: Extract Claude ZIP to quarantine
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout review branch
+        uses: actions/checkout@v4
+        with:
+          ref: claude-zip-review
+
+      - name: Safely inspect and extract ZIP
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import PurePosixPath, Path
+          from zipfile import ZipFile
+          import re, stat
+
+          archive = Path("(Cloude)Ai-Team-Contol-ZS-feat-secure-backend-foundation-updated.zip")
+          destination = Path("review/claude-source")
+          if not archive.is_file():
+              raise SystemExit("Claude ZIP was not found at the repository root.")
+          if destination.exists():
+              raise SystemExit("Quarantine destination already exists; refusing to overwrite it.")
+
+          max_entries = 300
+          max_total = 25 * 1024 * 1024
+          forbidden_name = re.compile(r'(^|/)(\.env(?!\.example)|id_rsa|id_ed25519|credentials?\.json|secrets?\.(json|ya?ml)|.*\.(pem|p12|pfx|key))$', re.I)
+          secret_patterns = [
+              re.compile(rb'sk-[A-Za-z0-9_-]{20,}'),
+              re.compile(rb'gh[pousr]_[A-Za-z0-9]{20,}'),
+              re.compile(rb'AKIA[0-9A-Z]{16}'),
+              re.compile(rb'AIza[0-9A-Za-z_-]{30,}'),
+              re.compile(rb'-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'),
+              re.compile(rb'xox[baprs]-[A-Za-z0-9-]{15,}'),
+          ]
+
+          with ZipFile(archive) as z:
+              infos = [i for i in z.infolist() if not i.is_dir()]
+              if len(infos) > max_entries:
+                  raise SystemExit(f"Too many files in archive: {len(infos)}")
+              total = sum(i.file_size for i in infos)
+              if total > max_total:
+                  raise SystemExit(f"Archive expands beyond allowed limit: {total} bytes")
+
+              checked = []
+              for info in infos:
+                  name = info.filename.replace('\\\\', '/')
+                  p = PurePosixPath(name)
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if p.is_absolute() or '..' in p.parts or not p.parts:
+                      raise SystemExit(f"Unsafe ZIP path rejected: {name}")
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(f"Symbolic link rejected: {name}")
+                  if forbidden_name.search(name):
+                      raise SystemExit(f"Potential secret file rejected: {name}")
+                  data = z.read(info)
+                  if any(pattern.search(data) for pattern in secret_patterns):
+                      raise SystemExit(f"Possible credential detected in: {name}")
+                  checked.append((p, data))
+
+          first_parts = {p.parts[0] for p, _ in checked}
+          strip_root = len(first_parts) == 1 and all(len(p.parts) > 1 for p, _ in checked)
+          for p, data in checked:
+              relative = Path(*(p.parts[1:] if strip_root else p.parts))
+              target = destination / relative
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+
+          print(f"Extracted {len(checked)} files ({total} bytes) into {destination}")
+          PY
+
+      - name: Commit isolated review copy
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add review/claude-source
+          git commit -m "chore: extract Claude ZIP into isolated review folder"
+          git push origin HEAD:claude-zip-review
