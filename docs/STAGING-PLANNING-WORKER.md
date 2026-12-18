@@ -39,7 +39,7 @@ Set these variables only in the Staging worker service:
 }
 ```
 
-Zero rates are accepted by the parser but are not a substitute for verified provider pricing. Do not enable paid provider execution until the values have been checked against the provider's current pricing page.
+The parser accepts zero for validation/testing, but the live worker refuses any configured provider with a zero input or output rate. Do not enable provider execution until both rates have been checked against the provider's current pricing page.
 
 Optional:
 
