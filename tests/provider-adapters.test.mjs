@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { callAIProvider } from "../backend/providers/adapters.mjs";
 
 const cases = [
-  ["openai", "https://api.openai.com/v1/responses", { output_text: "OpenAI response" }],
-  ["anthropic", "https://api.anthropic.com/v1/messages", { content: [{ type: "text", text: "Claude response" }] }],
-  ["google", "https://generativelanguage.googleapis.com/v1beta/models/model-test:generateContent", { candidates: [{ content: { parts: [{ text: "Gemini response" }] } }] }],
-  ["deepseek", "https://api.deepseek.com/chat/completions", { choices: [{ message: { content: "DeepSeek response" } }] }],
-  ["xai", "https://api.x.ai/v1/chat/completions", { choices: [{ message: { content: "Grok response" } }] }]
+  ["openai", "https://api.openai.com/v1/responses", { output_text: "OpenAI response", usage: { input_tokens: 11, output_tokens: 7 } }],
+  ["anthropic", "https://api.anthropic.com/v1/messages", { content: [{ type: "text", text: "Claude response" }], usage: { input_tokens: 11, output_tokens: 7 } }],
+  ["google", "https://generativelanguage.googleapis.com/v1beta/models/model-test:generateContent", { candidates: [{ content: { parts: [{ text: "Gemini response" }] } }], usageMetadata: { promptTokenCount: 11, candidatesTokenCount: 7 } }],
+  ["deepseek", "https://api.deepseek.com/chat/completions", { choices: [{ message: { content: "DeepSeek response" } }], usage: { prompt_tokens: 11, completion_tokens: 7 } }],
+  ["xai", "https://api.x.ai/v1/chat/completions", { choices: [{ message: { content: "Grok response" } }], usage: { prompt_tokens: 11, completion_tokens: 7 } }]
 ];
 
 for (const [providerId, expectedUrl, responseBody] of cases) {
@@ -24,6 +24,7 @@ for (const [providerId, expectedUrl, responseBody] of cases) {
     assert.equal(captured.options.method, "POST");
     assert.equal(result.providerId, providerId);
     assert.match(result.text, /response/);
+    assert.deepEqual(result.usage, { inputTokens: 11, outputTokens: 7, totalTokens: 18 });
     assert.ok(!JSON.stringify(result).includes("test-api-key"));
   });
 }
