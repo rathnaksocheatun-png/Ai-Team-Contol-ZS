@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createConfiguredPostgresPool, ensurePostgresSchema } from "../backend/storage/postgres.mjs";
+import { createPostgresTaskStore } from "../backend/storage/postgres-task-store.mjs";
+import { createPostgresPlanningQueue } from "../backend/storage/postgres-planning-queue.mjs";
+
+const connectionString = process.env.AITCC_TEST_DATABASE_URL;
+
+test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity", {
+  skip: !connectionString
+}, async () => {
+  const pool = await createConfiguredPostgresPool({ connectionString });
+  const ownerId = "integration:" + randomUUID();
+  const otherOwnerId = "integration:" + randomUUID();
+  const taskIdempotencyKey = randomUUID();
+  const store = createPostgresTaskStore({ pool });
+
+  try {
+    await ensurePostgresSchema(pool);
+    const created = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/example",
+      description: "Verify PostgreSQL task lifecycle and owner isolation.",
+      idempotencyKey: taskIdempotencyKey
+    });
+    assert.equal(created.status, "queued");
+    assert.equal(await store.get(otherOwnerId, created.id), null);
+
+    const planning = await store.transition({
+      ownerId,
+      taskId: created.id,
+      nextStatus: "planning"
+    });
+    assert.equal(planning.status, "planning");
+
+    const awaiting = await store.setPlanForApproval({
+      ownerId,
+      taskId: created.id,
+      plan: { summary: "Integration test plan", steps: ["inspect", "verify"] }
+    });
+    assert.equal(awaiting.status, "awaiting_approval");
+    assert.match(awaiting.approvalDigest, /^[a-f0-9]{64}$/);
+
+    const approved = await store.approve({
+      ownerId,
+      taskId: created.id,
+      taskVersion: awaiting.taskVersion,
+      suppliedDigest: awaiting.approvalDigest
+    });
+    assert.equal(approved.status, "approved");
+
+    const cancelled = await store.cancel({ ownerId, taskId: created.id });
+    assert.equal(cancelled.status, "cancelled");
+
+    const queue = createPostgresPlanningQueue({ pool, leaseMs: 30_000, maxAttempts: 3 });
+    const queuedForPlanning = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/planner",
+      description: "Verify durable planner lease recovery.",
+      idempotencyKey: randomUUID()
+    });
+    const claim = await queue.claimNext({ workerId: randomUUID() });
+    assert.equal(claim.id, queuedForPlanning.id);
+    assert.equal(claim.status, "planning");
+    assert.equal(claim.planningAttempts, 1);
+    const planned = await queue.savePlan({
+      ownerId,
+      taskId: claim.id,
+      leaseToken: claim.leaseToken,
+      plan: { summary: "Prepared for review", steps: ["analyze", "propose"] }
+    });
+    assert.equal(planned.status, "awaiting_approval");
+    assert.match(planned.approvalDigest, /^[a-f0-9]{64}$/);
+    assert.equal(await queue.savePlan({
+      ownerId,
+      taskId: claim.id,
+      leaseToken: claim.leaseToken,
+      plan: { summary: "Stale worker", steps: [] }
+    }), null);
+
+    const usage = (await import("../backend/storage/postgres-usage-store.mjs")).createPostgresUsageStore({ pool });
+    const reservationId = randomUUID();
+    const reservation = await usage.reserve({
+      ownerId, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 250_000, reservationId
+    });
+    assert.equal(reservation.status, "reserved");
+    assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).reservedMicros, 250_000);
+    await assert.rejects(usage.settle({ reservationId, actualMicros: 250_001 }), /cannot exceed the reserved cost ceiling/);
+    assert.equal(await usage.reserve({
+      ownerId, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 900_000, reservationId: randomUUID()
+    }), null);
+    assert.equal((await usage.settle({ reservationId, actualMicros: 180_000 })).status, "settled");
+    assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).spentMicros, 180_000);
+
+    const auditCount = await pool.query(
+      "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
+      [ownerId, created.id]
+    );
+    assert.equal(auditCount.rows[0].count, 5);
+
+    await assert.rejects(
+      pool.query(
+        "INSERT INTO aitcc_task_audit_events (event_id, owner_id, task_id, event_type) VALUES ($1, $2, $3, $4)",
+        [randomUUID(), otherOwnerId, created.id, "integration.invalid_owner"]
+      ),
+      error => error.code === "23503"
+    );
+  } finally {
+    await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.end();
+  }
+});
