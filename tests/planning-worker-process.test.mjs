@@ -21,6 +21,22 @@ test("planning worker refuses to run outside the explicit Staging environment", 
   );
 });
 
+test("planning worker rejects zero provider pricing before connecting to storage", async () => {
+  await assert.rejects(
+    startPlanningWorker({
+      env: {
+        AI_PLANNING_WORKER_ENABLED: "true",
+        AI_PLANNING_WORKER_ENVIRONMENT: "staging",
+        AI_MONTHLY_BUDGET_MICROS: "1000000",
+        AI_PROVIDER_PRICING_JSON: JSON.stringify({
+          openai: { model: "model-test", inputMicrosPerMillionTokens: 0, outputMicrosPerMillionTokens: 0 }
+        })
+      }
+    }),
+    /rates must be positive/
+  );
+});
+
 test("planning worker requires a positive explicit budget before connecting to storage", async () => {
   await assert.rejects(
     startPlanningWorker({
