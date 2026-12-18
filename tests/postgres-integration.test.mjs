@@ -91,6 +91,7 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     });
     assert.equal(reservation.status, "reserved");
     assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).reservedMicros, 250_000);
+    await assert.rejects(usage.settle({ reservationId, actualMicros: 250_001 }), /cannot exceed the reserved cost ceiling/);
     assert.equal(await usage.reserve({
       ownerId, providerId: "openai", periodStart: "2026-12-01",
       budgetMicros: 1_000_000, amountMicros: 900_000, reservationId: randomUUID()
