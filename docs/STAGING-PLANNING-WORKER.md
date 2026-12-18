@@ -25,6 +25,7 @@ Use the same Staging PostgreSQL database and the same `CREDENTIAL_ENCRYPTION_KEY
 Set these variables only in the Staging worker service:
 
 - `AI_PLANNING_WORKER_ENABLED=true`
+- `AI_PLANNING_WORKER_ENVIRONMENT=staging` — a second explicit guard; the worker refuses to start without this exact value.
 - `AI_MONTHLY_BUDGET_MICROS` — a positive integer. One USD equals 1,000,000 micro-USD. This is a per-user, per-provider monthly ceiling, not a combined ceiling across providers.
 - `AI_PROVIDER_PRICING_JSON` — JSON object with exact provider model IDs and verified rates. Example shape (replace all placeholders with verified values):
 
