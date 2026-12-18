@@ -39,4 +39,13 @@ test("calculates actual provider usage in integer micro-USD", () => {
     usage: { inputTokens: 500, outputTokens: 100 }, pricing
   }), 1800);
   assert.equal(calculateProviderUsageCost({ usage: null, pricing }), null);
+  assert.equal(calculateProviderUsageCost({
+    usage: { inputTokens: 1, outputTokens: 1 },
+    pricing: { ...pricing, inputMicrosPerMillionTokens: -1 }
+  }), null);
+  assert.throws(() => estimateMaximumProviderCost({
+    providerId: "openai", model: "model-test", promptBytes: 1000,
+    maxOutputTokens: 100,
+    pricing: { ...pricing, outputMicrosPerMillionTokens: -1 }
+  }), /non-negative safe integer/);
 });
