@@ -37,6 +37,7 @@ export function createPostgresUsageStore({pool}){
     const q=await c.query("SELECT * FROM aitcc_ai_usage_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);const r=q.rows[0];if(!r)return null;
     if(r.status==="settled")return Object.freeze({status:"settled",actualMicros:Number(r.actual_micros),idempotent:true});
     if(r.status!=="reserved")throw new Error("Only a reserved usage record can be settled.");
+    if(actualMicros>Number(r.reserved_micros))throw new Error("Actual usage cannot exceed the reserved cost ceiling.");
     await c.query("UPDATE aitcc_ai_usage_budgets SET reserved_micros=reserved_micros-$4,spent_micros=spent_micros+$5,updated_at=now() WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[r.owner_id,r.provider_id,r.period_start,Number(r.reserved_micros),actualMicros]);
     await c.query("UPDATE aitcc_ai_usage_reservations SET status='settled',actual_micros=$2,updated_at=now() WHERE reservation_id=$1",[reservationId,actualMicros]);
     return Object.freeze({status:"settled",actualMicros,idempotent:false});
