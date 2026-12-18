@@ -74,7 +74,8 @@ function extractUsage(providerId, data) {
   const inputTokens = providerId === "google" ? raw.promptTokenCount : providerId === "openai" ? raw.input_tokens : raw.input_tokens ?? raw.prompt_tokens;
   const outputTokens = providerId === "google" ? raw.candidatesTokenCount : providerId === "openai" ? raw.output_tokens : raw.output_tokens ?? raw.completion_tokens;
   if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
-      !Number.isSafeInteger(outputTokens) || outputTokens < 0) return null;
+      !Number.isSafeInteger(outputTokens) || outputTokens < 0 ||
+      !Number.isSafeInteger(inputTokens + outputTokens)) return null;
   return Object.freeze({ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens });
 }
 
