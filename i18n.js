@@ -122,8 +122,8 @@
     const raw = node.nodeValue || "";
     const trimmed = raw.trim();
     if (!trimmed) return;
-    const leading = raw.match(/^\\s*/)?.[0] || "";
-    const trailing = raw.match(/\\s*$/)?.[0] || "";
+    const leading = raw.match(/^\s*/)?.[0] || "";
+    const trailing = raw.match(/\s*$/)?.[0] || "";
     let state = original.get(node);
     // If another script changed this node since our last translation, treat
     // that new text as the source instead of restoring stale cached text.
