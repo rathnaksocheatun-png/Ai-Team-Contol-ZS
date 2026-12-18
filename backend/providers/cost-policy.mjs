@@ -60,6 +60,8 @@ export function estimateMaximumProviderCost({ providerId, model, promptBytes, ma
   if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) {
     throw new TypeError("Maximum output tokens must be between 1 and 8192.");
   }
+  assertRate(pricing.inputMicrosPerMillionTokens, providerId + ".inputMicrosPerMillionTokens");
+  assertRate(pricing.outputMicrosPerMillionTokens, providerId + ".outputMicrosPerMillionTokens");
   // UTF-8 byte count is a deliberately conservative upper bound for input tokens.
   const numerator = BigInt(promptBytes) * BigInt(pricing.inputMicrosPerMillionTokens) +
     BigInt(maxOutputTokens) * BigInt(pricing.outputMicrosPerMillionTokens);
@@ -69,8 +71,11 @@ export function estimateMaximumProviderCost({ providerId, model, promptBytes, ma
 export function calculateProviderUsageCost({ usage, pricing }) {
   if (!usage || !Number.isSafeInteger(usage.inputTokens) || usage.inputTokens < 0 ||
       !Number.isSafeInteger(usage.outputTokens) || usage.outputTokens < 0 ||
-      !pricing || !Number.isSafeInteger(pricing.inputMicrosPerMillionTokens) ||
-      !Number.isSafeInteger(pricing.outputMicrosPerMillionTokens)) return null;
+      !pricing) return null;
+  try {
+    assertRate(pricing.inputMicrosPerMillionTokens, "inputMicrosPerMillionTokens");
+    assertRate(pricing.outputMicrosPerMillionTokens, "outputMicrosPerMillionTokens");
+  } catch { return null; }
   const numerator = BigInt(usage.inputTokens) * BigInt(pricing.inputMicrosPerMillionTokens) +
     BigInt(usage.outputTokens) * BigInt(pricing.outputMicrosPerMillionTokens);
   return safeCost(numerator);
