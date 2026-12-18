@@ -143,7 +143,19 @@ function renderProviders(providers) {
     remove.hidden = !provider.connected;
     remove.disabled = !isAuthenticated;
     remove.addEventListener("click", () => removeProviderCredential(provider.id, remove));
-    controls.append(input, save, remove);
+
+    const providerKeyPage = providerKeyPages[provider.id];
+    if (providerKeyPage) {
+      getKey.href = providerKeyPage;
+      getKey.target = "_blank";
+      getKey.rel = "noopener noreferrer";
+      getKey.className = "secondary";
+      getKey.textContent = "Get API key";
+      getKey.setAttribute("aria-label", "Open official " + provider.name + " API key page in a new tab");
+      controls.append(input, getKey, save, remove);
+    } else {
+      controls.append(input, save, remove);
+    }
     article.append(name, role, state, controls);
     return article;
   }));
