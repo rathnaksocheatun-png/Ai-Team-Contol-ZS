@@ -12,7 +12,15 @@ let csrfToken = null;
 let isAuthenticated = false;
 let taskIdempotencyKey = null;
 
-const providerKeyPages = {\n  openai: "https://platform.openai.com/api-keys",\n  anthropic: "https://console.anthropic.com/settings/keys",\n  google: "https://aistudio.google.com/app/apikey",\n  deepseek: "https://platform.deepseek.com/api_keys",\n  xai: "https://console.x.ai/"\n};\n\nconst roles = {
+const providerKeyPages = {
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://console.anthropic.com/settings/keys",
+  google: "https://aistudio.google.com/app/apikey",
+  deepseek: "https://platform.deepseek.com/api_keys",
+  xai: "https://console.x.ai/"
+};
+
+const roles = {
   openai: "Coordinator",
   anthropic: "Architecture & security",
   google: "Research & analysis",
