@@ -23,4 +23,4 @@ jobs:
         with:
           node-version: 22
       - name: Verify Staging readiness
-        run: npm run staging:smoke
+        run: node scripts/staging-smoke.mjs
