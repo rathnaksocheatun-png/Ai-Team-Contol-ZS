@@ -12,7 +12,7 @@
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="AI Team Control Center home"><span class="brand-mark">AI</span><span><b>AI TEAM</b><small>CONTROL CENTER</small></span></a>
-      <div class="system-state"><span class="pulse"></span><span id="system-status">Checking backend…</span><button id="github-connect" class="secondary" type="button">Connect GitHub</button><button id="github-logout" class="secondary" type="button" hidden>Sign out</button></div>
+      <div class="system-state"><div class="language-switch" role="group" aria-label="Language"><button id="lang-en" class="lang-button active" type="button" aria-pressed="true">English</button><button id="lang-km" class="lang-button" type="button" aria-pressed="false">ខ្មែរ</button></div><span class="pulse"></span><span id="system-status">Checking backend…</span><button id="github-connect" class="secondary" type="button">Connect GitHub</button><button id="github-logout" class="secondary" type="button" hidden>Sign out</button></div>
     </header>
 
     <section class="hero">
@@ -93,5 +93,6 @@
     <footer><span>AI TEAM CONTROL CENTER</span><span>Secure preview · No execution · No deployment</span></footer>
   </main>
   <script src="app.js"></script>
+  <script src="i18n.js"></script>
 </body>
 </html>
