@@ -121,7 +121,8 @@ function renderProviders(providers) {
     const controls = document.createElement("div");
     const input = document.createElement("input");
     const save = document.createElement("button");
-    const remove = document.createElement("button");\n    const getKey = document.createElement("a");
+    const remove = document.createElement("button");
+    const getKey = document.createElement("a");
 
     name.textContent = provider.name;
     role.textContent = roles[provider.id] || "Specialist";
