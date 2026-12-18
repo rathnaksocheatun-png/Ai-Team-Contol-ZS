@@ -193,6 +193,34 @@ async function loadTasks() {
       const date = document.createElement("small");
       date.textContent = Number.isNaN(created.getTime()) ? "" : created.toLocaleString();
       footer.append(date);
+
+      if (task.plan && typeof task.plan === "object") {
+        const review = document.createElement("section");
+        const reviewTitle = document.createElement("b");
+        const planContent = document.createElement("pre");
+        review.className = "task-plan-review";
+        reviewTitle.textContent = "AI plan · review before approval";
+        planContent.className = "task-plan-content";
+        planContent.textContent = JSON.stringify(task.plan, null, 2);
+        review.append(reviewTitle, planContent);
+        card.append(review);
+
+        if (task.status === "awaiting_approval" &&
+            Number.isSafeInteger(task.taskVersion) && task.taskVersion > 0 &&
+            typeof task.approvalDigest === "string" && /^[a-f0-9]{64}$/.test(task.approvalDigest)) {
+          const approve = document.createElement("button");
+          approve.type = "button";
+          approve.className = "secondary";
+          approve.textContent = "Approve this plan";
+          approve.addEventListener("click", () => approveTask(task.id, task.taskVersion, task.approvalDigest, approve));
+          footer.append(approve);
+        } else if (task.status === "approved") {
+          const approved = document.createElement("small");
+          approved.textContent = "Plan approved. Code execution and GitHub changes have not started.";
+          footer.append(approved);
+        }
+      }
+
       if (["queued", "planning", "awaiting_approval", "approved", "executing"].includes(task.status)) {
         const cancel = document.createElement("button");
         cancel.type = "button";
@@ -207,6 +235,32 @@ async function loadTasks() {
     }));
   } catch (error) {
     taskList.textContent = error.message || "Task queue is unavailable.";
+  }
+}
+
+async function approveTask(taskId, taskVersion, approvalDigest, button) {
+  if (!isAuthenticated || !csrfToken) return;
+  button.disabled = true;
+  statusEl.textContent = "Submitting the exact plan version for approval…";
+  try {
+    const response = await fetch("/api/tasks/" + encodeURIComponent(taskId) + "/approve", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-csrf-token": csrfToken,
+        accept: "application/json"
+      },
+      body: JSON.stringify({ taskVersion, approvalDigest })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Unable to approve this plan.");
+    statusEl.textContent = result.message || "Plan approved. No code execution or GitHub change has started.";
+    await loadTasks();
+  } catch (error) {
+    statusEl.textContent = error.message || "Unable to approve this plan.";
+    await loadTasks();
+  } finally {
+    button.disabled = false;
   }
 }
 
