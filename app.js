@@ -12,7 +12,7 @@ let csrfToken = null;
 let isAuthenticated = false;
 let taskIdempotencyKey = null;
 
-const roles = {
+const providerKeyPages = {\n  openai: "https://platform.openai.com/api-keys",\n  anthropic: "https://console.anthropic.com/settings/keys",\n  google: "https://aistudio.google.com/app/apikey",\n  deepseek: "https://platform.deepseek.com/api_keys",\n  xai: "https://console.x.ai/"\n};\n\nconst roles = {
   openai: "Coordinator",
   anthropic: "Architecture & security",
   google: "Research & analysis",
@@ -113,7 +113,7 @@ function renderProviders(providers) {
     const controls = document.createElement("div");
     const input = document.createElement("input");
     const save = document.createElement("button");
-    const remove = document.createElement("button");
+    const remove = document.createElement("button");\n    const getKey = document.createElement("a");
 
     name.textContent = provider.name;
     role.textContent = roles[provider.id] || "Specialist";
