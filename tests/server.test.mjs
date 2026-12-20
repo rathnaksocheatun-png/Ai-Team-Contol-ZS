@@ -100,13 +100,13 @@ test("rejects oversized JSON bodies", async t => {
   assert.equal(response.status, 413);
 });
 
-function authenticatedFixtures() {
+function authenticatedFixtures(ownerId = "github:100", sharedNotes = new Map()) {
   const key = Buffer.alloc(32, 9);
   const sessionId = "S".repeat(43);
   const credentials = new Map();
-  const notes = new Map();
+  const notes = sharedNotes;
   const sessionService = {
-    async get() { return { ownerId: "github:100", csrfToken: "csrf-token" }; },
+    async get() { return { ownerId, csrfToken: "csrf-token" }; },
     async verifyCsrf({ suppliedToken }) { return suppliedToken === "csrf-token"; },
     async revoke() { return true; },
     logoutCookie() { return "__Host-aitcc_session=; Path=/; HttpOnly; Secure; Max-Age=0"; }
@@ -311,4 +311,42 @@ test("rate-limits repeated authenticated provider credential writes", async t =>
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "60");
   assert.equal(f.credentials.size, 0);
+});
+
+
+test("private training notes cannot be listed or deleted by another owner", async t => {
+  const sharedNotes = new Map();
+  const ownerA = authenticatedFixtures("github:owner-a", sharedNotes);
+  const ownerB = authenticatedFixtures("github:owner-b", sharedNotes);
+  async function start(fixture) {
+    const server = createServer({ sessionService: fixture.sessionService, trainingStore: fixture.trainingStore });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    return "http://127.0.0.1:" + server.address().port;
+  }
+  const baseA = await start(ownerA);
+  const baseB = await start(ownerB);
+
+  const saved = await fetch(baseA + "/api/training/notes", {
+    method: "POST",
+    headers: { cookie: ownerA.cookie, "x-csrf-token": "csrf-token", "content-type": "application/json" },
+    body: JSON.stringify({ title: "Private A", content: "Only owner A can read this." })
+  });
+  assert.equal(saved.status, 200);
+  const noteId = (await saved.json()).noteId;
+
+  const ownerBList = await fetch(baseB + "/api/training/notes", { headers: { cookie: ownerB.cookie } });
+  assert.equal((await ownerBList.json()).notes.length, 0);
+
+  const ownerBDelete = await fetch(baseB + "/api/training/notes/" + noteId, {
+    method: "DELETE",
+    headers: { cookie: ownerB.cookie, "x-csrf-token": "csrf-token" }
+  });
+  assert.equal(ownerBDelete.status, 200);
+  assert.equal((await ownerBDelete.json()).removed, false);
+
+  const ownerAList = await fetch(baseA + "/api/training/notes", { headers: { cookie: ownerA.cookie } });
+  const remaining = await ownerAList.json();
+  assert.equal(remaining.notes.length, 1);
+  assert.equal(remaining.notes[0].content, "Only owner A can read this.");
 });
