@@ -5,7 +5,7 @@ function money(value,name,{zero=false}={}) {
  return value;
 }
 function provider(value){if(!PROVIDERS.has(value))throw new TypeError("Unsupported provider.");return value;}
-function period(value){if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value+"T00:00:00Z")))throw new TypeError("periodStart must be an ISO date.");return value;}
+function period(value){if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value+"T00:00:00Z"))||new Date(value+"T00:00:00Z").toISOString().slice(0,10)!==value)throw new TypeError("periodStart must be a valid ISO calendar date.");return value;}
 async function tx(pool,fn){const c=await pool.connect();try{await c.query("BEGIN");const v=await fn(c);await c.query("COMMIT");return v;}catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}}
 export function createPostgresUsageStore({pool}){
  if(!pool||typeof pool.connect!=="function")throw new TypeError("A transactional PostgreSQL pool is required.");
@@ -54,6 +54,7 @@ export function createPostgresUsageStore({pool}){
    });
   },
   async summary({ownerId,providerId,periodStart}){
+   if(typeof ownerId!=="string"||!ownerId.trim()||ownerId.length>256)throw new TypeError("ownerId is required.");
    provider(providerId);period(periodStart);
    const r=await pool.query("SELECT budget_micros,reserved_micros,spent_micros FROM aitcc_ai_usage_budgets WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[ownerId,providerId,periodStart]);
    const row=r.rows[0];return row?Object.freeze({budgetMicros:Number(row.budget_micros),reservedMicros:Number(row.reserved_micros),spentMicros:Number(row.spent_micros)}):null;
