@@ -7,7 +7,7 @@ const COOKIE = "__Host-aitcc_session=" + SESSION_ID;
 const CSRF = "Q".repeat(43);
 const TASK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-async function withServer(t, { ownerId = "github:100", push = true } = {}) {
+async function withServer(t, { ownerId = "github:100", push = true, sharedTasks = new Map() } = {}) {
   const calls = { created: [], cancelled: [], approved: [], accountLookups: [], repositoryLookups: [] };
   const task = {
     id: TASK_ID,
@@ -20,6 +20,7 @@ async function withServer(t, { ownerId = "github:100", push = true } = {}) {
     taskVersion: 1,
     createdAt: new Date().toISOString()
   };
+  if (!sharedTasks.has(TASK_ID)) sharedTasks.set(TASK_ID, task);
   const sessionService = {
     async get({ sessionId }) { return sessionId === SESSION_ID ? { ownerId, csrfToken: CSRF } : null; },
     async verifyCsrf({ sessionId, suppliedToken }) { return sessionId === SESSION_ID && suppliedToken === CSRF; }
@@ -35,11 +36,11 @@ async function withServer(t, { ownerId = "github:100", push = true } = {}) {
     }
   };
   const taskStore = {
-    async create(input) { calls.created.push(input); return task; },
-    async list(requestOwner) { return requestOwner === ownerId ? [task] : []; },
-    async get(requestOwner, id) { return requestOwner === ownerId && id === TASK_ID ? task : null; },
-    async cancel(input) { calls.cancelled.push(input); return input.ownerId === ownerId && input.taskId === TASK_ID ? { ...task, status: "cancelled" } : null; },
-    async approve(input) { calls.approved.push(input); return input.ownerId === ownerId && input.taskId === TASK_ID ? { ...task, status: "approved", taskVersion: input.taskVersion + 1 } : null; }
+    async create(input) { calls.created.push(input); const created = { ...task, ...input }; sharedTasks.set(created.id, created); return created; },
+    async list(requestOwner) { return [...sharedTasks.values()].filter(item => item.ownerId === requestOwner); },
+    async get(requestOwner, id) { const stored = sharedTasks.get(id); return stored?.ownerId === requestOwner ? stored : null; },
+    async cancel(input) { calls.cancelled.push(input); const stored = sharedTasks.get(input.taskId); return stored?.ownerId === input.ownerId ? { ...stored, status: "cancelled" } : null; },
+    async approve(input) { calls.approved.push(input); const stored = sharedTasks.get(input.taskId); return stored?.ownerId === input.ownerId ? { ...stored, status: "approved", taskVersion: input.taskVersion + 1 } : null; }
   };
   const server = createServer({ sessionService, githubOAuth, taskStore });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -148,6 +149,42 @@ test("requires CSRF and the exact plan version digest before approving a task", 
   assert.equal(approved.status, 200);
   assert.equal((await approved.json()).task.status, "approved");
   assert.deepEqual(calls.approved, [{ ownerId: "github:100", taskId: TASK_ID, taskVersion: 2, suppliedDigest: "a".repeat(64) }]);
+});
+
+
+test("isolates task listing, details, cancellation, and approval between owners", async t => {
+  const sharedTasks = new Map();
+  const ownerA = await withServer(t, { ownerId: "github:100", sharedTasks });
+  const ownerB = await withServer(t, { ownerId: "github:200", sharedTasks });
+
+  const ownerAList = await fetch(ownerA.base + "/api/tasks", { headers: { cookie: COOKIE } });
+  assert.equal(ownerAList.status, 200);
+  assert.equal((await ownerAList.json()).tasks[0].ownerId, "github:100");
+
+  const ownerBList = await fetch(ownerB.base + "/api/tasks", { headers: { cookie: COOKIE } });
+  assert.equal(ownerBList.status, 200);
+  assert.deepEqual((await ownerBList.json()).tasks, []);
+
+  const ownerBDetail = await fetch(ownerB.base + "/api/tasks/" + TASK_ID, { headers: { cookie: COOKIE } });
+  assert.equal(ownerBDetail.status, 404);
+
+  const ownerBCancel = await fetch(ownerB.base + "/api/tasks/" + TASK_ID + "/cancel", {
+    method: "POST", headers: { cookie: COOKIE, "x-csrf-token": CSRF }
+  });
+  assert.equal(ownerBCancel.status, 404);
+
+  const ownerBApprove = await fetch(ownerB.base + "/api/tasks/" + TASK_ID + "/approve", {
+    method: "POST",
+    headers: { cookie: COOKIE, "x-csrf-token": CSRF, "content-type": "application/json" },
+    body: JSON.stringify({ taskVersion: 1, approvalDigest: "a".repeat(64) })
+  });
+  assert.equal(ownerBApprove.status, 404);
+
+  const ownerAStillOwnsTask = await fetch(ownerA.base + "/api/tasks/" + TASK_ID, { headers: { cookie: COOKIE } });
+  assert.equal(ownerAStillOwnsTask.status, 200);
+  assert.equal((await ownerAStillOwnsTask.json()).task.status, "queued");
+  assert.equal(ownerB.calls.cancelled.length, 1);
+  assert.equal(ownerB.calls.approved.length, 1);
 });
 
 test("fails closed if persistent task queue is not configured", async t => {
