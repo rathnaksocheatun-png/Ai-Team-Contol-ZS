@@ -111,6 +111,32 @@ test("task reads and lists never cross owner boundaries", async () => {
   assert.equal((await store.list("user-1"))[0].id, task.id);
 });
 
+
+test("task mutations cannot cross owner boundaries", async () => {
+  const pool = createFakePool();
+  const store = createPostgresTaskStore({ pool });
+  const created = await store.create(validTask());
+  await store.transition({ ownerId: "user-1", taskId: created.id, nextStatus: "planning" });
+  const pending = await store.setPlanForApproval({
+    ownerId: "user-1",
+    taskId: created.id,
+    plan: { steps: ["Review the requested changes"], files: ["README.md"] }
+  });
+
+  assert.equal(await store.cancel({ ownerId: "user-2", taskId: created.id }), null);
+  assert.equal(await store.approve({
+    ownerId: "user-2",
+    taskId: created.id,
+    taskVersion: pending.taskVersion,
+    suppliedDigest: pending.approvalDigest
+  }), null);
+
+  const stillOwnedByOriginalUser = await store.get("user-1", created.id);
+  assert.equal(stillOwnedByOriginalUser.status, "awaiting_approval");
+  assert.equal(stillOwnedByOriginalUser.taskVersion, pending.taskVersion);
+  assert.deepEqual(pool.audit.map(event => event.owner_id), ["user-1", "user-1", "user-1"]);
+});
+
 test("enforces state transitions and prevents approval bypass", async () => {
   const pool = createFakePool();
   const store = createPostgresTaskStore({ pool });
