@@ -8,8 +8,8 @@ const COOKIE = "__Host-aitcc_session=" + SESSION_ID;
 const CSRF = "C".repeat(43);
 const KEY = Buffer.alloc(32, 9);
 
-async function withServer(t, ownerId = "github:12345") {
-  const records = new Map();
+async function withServer(t, ownerId = "github:12345", sharedRecords = new Map()) {
+  const records = sharedRecords;
   const calls = { providerCalls: 0 };
   const sessionService = {
     async get({ sessionId }) {
@@ -126,4 +126,34 @@ test("provider chat remains disabled and never invokes the provider adapter", as
   });
   assert.equal(response.status, 503);
   assert.equal(calls.providerCalls, 0);
+});
+
+test("provider credentials are isolated between signed-in owners", async t => {
+  const sharedRecords = new Map();
+  const ownerA = await withServer(t, "github:owner-a", sharedRecords);
+  const ownerB = await withServer(t, "github:owner-b", sharedRecords);
+
+  const saved = await fetch(ownerA.base + "/api/providers/openai/credential", {
+    method: "POST",
+    headers: { cookie: COOKIE, "x-csrf-token": CSRF, "content-type": "application/json" },
+    body: JSON.stringify({ apiKey: "owner-a-private-test-key" })
+  });
+  assert.equal(saved.status, 200);
+
+  const ownerBStatus = await fetch(ownerB.base + "/api/providers", { headers: { cookie: COOKIE } });
+  const ownerBBody = await ownerBStatus.json();
+  const openaiForB = ownerBBody.providers.find(provider => provider.id === "openai");
+  assert.equal(openaiForB.connected, false);
+
+  const ownerBDelete = await fetch(ownerB.base + "/api/providers/openai/credential", {
+    method: "DELETE",
+    headers: { cookie: COOKIE, "x-csrf-token": CSRF }
+  });
+  assert.equal(ownerBDelete.status, 200);
+  assert.equal((await ownerBDelete.json()).removed, false);
+
+  const ownerAStatus = await fetch(ownerA.base + "/api/providers", { headers: { cookie: COOKIE } });
+  const ownerABody = await ownerAStatus.json();
+  assert.equal(ownerABody.providers.find(provider => provider.id === "openai").connected, true);
+  assert.equal(sharedRecords.size, 1);
 });
