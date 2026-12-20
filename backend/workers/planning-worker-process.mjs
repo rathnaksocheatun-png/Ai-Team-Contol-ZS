@@ -23,6 +23,14 @@ function parseProviderOrder(value) {
   return providers;
 }
 
+function parseMaxConcurrentProviderCalls(value) {
+  const parsed = value === undefined ? 1 : Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 20) {
+    throw new Error("AI_MAX_CONCURRENT_PROVIDER_CALLS_PER_USER must be an integer from 1 to 20.");
+  }
+  return parsed;
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function startPlanningWorker({ env = process.env, onError = () => {} } = {}) {
@@ -43,13 +51,15 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
     }
   }
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
+  const maxConcurrentProviderCalls = parseMaxConcurrentProviderCalls(env.AI_MAX_CONCURRENT_PROVIDER_CALLS_PER_USER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
   const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL });
   const queue = createPostgresPlanningQueue({ pool, leaseMs: 120_000, maxAttempts: 5 });
   const usageStore = createPostgresUsageStore({ pool });
   const credentialStore = createProviderCredentialStore({ pool });
   const planner = createBudgetedPlanner({
-    credentialStore, encryptionKey, usageStore, pricing, providerOrder, monthlyBudgetMicros
+    credentialStore, encryptionKey, usageStore, pricing, providerOrder, monthlyBudgetMicros,
+    maxConcurrentProviderCalls
   });
   const workerId = randomUUID();
   let stopping = false;

@@ -8,7 +8,7 @@ The planning worker is a separate Railway service. It is deliberately not starte
 - A positive `AI_MONTHLY_BUDGET_MICROS` must be set explicitly. Missing or zero budget blocks provider calls.
 - `AI_PROVIDER_PRICING_JSON` must contain the exact model identifier and trusted integer micro-USD-per-million-token rates for every enabled provider. Missing or mismatched pricing fails closed.
 - Provider credentials are read from the owner's encrypted database records. Do not put provider API keys in source control or this worker's environment.
-- The worker reserves the maximum estimated cost before each provider request. Failed requests are conservatively settled at the reserved maximum. Successful requests are settled using returned token usage; missing or over-ceiling usage is not treated as a free call.
+- The worker reserves the maximum estimated cost before each provider request and enforces a PostgreSQL-serialized per-owner/per-provider concurrency ceiling (default 1). Failed requests are conservatively settled at the reserved maximum. Successful requests are settled using returned token usage; missing or over-ceiling usage is not treated as a free call.
 - Provider fallback follows `AI_PLANNER_PROVIDER_ORDER`. Each provider has a separate per-user monthly budget record.
 - The worker only creates a plan for explicit user review. It does not execute code, write to GitHub, merge pull requests, or deploy.
 
@@ -27,7 +27,8 @@ Set these variables only in the Staging worker service:
 - `AI_PLANNING_WORKER_ENABLED=true`
 - `AI_PLANNING_WORKER_ENVIRONMENT=staging` — a second explicit guard; the worker refuses to start without this exact value.
 - `AI_MONTHLY_BUDGET_MICROS` — a positive integer. One USD equals 1,000,000 micro-USD. This is a per-user, per-provider monthly ceiling, not a combined ceiling across providers.
-- `AI_PROVIDER_PRICING_JSON` — JSON object with exact provider model IDs and verified rates. Example shape (replace all placeholders with verified values):
+- `AI_PROVIDER_PRICING_JSON` — JSON object with exact provider model IDs and verified rates.
+- `AI_MAX_CONCURRENT_PROVIDER_CALLS_PER_USER` — optional integer from 1 to 20; defaults to 1 and is enforced transactionally per owner and provider. Example shape (replace all placeholders with verified values):
 
 ```json
 {

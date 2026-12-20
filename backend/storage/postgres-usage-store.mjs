@@ -10,9 +10,10 @@ async function tx(pool,fn){const c=await pool.connect();try{await c.query("BEGIN
 export function createPostgresUsageStore({pool}){
  if(!pool||typeof pool.connect!=="function")throw new TypeError("A transactional PostgreSQL pool is required.");
  return Object.freeze({
-  async reserve({ownerId,providerId,periodStart,budgetMicros,amountMicros,reservationId=randomUUID()}){
+  async reserve({ownerId,providerId,periodStart,budgetMicros,amountMicros,reservationId=randomUUID(),maxConcurrent=1}){
    if(typeof ownerId!=="string"||!ownerId.trim()||ownerId.length>256)throw new TypeError("ownerId is required.");
    provider(providerId);period(periodStart);money(budgetMicros,"budgetMicros",{zero:true});money(amountMicros,"amountMicros");
+   if(!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>20)throw new TypeError("maxConcurrent must be an integer between 1 and 20.");
    if(typeof reservationId!=="string"||!/^[a-f0-9-]{36}$/i.test(reservationId))throw new TypeError("A UUID reservationId is required.");
    return tx(pool,async c=>{
     await c.query("INSERT INTO aitcc_ai_usage_budgets (owner_id,provider_id,period_start,budget_micros) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[ownerId,providerId,periodStart,budgetMicros]);
@@ -25,6 +26,8 @@ export function createPostgresUsageStore({pool}){
       if(r.owner_id!==ownerId||r.provider_id!==providerId||r.period_start!==periodStart||Number(r.reserved_micros)!==amountMicros)throw new Error("Reservation ID was already used for different usage.");
       return Object.freeze({reservationId,status:r.status,reservedMicros:Number(r.reserved_micros),idempotent:true});
     }
+    const active=await c.query("SELECT COUNT(*)::int AS active_count FROM aitcc_ai_usage_reservations WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3 AND status='reserved'",[ownerId,providerId,periodStart]);
+    if(Number(active.rows[0]?.active_count??0)>=maxConcurrent)return null;
     if(Number(row.spent_micros)+Number(row.reserved_micros)+amountMicros>Math.min(Number(row.budget_micros),budgetMicros))return null;
     await c.query("INSERT INTO aitcc_ai_usage_reservations (reservation_id,owner_id,provider_id,period_start,reserved_micros,status) VALUES ($1,$2,$3,$4,$5,'reserved')",[reservationId,ownerId,providerId,periodStart,amountMicros]);
     await c.query("UPDATE aitcc_ai_usage_budgets SET reserved_micros=reserved_micros+$4,updated_at=now() WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[ownerId,providerId,periodStart,amountMicros]);

@@ -81,6 +81,7 @@ export function createBudgetedPlanner({
   pricing,
   providerOrder,
   monthlyBudgetMicros,
+  maxConcurrentProviderCalls = 1,
   fetchImpl = fetch,
   now = () => new Date(),
   makeId = randomUUID
@@ -98,6 +99,9 @@ export function createBudgetedPlanner({
   }
   if (!Number.isSafeInteger(monthlyBudgetMicros) || monthlyBudgetMicros < 1) {
     throw new TypeError("A positive explicit monthly provider budget is required; zero keeps execution disabled.");
+  }
+  if (!Number.isSafeInteger(maxConcurrentProviderCalls) || maxConcurrentProviderCalls < 1 || maxConcurrentProviderCalls > 20) {
+    throw new TypeError("maxConcurrentProviderCalls must be an integer between 1 and 20.");
   }
   if (typeof fetchImpl !== "function" || typeof now !== "function" || typeof makeId !== "function") {
     throw new TypeError("Valid provider, clock and ID adapters are required.");
@@ -139,7 +143,8 @@ export function createBudgetedPlanner({
       const reservation = await usageStore.reserve({
         ownerId: task.ownerId, providerId, periodStart,
         budgetMicros: monthlyBudgetMicros,
-        amountMicros: reservedMicros, reservationId
+        amountMicros: reservedMicros, reservationId,
+        maxConcurrent: maxConcurrentProviderCalls
       });
       if (!reservation) {
         budgetBlocked = true;
