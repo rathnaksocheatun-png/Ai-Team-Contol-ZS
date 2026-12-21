@@ -187,9 +187,15 @@ export function createPostgresStorage({ pool, namespace }) {
   });
 }
 
-export async function createConfiguredPostgresPool({ connectionString = process.env.DATABASE_URL } = {}) {
+export async function createConfiguredPostgresPool({
+  connectionString = process.env.DATABASE_URL,
+  sslRejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false"
+} = {}) {
   if (typeof connectionString !== "string" || !connectionString.trim()) {
     throw new Error("DATABASE_URL is required for persistent storage.");
+  }
+  if (typeof sslRejectUnauthorized !== "boolean") {
+    throw new TypeError("sslRejectUnauthorized must be a boolean.");
   }
   const { Pool } = await import("pg");
   const pool = new Pool({
@@ -197,7 +203,7 @@ export async function createConfiguredPostgresPool({ connectionString = process.
     max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: process.env.DATABASE_SSL === "disable" ? false : { rejectUnauthorized: true }
+    ssl: process.env.DATABASE_SSL === "disable" ? false : { rejectUnauthorized: sslRejectUnauthorized }
   });
   await pool.query("SELECT 1");
   return pool;

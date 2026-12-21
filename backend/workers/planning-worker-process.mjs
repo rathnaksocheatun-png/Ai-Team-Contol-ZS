@@ -53,7 +53,12 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
   const maxConcurrentProviderCalls = parseMaxConcurrentProviderCalls(env.AI_MAX_CONCURRENT_PROVIDER_CALLS_PER_USER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
-  const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL });
+  const pool = await createConfiguredPostgresPool({
+    connectionString: env.DATABASE_URL,
+    // Railway's default Postgres certificate is self-signed. Limit this opt-in
+    // to the dedicated worker; private Railway traffic remains WireGuard-encrypted.
+    sslRejectUnauthorized: env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false"
+  });
   const queue = createPostgresPlanningQueue({ pool, leaseMs: 120_000, maxAttempts: 5 });
   const usageStore = createPostgresUsageStore({ pool });
   const credentialStore = createProviderCredentialStore({ pool });
