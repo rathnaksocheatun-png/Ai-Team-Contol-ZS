@@ -99,6 +99,27 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     assert.equal((await usage.settle({ reservationId, actualMicros: 180_000 })).status, "settled");
     assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).spentMicros, 180_000);
 
+    // Two simultaneous reservations must serialize on the owner/provider budget
+    // row so a per-provider concurrency ceiling cannot be exceeded.
+    const concurrentReservations = await Promise.all([
+      usage.reserve({
+        ownerId, providerId: "anthropic", periodStart: "2026-12-01",
+        budgetMicros: 1_000_000, amountMicros: 100_000,
+        reservationId: randomUUID(), maxConcurrent: 1
+      }),
+      usage.reserve({
+        ownerId, providerId: "anthropic", periodStart: "2026-12-01",
+        budgetMicros: 1_000_000, amountMicros: 100_000,
+        reservationId: randomUUID(), maxConcurrent: 1
+      })
+    ]);
+    assert.equal(concurrentReservations.filter(Boolean).length, 1);
+    assert.equal(concurrentReservations.filter(value => value === null).length, 1);
+    assert.equal(
+      (await usage.summary({ ownerId, providerId: "anthropic", periodStart: "2026-12-01" })).reservedMicros,
+      100_000
+    );
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
@@ -113,6 +134,8 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       error => error.code === "23503"
     );
   } finally {
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.end();
   }
