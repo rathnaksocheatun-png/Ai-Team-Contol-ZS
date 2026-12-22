@@ -61,7 +61,7 @@ test("usage reservations enforce an owner-wide concurrency ceiling under the bud
   });
   assert.equal(result, null);
   const activeQuery = statements.find(item => item.sql.startsWith("SELECT COUNT(*)::int AS active_count"));
-  assert.deepEqual(activeQuery.values, ["github:owner-a", "openai", "2026-12-01"]);
+  assert.deepEqual(activeQuery.values, ["github:owner-a", "2026-12-01"]);
   assert.equal(statements.some(item => item.sql.startsWith("INSERT INTO aitcc_ai_usage_reservations")), false);
 });
 
