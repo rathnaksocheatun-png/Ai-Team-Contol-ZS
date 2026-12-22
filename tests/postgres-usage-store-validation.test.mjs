@@ -44,7 +44,7 @@ test("usage reservations enforce a per-owner provider concurrency ceiling under 
           }
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_reservations")) return { rows: [] };
           if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) {
-            assert.deepEqual(values, ["github:owner-a", "2026-12-01"]);
+            assert.deepEqual(values, ["github:owner-a", "openai", "2026-12-01"]);
             return { rows: [{ active_count: 1 }] };
           }
           return { rows: [], rowCount: 1 };
