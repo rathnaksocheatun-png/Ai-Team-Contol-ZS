@@ -43,6 +43,8 @@ export function createPostgresUsageStore({pool}){
   async settle({reservationId,actualMicros}){
    money(actualMicros,"actualMicros",{zero:true});
    return tx(pool,async c=>{
+    const peek=await c.query("SELECT owner_id,period_start FROM aitcc_ai_usage_reservations WHERE reservation_id=$1",[reservationId]);if(!peek.rows[0])return null;
+    await c.query("SELECT owner_id FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2 FOR UPDATE",[peek.rows[0].owner_id,peek.rows[0].period_start]);
     const q=await c.query("SELECT * FROM aitcc_ai_usage_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);const r=q.rows[0];if(!r)return null;
     if(r.status==="settled")return Object.freeze({status:"settled",actualMicros:Number(r.actual_micros),idempotent:true});
     if(r.status!=="reserved")throw new Error("Only a reserved usage record can be settled.");
@@ -55,6 +57,8 @@ export function createPostgresUsageStore({pool}){
   },
   async release({reservationId}){
    return tx(pool,async c=>{
+    const peek=await c.query("SELECT owner_id,period_start FROM aitcc_ai_usage_reservations WHERE reservation_id=$1",[reservationId]);if(!peek.rows[0])return false;
+    await c.query("SELECT owner_id FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2 FOR UPDATE",[peek.rows[0].owner_id,peek.rows[0].period_start]);
     const q=await c.query("SELECT * FROM aitcc_ai_usage_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);const r=q.rows[0];if(!r)return false;
     if(r.status==="released")return true;
     if(r.status!=="reserved")return false;
