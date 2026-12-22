@@ -148,6 +148,30 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       { budget_micros: sharedCap, reserved_micros: 0, spent_micros: 200_000 }
     );
 
+    // Simultaneous reservations from different providers must serialize on the
+    // same owner/month row; neither provider may independently consume the cap.
+    const concurrentGlobalOwner = "integration-global-race:" + randomUUID();
+    const simultaneous = await Promise.all([
+      usage.reserve({
+        ownerId: concurrentGlobalOwner, providerId: "openai", periodStart: "2026-12-01",
+        budgetMicros: sharedCap, amountMicros: 300_000, reservationId: randomUUID()
+      }),
+      usage.reserve({
+        ownerId: concurrentGlobalOwner, providerId: "anthropic", periodStart: "2026-12-01",
+        budgetMicros: sharedCap, amountMicros: 300_000, reservationId: randomUUID()
+      })
+    ]);
+    assert.equal(simultaneous.filter(Boolean).length, 1);
+    assert.equal(simultaneous.filter(value => value === null).length, 1);
+    const concurrentAggregate = await pool.query(
+      "SELECT budget_micros,reserved_micros,spent_micros FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2",
+      [concurrentGlobalOwner, "2026-12-01"]
+    );
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(concurrentAggregate.rows[0]).map(([key,value]) => [key, Number(value)])),
+      { budget_micros: sharedCap, reserved_micros: 300_000, spent_micros: 0 }
+    );
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
@@ -162,7 +186,7 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       error => error.code === "23503"
     );
   } finally {
-    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id IN ($1,$2,$3)", [ownerId, globalOwner, concurrentGlobalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
