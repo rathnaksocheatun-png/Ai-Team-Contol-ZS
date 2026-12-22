@@ -16,6 +16,7 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
   const taskIdempotencyKey = randomUUID();
   const store = createPostgresTaskStore({ pool });
   const globalOwner = "integration-global:" + randomUUID();
+  const concurrentGlobalOwner = "integration-global-race:" + randomUUID();
 
   try {
     await ensurePostgresSchema(pool);
@@ -150,7 +151,6 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
 
     // Simultaneous reservations from different providers must serialize on the
     // same owner/month row; neither provider may independently consume the cap.
-    const concurrentGlobalOwner = "integration-global-race:" + randomUUID();
     const simultaneous = await Promise.all([
       usage.reserve({
         ownerId: concurrentGlobalOwner, providerId: "openai", periodStart: "2026-12-01",
@@ -187,7 +187,7 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     );
   } finally {
     await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id IN ($1,$2,$3)", [ownerId, globalOwner, concurrentGlobalOwner]).catch(() => {});
-    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id IN ($1,$2,$3)", [ownerId, globalOwner, concurrentGlobalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.end();
