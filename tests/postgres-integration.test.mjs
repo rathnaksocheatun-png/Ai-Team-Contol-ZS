@@ -121,6 +121,33 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       100_000
     );
 
+    // The monthly cap is shared across providers and cannot be multiplied by fallback.
+    const sharedCap = 500_000;
+    const firstGlobal = await usage.reserve({
+      ownerId: globalOwner, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: sharedCap, amountMicros: 300_000, reservationId: randomUUID()
+    });
+    assert.equal(firstGlobal.status, "reserved");
+    assert.equal(await usage.reserve({
+      ownerId: globalOwner, providerId: "anthropic", periodStart: "2026-12-01",
+      budgetMicros: sharedCap, amountMicros: 250_000, reservationId: randomUUID()
+    }), null);
+    await usage.settle({ reservationId: firstGlobal.reservationId, actualMicros: 200_000 });
+    const thirdGlobal = await usage.reserve({
+      ownerId: globalOwner, providerId: "google", periodStart: "2026-12-01",
+      budgetMicros: sharedCap, amountMicros: 300_000, reservationId: randomUUID()
+    });
+    assert.equal(thirdGlobal.status, "reserved");
+    await usage.release({ reservationId: thirdGlobal.reservationId });
+    const aggregate = await pool.query(
+      "SELECT budget_micros,reserved_micros,spent_micros FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2",
+      [globalOwner, "2026-12-01"]
+    );
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(aggregate.rows[0]).map(([key,value]) => [key, Number(value)])),
+      { budget_micros: sharedCap, reserved_micros: 0, spent_micros: 200_000 }
+    );
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
@@ -135,8 +162,9 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       error => error.code === "23503"
     );
   } finally {
-    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id = $1", [ownerId]).catch(() => {});
-    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id IN ($1,$2)", [ownerId, globalOwner]).catch(() => {});
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.end();
   }
