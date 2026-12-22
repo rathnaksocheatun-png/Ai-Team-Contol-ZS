@@ -15,6 +15,7 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
   const otherOwnerId = "integration:" + randomUUID();
   const taskIdempotencyKey = randomUUID();
   const store = createPostgresTaskStore({ pool });
+  const globalOwner = "integration-global:" + randomUUID();
 
   try {
     await ensurePostgresSchema(pool);

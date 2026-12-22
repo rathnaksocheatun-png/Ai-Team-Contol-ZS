@@ -36,11 +36,17 @@ test("usage reservations enforce a per-owner provider concurrency ceiling under 
         async query(sql, values = []) {
           statements.push({ sql, values });
           if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_owner_budgets")) {
+            return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
+          }
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_budgets")) {
             return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
           }
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_reservations")) return { rows: [] };
-          if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) return { rows: [{ active_count: 1 }] };
+          if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) {
+            assert.deepEqual(values, ["github:owner-a", "2026-12-01"]);
+            return { rows: [{ active_count: 1 }] };
+          }
           return { rows: [], rowCount: 1 };
         },
         release() {}
