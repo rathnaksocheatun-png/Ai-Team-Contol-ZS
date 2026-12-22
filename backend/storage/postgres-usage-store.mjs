@@ -16,6 +16,11 @@ export function createPostgresUsageStore({pool}){
    if(!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>20)throw new TypeError("maxConcurrent must be an integer between 1 and 20.");
    if(typeof reservationId!=="string"||!/^[a-f0-9-]{36}$/i.test(reservationId))throw new TypeError("A UUID reservationId is required.");
    return tx(pool,async c=>{
+    // Serialize every provider reservation for this owner/month on one aggregate row.
+    await c.query("INSERT INTO aitcc_ai_usage_owner_budgets (owner_id,period_start,budget_micros) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[ownerId,periodStart,budgetMicros]);
+    const globalResult=await c.query("SELECT * FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2 FOR UPDATE",[ownerId,periodStart]);
+    const globalRow=globalResult.rows[0];
+    await c.query("UPDATE aitcc_ai_usage_owner_budgets SET budget_micros=LEAST(budget_micros,$3),updated_at=now() WHERE owner_id=$1 AND period_start=$2",[ownerId,periodStart,budgetMicros]);
     await c.query("INSERT INTO aitcc_ai_usage_budgets (owner_id,provider_id,period_start,budget_micros) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[ownerId,providerId,periodStart,budgetMicros]);
     const b=await c.query("SELECT * FROM aitcc_ai_usage_budgets WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3 FOR UPDATE",[ownerId,providerId,periodStart]);
     const row=b.rows[0];
@@ -26,32 +31,39 @@ export function createPostgresUsageStore({pool}){
       if(r.owner_id!==ownerId||r.provider_id!==providerId||r.period_start!==periodStart||Number(r.reserved_micros)!==amountMicros)throw new Error("Reservation ID was already used for different usage.");
       return Object.freeze({reservationId,status:r.status,reservedMicros:Number(r.reserved_micros),idempotent:true});
     }
-    const active=await c.query("SELECT COUNT(*)::int AS active_count FROM aitcc_ai_usage_reservations WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3 AND status='reserved'",[ownerId,providerId,periodStart]);
+    const active=await c.query("SELECT COUNT(*)::int AS active_count FROM aitcc_ai_usage_reservations WHERE owner_id=$1 AND period_start=$2 AND status='reserved'",[ownerId,periodStart]);
     if(Number(active.rows[0]?.active_count??0)>=maxConcurrent)return null;
-    if(Number(row.spent_micros)+Number(row.reserved_micros)+amountMicros>Math.min(Number(row.budget_micros),budgetMicros))return null;
+    if(Number(globalRow.spent_micros)+Number(globalRow.reserved_micros)+amountMicros>Math.min(Number(globalRow.budget_micros),budgetMicros))return null;
     await c.query("INSERT INTO aitcc_ai_usage_reservations (reservation_id,owner_id,provider_id,period_start,reserved_micros,status) VALUES ($1,$2,$3,$4,$5,'reserved')",[reservationId,ownerId,providerId,periodStart,amountMicros]);
     await c.query("UPDATE aitcc_ai_usage_budgets SET reserved_micros=reserved_micros+$4,updated_at=now() WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[ownerId,providerId,periodStart,amountMicros]);
+    await c.query("UPDATE aitcc_ai_usage_owner_budgets SET reserved_micros=reserved_micros+$3,updated_at=now() WHERE owner_id=$1 AND period_start=$2",[ownerId,periodStart,amountMicros]);
     return Object.freeze({reservationId,status:"reserved",reservedMicros:amountMicros,idempotent:false});
    });
   },
   async settle({reservationId,actualMicros}){
    money(actualMicros,"actualMicros",{zero:true});
    return tx(pool,async c=>{
+    const peek=await c.query("SELECT owner_id,period_start FROM aitcc_ai_usage_reservations WHERE reservation_id=$1",[reservationId]);if(!peek.rows[0])return null;
+    await c.query("SELECT owner_id FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2 FOR UPDATE",[peek.rows[0].owner_id,peek.rows[0].period_start]);
     const q=await c.query("SELECT * FROM aitcc_ai_usage_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);const r=q.rows[0];if(!r)return null;
     if(r.status==="settled")return Object.freeze({status:"settled",actualMicros:Number(r.actual_micros),idempotent:true});
     if(r.status!=="reserved")throw new Error("Only a reserved usage record can be settled.");
     if(actualMicros>Number(r.reserved_micros))throw new Error("Actual usage cannot exceed the reserved cost ceiling.");
     await c.query("UPDATE aitcc_ai_usage_budgets SET reserved_micros=reserved_micros-$4,spent_micros=spent_micros+$5,updated_at=now() WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[r.owner_id,r.provider_id,r.period_start,Number(r.reserved_micros),actualMicros]);
+    await c.query("UPDATE aitcc_ai_usage_owner_budgets SET reserved_micros=reserved_micros-$3,spent_micros=spent_micros+$4,updated_at=now() WHERE owner_id=$1 AND period_start=$2",[r.owner_id,r.period_start,Number(r.reserved_micros),actualMicros]);
     await c.query("UPDATE aitcc_ai_usage_reservations SET status='settled',actual_micros=$2,updated_at=now() WHERE reservation_id=$1",[reservationId,actualMicros]);
     return Object.freeze({status:"settled",actualMicros,idempotent:false});
    });
   },
   async release({reservationId}){
    return tx(pool,async c=>{
+    const peek=await c.query("SELECT owner_id,period_start FROM aitcc_ai_usage_reservations WHERE reservation_id=$1",[reservationId]);if(!peek.rows[0])return false;
+    await c.query("SELECT owner_id FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2 FOR UPDATE",[peek.rows[0].owner_id,peek.rows[0].period_start]);
     const q=await c.query("SELECT * FROM aitcc_ai_usage_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);const r=q.rows[0];if(!r)return false;
     if(r.status==="released")return true;
     if(r.status!=="reserved")return false;
     await c.query("UPDATE aitcc_ai_usage_budgets SET reserved_micros=reserved_micros-$4,updated_at=now() WHERE owner_id=$1 AND provider_id=$2 AND period_start=$3",[r.owner_id,r.provider_id,r.period_start,Number(r.reserved_micros)]);
+    await c.query("UPDATE aitcc_ai_usage_owner_budgets SET reserved_micros=reserved_micros-$3,updated_at=now() WHERE owner_id=$1 AND period_start=$2",[r.owner_id,r.period_start,Number(r.reserved_micros)]);
     await c.query("UPDATE aitcc_ai_usage_reservations SET status='released',updated_at=now() WHERE reservation_id=$1",[reservationId]);
     return true;
    });

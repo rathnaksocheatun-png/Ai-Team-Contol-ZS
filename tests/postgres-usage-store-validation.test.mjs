@@ -28,7 +28,7 @@ test("usage store rejects invalid calendar dates and malformed owner scopes befo
   assert.equal(queries, 0);
 });
 
-test("usage reservations enforce a per-owner provider concurrency ceiling under the budget-row lock", async () => {
+test("usage reservations enforce an owner-wide concurrency ceiling under the budget-row lock", async () => {
   const statements = [];
   const pool = {
     async connect() {
@@ -36,11 +36,17 @@ test("usage reservations enforce a per-owner provider concurrency ceiling under 
         async query(sql, values = []) {
           statements.push({ sql, values });
           if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_owner_budgets")) {
+            return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
+          }
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_budgets")) {
             return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
           }
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_reservations")) return { rows: [] };
-          if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) return { rows: [{ active_count: 1 }] };
+          if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) {
+            assert.deepEqual(values, ["github:owner-a", "2026-12-01"]);
+            return { rows: [{ active_count: 1 }] };
+          }
           return { rows: [], rowCount: 1 };
         },
         release() {}
@@ -55,7 +61,7 @@ test("usage reservations enforce a per-owner provider concurrency ceiling under 
   });
   assert.equal(result, null);
   const activeQuery = statements.find(item => item.sql.startsWith("SELECT COUNT(*)::int AS active_count"));
-  assert.deepEqual(activeQuery.values, ["github:owner-a", "openai", "2026-12-01"]);
+  assert.deepEqual(activeQuery.values, ["github:owner-a", "2026-12-01"]);
   assert.equal(statements.some(item => item.sql.startsWith("INSERT INTO aitcc_ai_usage_reservations")), false);
 });
 
