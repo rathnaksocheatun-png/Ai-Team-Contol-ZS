@@ -45,6 +45,7 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
   const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL });
+  process.stdout.write("Planning worker connected to PostgreSQL; Staging queue polling is starting.\n");
   const queue = createPostgresPlanningQueue({ pool, leaseMs: 120_000, maxAttempts: 5 });
   const usageStore = createPostgresUsageStore({ pool });
   const credentialStore = createProviderCredentialStore({ pool });
