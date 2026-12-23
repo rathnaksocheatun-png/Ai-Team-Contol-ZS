@@ -2,7 +2,7 @@ name: Quality Check
 
 on:
   push:
-    branches: [feat/secure-backend-foundation]
+    branches: [feat/secure-backend-foundation, feat/budgeted-planning-worker]
   pull_request:
     branches: [main, feat/secure-backend-foundation]
   workflow_dispatch:
