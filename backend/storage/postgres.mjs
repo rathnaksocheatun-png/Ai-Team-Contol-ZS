@@ -81,6 +81,27 @@ export async function ensurePostgresSchema(pool) {
     spent_micros bigint NOT NULL DEFAULT 0 CHECK (spent_micros >= 0),
     updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (owner_id, provider_id, period_start)
   )`);
+  // Keep runtime provisioning aligned with migration 001: every provider shares one
+  // owner/month ceiling, and historical provider totals are backfilled without loss.
+  await pool.query(`CREATE TABLE IF NOT EXISTS aitcc_ai_usage_owner_budgets (
+    owner_id text NOT NULL, period_start date NOT NULL,
+    budget_micros bigint NOT NULL CHECK (budget_micros >= 0),
+    reserved_micros bigint NOT NULL DEFAULT 0 CHECK (reserved_micros >= 0),
+    spent_micros bigint NOT NULL DEFAULT 0 CHECK (spent_micros >= 0),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (owner_id, period_start)
+  )`);
+  await pool.query(`
+    INSERT INTO aitcc_ai_usage_owner_budgets (owner_id,period_start,budget_micros,reserved_micros,spent_micros)
+    SELECT owner_id,period_start,MIN(budget_micros),SUM(reserved_micros),SUM(spent_micros)
+    FROM aitcc_ai_usage_budgets
+    GROUP BY owner_id,period_start
+    ON CONFLICT (owner_id,period_start) DO UPDATE SET
+      budget_micros=LEAST(aitcc_ai_usage_owner_budgets.budget_micros,EXCLUDED.budget_micros),
+      reserved_micros=GREATEST(aitcc_ai_usage_owner_budgets.reserved_micros,EXCLUDED.reserved_micros),
+      spent_micros=GREATEST(aitcc_ai_usage_owner_budgets.spent_micros,EXCLUDED.spent_micros),
+      updated_at=now()
+  `);
   await pool.query(`CREATE TABLE IF NOT EXISTS aitcc_ai_usage_reservations (
     reservation_id uuid PRIMARY KEY, owner_id text NOT NULL, provider_id text NOT NULL,
     period_start date NOT NULL, reserved_micros bigint NOT NULL CHECK (reserved_micros > 0),
