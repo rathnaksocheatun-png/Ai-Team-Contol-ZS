@@ -99,6 +99,43 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     assert.equal((await usage.settle({ reservationId, actualMicros: 180_000 })).status, "settled");
     assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).spentMicros, 180_000);
 
+    // The $1 ceiling is shared across providers, not reset per provider.
+    const crossProviderOwner = "integration:cross-provider:" + randomUUID();
+    const firstProvider = await usage.reserve({
+      ownerId: crossProviderOwner, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 600_000, reservationId: randomUUID()
+    });
+    assert.equal(firstProvider.status, "reserved");
+    assert.equal(await usage.reserve({
+      ownerId: crossProviderOwner, providerId: "anthropic", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 400_001, reservationId: randomUUID()
+    }), null);
+    assert.equal((await usage.reserve({
+      ownerId: crossProviderOwner, providerId: "anthropic", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 400_000, reservationId: randomUUID()
+    })).status, "reserved");
+
+    // Concurrent reservations across providers must never exceed the aggregate ceiling.
+    const concurrentOwner = "integration:concurrent-budget:" + randomUUID();
+    const attempts = await Promise.all(Array.from({ length: 10 }, (_, index) => usage.reserve({
+      ownerId: concurrentOwner,
+      providerId: ["openai", "anthropic", "google", "deepseek", "xai"][index % 5],
+      periodStart: "2026-12-01",
+      budgetMicros: 1_000_000,
+      amountMicros: 150_000,
+      reservationId: randomUUID(),
+      maxConcurrent: 20
+    })));
+    assert.equal(attempts.filter(Boolean).length, 6);
+    const aggregate = await pool.query(
+      "SELECT reserved_micros,spent_micros FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start=$2",
+      [concurrentOwner, "2026-12-01"]
+    );
+    assert.equal(Number(aggregate.rows[0].reserved_micros) + Number(aggregate.rows[0].spent_micros), 900_000);
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id IN ($1,$2)", [crossProviderOwner, concurrentOwner]);
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id IN ($1,$2)", [crossProviderOwner, concurrentOwner]);
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id IN ($1,$2)", [crossProviderOwner, concurrentOwner]);
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
