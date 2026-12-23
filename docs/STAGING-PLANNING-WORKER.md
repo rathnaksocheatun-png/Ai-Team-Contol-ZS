@@ -9,7 +9,7 @@ The planning worker is a separate Railway service. It is deliberately not starte
 - `AI_PROVIDER_PRICING_JSON` must contain the exact model identifier and trusted integer micro-USD-per-million-token rates for every enabled provider. Missing or mismatched pricing fails closed.
 - Provider credentials are read from the owner's encrypted database records. Do not put provider API keys in source control or this worker's environment.
 - The worker reserves the maximum estimated cost before each provider request. Failed requests are conservatively settled at the reserved maximum. Successful requests are settled using returned token usage; missing or over-ceiling usage is not treated as a free call.
-- Provider fallback follows `AI_PLANNER_PROVIDER_ORDER`. Each provider has a separate per-user monthly budget record.
+- Provider fallback follows `AI_PLANNER_PROVIDER_ORDER`. Reservations are serialized by owner and month against one aggregate per-user monthly budget shared across all providers; provider-level rows are retained for accounting and reporting.
 - The worker only creates a plan for explicit user review. It does not execute code, write to GitHub, merge pull requests, or deploy.
 
 ## Railway Staging service
@@ -26,7 +26,7 @@ Set these variables only in the Staging worker service:
 
 - `AI_PLANNING_WORKER_ENABLED=true`
 - `AI_PLANNING_WORKER_ENVIRONMENT=staging` — a second explicit guard; the worker refuses to start without this exact value.
-- `AI_MONTHLY_BUDGET_MICROS` — a positive integer. One USD equals 1,000,000 micro-USD. This is a per-user, per-provider monthly ceiling, not a combined ceiling across providers.
+- `AI_MONTHLY_BUDGET_MICROS` — a positive integer. One USD equals 1,000,000 micro-USD. This is the aggregate per-user monthly ceiling shared across OpenAI, Anthropic, Google, DeepSeek and xAI. The PostgreSQL owner-budget row is locked transactionally before every reservation, so concurrent provider requests cannot reserve beyond the shared cap. Existing provider-level accounting rows remain in place.
 - `AI_PROVIDER_PRICING_JSON` — JSON object with exact provider model IDs and verified rates. Example shape (replace all placeholders with verified values):
 
 ```json
@@ -51,8 +51,9 @@ The web service must have the matching `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_UR
 
 1. Confirm the worker is connected to the Staging branch and Staging database.
 2. Verify provider model identifiers and pricing independently.
-3. Start with a deliberately small positive budget and one provider.
+3. Start with `AI_MONTHLY_BUDGET_MICROS=1000000` (USD $1 maximum aggregate monthly reservation/spend per owner) and one provider.
 4. Add a test user-owned provider key through the app; never paste keys into GitHub or chat.
 5. Confirm a queued task becomes `awaiting_approval` and displays the version-bound plan.
 6. Confirm no GitHub branch, commit, pull request, merge, or deployment is created by planning.
-7. Keep Production worker disabled until Staging end-to-end checks are complete.
+7. Verify that attempts through a second provider are denied once the same owner's aggregate reserved + spent total reaches $1.
+8. Keep Production worker disabled until Staging end-to-end checks are complete.
