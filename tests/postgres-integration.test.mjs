@@ -103,16 +103,16 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     const crossProviderOwner = "integration:cross-provider:" + randomUUID();
     const firstProvider = await usage.reserve({
       ownerId: crossProviderOwner, providerId: "openai", periodStart: "2026-12-01",
-      budgetMicros: 1_000_000, amountMicros: 600_000, reservationId: randomUUID()
+      budgetMicros: 1_000_000, amountMicros: 600_000, reservationId: randomUUID(), maxConcurrent: 3
     });
     assert.equal(firstProvider.status, "reserved");
     assert.equal(await usage.reserve({
       ownerId: crossProviderOwner, providerId: "anthropic", periodStart: "2026-12-01",
-      budgetMicros: 1_000_000, amountMicros: 400_001, reservationId: randomUUID()
+      budgetMicros: 1_000_000, amountMicros: 400_001, reservationId: randomUUID(), maxConcurrent: 3
     }), null);
     assert.equal((await usage.reserve({
       ownerId: crossProviderOwner, providerId: "anthropic", periodStart: "2026-12-01",
-      budgetMicros: 1_000_000, amountMicros: 400_000, reservationId: randomUUID()
+      budgetMicros: 1_000_000, amountMicros: 400_000, reservationId: randomUUID(), maxConcurrent: 3
     })).status, "reserved");
 
     // Concurrent reservations across providers must never exceed the aggregate ceiling.
