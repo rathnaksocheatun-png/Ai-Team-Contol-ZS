@@ -99,6 +99,27 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     assert.equal((await usage.settle({ reservationId, actualMicros: 180_000 })).status, "settled");
     assert.equal((await usage.summary({ ownerId, providerId: "openai", periodStart: "2026-12-01" })).spentMicros, 180_000);
 
+    // Releasing a reservation returns the reserved amount without recording spend.
+    const releaseReservationId = randomUUID();
+    const releaseReservation = await usage.reserve({
+      ownerId, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 100_000,
+      reservationId: releaseReservationId
+    });
+    assert.equal(releaseReservation.status, "reserved");
+    assert.equal(await usage.release({ reservationId: releaseReservationId }), true);
+    assert.equal(await usage.release({ reservationId: releaseReservationId }), true);
+    assert.equal((await usage.summary({
+      ownerId, providerId: "openai", periodStart: "2026-12-01"
+    })).reservedMicros, 0);
+    assert.equal((await usage.summary({
+      ownerId, providerId: "openai", periodStart: "2026-12-01"
+    })).spentMicros, 180_000);
+    await assert.rejects(
+      usage.settle({ reservationId: releaseReservationId, actualMicros: 1 }),
+      /Only a reserved usage record can be settled/
+    );
+
     // The $1 ceiling is shared across providers, not reset per provider.
     const crossProviderOwner = "integration:cross-provider:" + randomUUID();
     const firstProvider = await usage.reserve({
@@ -151,6 +172,9 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     );
   } finally {
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id = $1", [ownerId]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.end();
   }
 });
