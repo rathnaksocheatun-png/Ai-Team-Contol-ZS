@@ -43,10 +43,18 @@ export function parseProviderPricingConfig(input) {
   return Object.freeze(result);
 }
 
-export function parseMonthlyBudgetMicros(input) {
+export const MAX_MONTHLY_BUDGET_MICROS = 1_000_000;
+
+export function parseMonthlyBudgetMicros(input, { maxMicros = MAX_MONTHLY_BUDGET_MICROS } = {}) {
   const value = typeof input === "string" && /^\d+$/.test(input) ? Number(input) : input;
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new TypeError("AI_MONTHLY_BUDGET_MICROS must be a non-negative integer.");
+  }
+  if (!Number.isSafeInteger(maxMicros) || maxMicros < 0 || maxMicros > MAX_MONTHLY_BUDGET_MICROS) {
+    throw new TypeError("maxMicros cannot exceed the $1.00 monthly aggregate budget ceiling.");
+  }
+  if (value > maxMicros) {
+    throw new RangeError("AI_MONTHLY_BUDGET_MICROS cannot exceed the $1.00 (1000000 micro-USD) monthly aggregate ceiling.");
   }
   return value;
 }

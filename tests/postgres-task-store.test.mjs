@@ -36,24 +36,25 @@ function createFakePool() {
       return { rows: [clone(row)], rowCount: 1 };
     }
     if (sql.includes("UPDATE aitcc_tasks SET status = 'awaiting_approval'")) {
-      const [plan, digest, version, owner, id, oldVersion] = params;
+      const [plan, digest, version, owner, id, oldVersion, expiresAt] = params;
       const row = tasks.get(id);
       if (!row || row.owner_id !== owner || row.status !== "planning" || row.task_version !== oldVersion) return { rows: [], rowCount: 0 };
-      row.status = "awaiting_approval"; row.plan = JSON.parse(plan); row.approval_digest = digest; row.task_version = version; row.updated_at = new Date();
+      row.status = "awaiting_approval"; row.plan = JSON.parse(plan); row.approval_digest = digest; row.approval_expires_at = expiresAt ? new Date(expiresAt) : null; row.worker_lease_token = null; row.worker_lease_expires_at = null; row.task_version = version; row.updated_at = new Date();
       return { rows: [clone(row)], rowCount: 1 };
     }
     if (sql.includes("UPDATE aitcc_tasks SET status = 'cancelled'")) {
       const [owner, id, version, expectedStatus] = params;
       const row = tasks.get(id);
       if (!row || row.owner_id !== owner || row.task_version !== version || row.status !== expectedStatus) return { rows: [], rowCount: 0 };
-      row.status = "cancelled"; row.task_version += 1; row.updated_at = new Date();
+      row.status = "cancelled"; row.worker_lease_token = null; row.worker_lease_expires_at = null; row.approval_expires_at = null; row.task_version += 1; row.updated_at = new Date();
       return { rows: [clone(row)], rowCount: 1 };
     }
     if (sql.includes("UPDATE aitcc_tasks SET status = 'approved'")) {
-      const [owner, id, version, digest] = params;
+      const [owner, id, version, digest, nowIso] = params;
       const row = tasks.get(id);
       if (!row || row.owner_id !== owner || row.status !== "awaiting_approval" || row.task_version !== version || row.approval_digest !== digest) return { rows: [], rowCount: 0 };
-      row.status = "approved"; row.task_version += 1; row.updated_at = new Date();
+      if (row.approval_expires_at && row.approval_expires_at.getTime() <= Date.parse(nowIso)) return { rows: [], rowCount: 0 };
+      row.status = "approved"; row.approval_expires_at = null; row.task_version += 1; row.updated_at = new Date();
       return { rows: [clone(row)], rowCount: 1 };
     }
     if (sql.includes("INSERT INTO aitcc_task_audit_events")) {
@@ -187,4 +188,54 @@ test("rejects malformed task data and requires transactional PostgreSQL pool", a
   await assert.rejects(store.create(validTask({ githubAccountId: "not-a-number" })), /GitHub account ID/);
   await assert.rejects(store.create(validTask({ repository: "../secret" })), /owner\/repository/);
   await assert.rejects(store.create(validTask({ idempotencyKey: "bad" })), /UUID/);
+});
+
+test("enforces approval expiry boundaries, one-time replay protection, and stale version rejection", async () => {
+  let current = new Date("2026-12-24T00:00:00Z");
+  const pool = createFakePool();
+  const store = createPostgresTaskStore({ pool, now: () => current, approvalTtlMs: 60_000 });
+  const created = await store.create(validTask());
+  await store.transition({ ownerId: "user-1", taskId: created.id, nextStatus: "planning" });
+  const pending = await store.setPlanForApproval({
+    ownerId: "user-1",
+    taskId: created.id,
+    plan: { steps: ["step 1"], files: ["a.js"] }
+  });
+  assert.ok(pending.approvalExpiresAt instanceof Date);
+
+  // Stale version fails
+  await assert.rejects(store.approve({
+    ownerId: "user-1", taskId: created.id, taskVersion: pending.taskVersion - 1, suppliedDigest: pending.approvalDigest
+  }), /does not match/);
+
+  // Exact expiry boundary fails closed
+  current = new Date(pending.approvalExpiresAt.getTime());
+  await assert.rejects(store.approve({
+    ownerId: "user-1", taskId: created.id, taskVersion: pending.taskVersion, suppliedDigest: pending.approvalDigest
+  }), /expired/);
+
+  // 1 ms before expiry succeeds once; replay fails
+  current = new Date(pending.approvalExpiresAt.getTime() - 1);
+  const approved = await store.approve({
+    ownerId: "user-1", taskId: created.id, taskVersion: pending.taskVersion, suppliedDigest: pending.approvalDigest
+  });
+  assert.equal(approved.status, "approved");
+  await assert.rejects(store.approve({
+    ownerId: "user-1", taskId: created.id, taskVersion: pending.taskVersion, suppliedDigest: pending.approvalDigest
+  }), /does not match/);
+});
+
+test("cancel clears active worker lease fields and approval expiry", async () => {
+  const pool = createFakePool();
+  const store = createPostgresTaskStore({ pool });
+  const created = await store.create(validTask());
+  const row = pool.tasks.get(created.id);
+  row.status = "planning";
+  row.worker_lease_token = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  row.worker_lease_expires_at = new Date(Date.now() + 60_000);
+  const cancelled = await store.cancel({ ownerId: "user-1", taskId: created.id });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(row.worker_lease_token, null);
+  assert.equal(row.worker_lease_expires_at, null);
+  assert.equal(row.approval_expires_at, null);
 });

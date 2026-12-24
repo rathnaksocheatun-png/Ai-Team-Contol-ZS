@@ -53,4 +53,4 @@ const expected = ["openai", "anthropic", "google", "deepseek", "xai"];
 if (expected.some(id => !providers.some(provider => provider.id === id && provider.chatEnabled === false))) {
   throw new Error("Provider catalog is incomplete or unexpectedly enables execution.");
 }
-process.stdout.write("Staging smoke passed: PostgreSQL, GitHub OAuth/PKCE start, provider catalog, and execution-off safety gate.\\n");
+process.stdout.write("Staging smoke passed: PostgreSQL, GitHub OAuth/PKCE start, provider catalog, and execution-off safety gate.\n");

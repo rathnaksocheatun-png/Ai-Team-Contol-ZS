@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/;
 
 function assertNamespace(namespace) {
@@ -107,10 +109,12 @@ export async function ensurePostgresSchema(pool) {
       spent_micros=GREATEST(aitcc_ai_usage_owner_budgets.spent_micros,EXCLUDED.spent_micros),
       updated_at=now()`);
   await pool.query("CREATE INDEX IF NOT EXISTS aitcc_ai_usage_owner_period_idx ON aitcc_ai_usage_reservations (owner_id, period_start DESC)");
+  await pool.query("CREATE INDEX IF NOT EXISTS aitcc_ai_usage_reservations_owner_active_idx ON aitcc_ai_usage_reservations (owner_id, period_start) WHERE status = 'reserved'");
 
   await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_token uuid");
   await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_expires_at timestamptz");
   await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS planning_attempts integer NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS approval_expires_at timestamptz");
   // A task's ID is globally unique, but the composite key makes owner binding
   // enforceable by PostgreSQL for every dependent audit row as well.
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS aitcc_tasks_id_owner_uidx ON aitcc_tasks (id, owner_id)");
@@ -204,23 +208,55 @@ export function createPostgresStorage({ pool, namespace }) {
   });
 }
 
+export function resolvePostgresSslConfig(env = process.env) {
+  if (env.DATABASE_SSL_REJECT_UNAUTHORIZED === "false") {
+    throw new Error(
+      "Disabling PostgreSQL TLS certificate verification (DATABASE_SSL_REJECT_UNAUTHORIZED=false) is not allowed. " +
+      "Configure the trusted CA bundle via DATABASE_SSL_CA, DATABASE_SSL_CA_FILE, or NODE_EXTRA_CA_CERTS."
+    );
+  }
+  if (env.DATABASE_SSL === "disable") {
+    if (env.NODE_ENV === "production" || env.AI_PLANNING_WORKER_ENVIRONMENT === "staging") {
+      throw new Error("DATABASE_SSL=disable is not allowed in staging or production.");
+    }
+    return false;
+  }
+  const inlineCa = typeof env.DATABASE_SSL_CA === "string" && env.DATABASE_SSL_CA.trim()
+    ? env.DATABASE_SSL_CA.replace(/\\n/g, "\n").trim()
+    : null;
+  const caFile = typeof env.DATABASE_SSL_CA_FILE === "string" && env.DATABASE_SSL_CA_FILE.trim()
+    ? env.DATABASE_SSL_CA_FILE.trim()
+    : null;
+  if (inlineCa && caFile) {
+    throw new Error("Specify only one of DATABASE_SSL_CA or DATABASE_SSL_CA_FILE.");
+  }
+  let ca;
+  if (inlineCa) {
+    ca = inlineCa;
+  } else if (caFile) {
+    ca = readFileSync(caFile, "utf8").trim();
+  }
+  if (ca !== undefined && (!ca.includes("-----BEGIN CERTIFICATE-----") || !ca.includes("-----END CERTIFICATE-----"))) {
+    throw new Error("Configured PostgreSQL CA bundle must contain at least one PEM certificate.");
+  }
+  return ca ? Object.freeze({ rejectUnauthorized: true, ca }) : Object.freeze({ rejectUnauthorized: true });
+}
+
 export async function createConfiguredPostgresPool({
   connectionString = process.env.DATABASE_URL,
-  sslRejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false"
+  env = process.env
 } = {}) {
   if (typeof connectionString !== "string" || !connectionString.trim()) {
     throw new Error("DATABASE_URL is required for persistent storage.");
   }
-  if (typeof sslRejectUnauthorized !== "boolean") {
-    throw new TypeError("sslRejectUnauthorized must be a boolean.");
-  }
+  const ssl = resolvePostgresSslConfig(env);
   const { Pool } = await import("pg");
   const pool = new Pool({
     connectionString,
     max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: process.env.DATABASE_SSL === "disable" ? false : { rejectUnauthorized: sslRejectUnauthorized }
+    ssl
   });
   await pool.query("SELECT 1");
   return pool;

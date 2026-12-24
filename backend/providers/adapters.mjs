@@ -12,7 +12,7 @@ const CONFIG = Object.freeze({
 
 function validateInput({ providerId, apiKey, model, prompt }) {
   if (!CONFIG[providerId]) throw new TypeError("Unsupported AI provider.");
-  if (typeof apiKey !== "string" || apiKey.trim().length < 8 || apiKey.length > 4096) {
+  if (typeof apiKey !== "string" || apiKey.trim().length < 8 || apiKey.length > 4096 || /[\s\u0000-\u001f\u007f]/.test(apiKey)) {
     throw new TypeError("A valid provider API key is required.");
   }
   if (typeof model !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(model)) {
@@ -76,6 +76,11 @@ function extractUsage(providerId, data) {
   if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
       !Number.isSafeInteger(outputTokens) || outputTokens < 0 ||
       !Number.isSafeInteger(inputTokens + outputTokens)) return null;
+  // Fail closed to conservative max-cost settlement when provider reports unattributed tokens (e.g., Gemini thinking tokens).
+  if (providerId === "google" && raw.totalTokenCount !== undefined) {
+    if (!Number.isSafeInteger(raw.totalTokenCount) || raw.totalTokenCount < 0) return null;
+    if (raw.totalTokenCount > inputTokens + outputTokens) return null;
+  }
   return Object.freeze({ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens });
 }
 
@@ -129,6 +134,7 @@ export async function callAIProvider({ providerId, apiKey, model, prompt, fetchI
     method: "POST",
     headers,
     body: JSON.stringify(body),
+    redirect: "error",
     signal: AbortSignal.timeout(timeoutMs)
   });
   if (!response.ok) {

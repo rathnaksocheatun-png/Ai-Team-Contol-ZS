@@ -64,3 +64,15 @@ test("encrypts GitHub OAuth tokens with a dedicated identity context", () => {
     ...githubContext, credentialId: "account:99:access", key, envelope
   }), /Unable to decrypt/);
 });
+test("rotates encrypted provider secret envelopes to a new key with identical AAD context", async () => {
+  const { rotateProviderSecretEnvelope } = await import("../backend/security/provider-secret-envelope.mjs");
+  const oldKey = randomBytes(32);
+  const newKey = randomBytes(32);
+  const original = encryptProviderSecret({ ...context, key: oldKey, secret: "rotatable-test-secret" });
+  const rotated = rotateProviderSecretEnvelope({ ...context, envelope: original, oldKey, newKey });
+  assert.notEqual(rotated.iv, original.iv);
+  assert.notEqual(rotated.ciphertext, original.ciphertext);
+  assert.equal(decryptProviderSecret({ ...context, key: newKey, envelope: rotated }), "rotatable-test-secret");
+  assert.throws(() => decryptProviderSecret({ ...context, key: oldKey, envelope: rotated }), /Unable to decrypt/);
+  assert.throws(() => rotateProviderSecretEnvelope({ ...context, ownerId: "other", envelope: original, oldKey, newKey }), /Unable to decrypt/);
+});

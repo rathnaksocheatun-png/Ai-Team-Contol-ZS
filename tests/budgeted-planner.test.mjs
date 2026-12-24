@@ -116,5 +116,40 @@ test("planner rejects zero budget and unsafe provider order at construction", ()
     usageStore: usageStore(), pricing, providerOrder: ["openai"], monthlyBudgetMicros: 0
   };
   assert.throws(() => createBudgetedPlanner(base), /positive explicit monthly provider budget/);
+  assert.throws(() => createBudgetedPlanner({ ...base, monthlyBudgetMicros: 1_000_001 }), /cannot exceed the \$1\.00/);
   assert.throws(() => createBudgetedPlanner({ ...base, monthlyBudgetMicros: 100, providerOrder: ["openai", "openai"] }), /unique, explicit provider order/);
+});
+
+test("planner uses deterministic UTC month boundaries and releases invalid reservations", async () => {
+  const seenPeriods = [];
+  const store = {
+    async reserve(input) {
+      seenPeriods.push(input.periodStart);
+      return { status: "reserved", reservedMicros: input.amountMicros };
+    },
+    async settle() { return { status: "settled" }; }
+  };
+  const makePlanner = isoDate => createBudgetedPlanner({
+    credentialStore: { get: async () => credential(task.ownerId, "openai") },
+    encryptionKey: key, usageStore: store, pricing, providerOrder: ["openai"],
+    monthlyBudgetMicros: 100_000, now: () => new Date(isoDate),
+    fetchImpl: async () => response({ output_text: planText, usage: { input_tokens: 1, output_tokens: 1 } })
+  });
+  await makePlanner("2026-12-31T23:59:59Z")(task);
+  await makePlanner("2027-01-01T00:00:00Z")(task);
+  assert.deepEqual(seenPeriods, ["2026-12-01", "2027-01-01"]);
+
+  const released = [];
+  const badStore = {
+    async reserve() { return { status: "reserved", reservedMicros: 1 }; },
+    async settle() { throw new Error("must not settle"); },
+    async release(input) { released.push(input.reservationId); return true; }
+  };
+  const badPlanner = createBudgetedPlanner({
+    credentialStore: { get: async () => credential(task.ownerId, "openai") },
+    encryptionKey: key, usageStore: badStore, pricing, providerOrder: ["openai"],
+    monthlyBudgetMicros: 100_000, fetchImpl: async () => { throw new Error("must not fetch"); }
+  });
+  await assert.rejects(badPlanner(task), /could not be verified/);
+  assert.equal(released.length, 1);
 });

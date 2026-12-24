@@ -42,7 +42,7 @@ test("usage reservations enforce an owner-wide concurrency ceiling under the bud
           if (sql.startsWith("SELECT * FROM aitcc_ai_usage_budgets")) {
             return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
           }
-          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_reservations")) return { rows: [] };
+          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_reservations") || sql.startsWith("SELECT reservation_id")) return { rows: [] };
           if (sql.startsWith("SELECT COUNT(*)::int AS active_count")) {
             assert.deepEqual(values, ["github:owner-a", "2026-12-01"]);
             return { rows: [{ active_count: 1 }] };
@@ -65,12 +65,62 @@ test("usage reservations enforce an owner-wide concurrency ceiling under the bud
   assert.equal(statements.some(item => item.sql.startsWith("INSERT INTO aitcc_ai_usage_reservations")), false);
 });
 
-test("usage reservation concurrency ceiling is validated before database access", async () => {
+test("usage reservation concurrency ceiling and $1.00 cap are validated before database access", async () => {
   let connections = 0;
   const store = createPostgresUsageStore({ pool: { async connect() { connections++; throw new Error("unexpected"); } } });
   await assert.rejects(store.reserve({
     ownerId: "github:owner-a", providerId: "openai", periodStart: "2026-12-01",
     budgetMicros: 1_000_000, amountMicros: 100_000, maxConcurrent: 0
   }), /maxConcurrent must be an integer/);
+  await assert.rejects(store.reserve({
+    ownerId: "github:owner-a", providerId: "openai", periodStart: "2026-12-01",
+    budgetMicros: 1_000_001, amountMicros: 100_000
+  }), /cannot exceed the \$1\.00/);
+  await assert.rejects(store.ownerSummary({ ownerId: " ", periodStart: "2026-12-01" }), /ownerId is required/);
   assert.equal(connections, 0);
+});
+
+test("usage reserve idempotency matches PostgreSQL Date period_start values", async () => {
+  const pool = {
+    async connect() {
+      return {
+        async query(sql) {
+          if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_owner_budgets")) {
+            return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
+          }
+          if (sql.startsWith("SELECT * FROM aitcc_ai_usage_budgets")) {
+            return { rows: [{ budget_micros: "1000000", reserved_micros: "100000", spent_micros: "0" }] };
+          }
+          if (sql.startsWith("SELECT reservation_id")) {
+            return {
+              rows: [{
+                reservation_id: "123e4567-e89b-42d3-a456-426614174000",
+                owner_id: "github:owner-a",
+                provider_id: "openai",
+                period_start: new Date(2026, 11, 1),
+                reserved_micros: "100000",
+                actual_micros: null,
+                status: "reserved"
+              }]
+            };
+          }
+          return { rows: [], rowCount: 1 };
+        },
+        release() {}
+      };
+    }
+  };
+  const store = createPostgresUsageStore({ pool });
+  const retry = await store.reserve({
+    ownerId: "github:owner-a", providerId: "openai", periodStart: "2026-12-01",
+    budgetMicros: 1_000_000, amountMicros: 100_000,
+    reservationId: "123e4567-e89b-42d3-a456-426614174000"
+  });
+  assert.deepEqual(retry, {
+    reservationId: "123e4567-e89b-42d3-a456-426614174000",
+    status: "reserved",
+    reservedMicros: 100_000,
+    idempotent: true
+  });
 });

@@ -37,6 +37,9 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   if (env.AI_PLANNING_WORKER_ENABLED !== "true") {
     throw new Error("Planning worker is disabled. Set AI_PLANNING_WORKER_ENABLED=true only on a dedicated Staging worker service.");
   }
+  if (env.NODE_ENV === "production") {
+    throw new Error("Planning worker refuses to run when NODE_ENV=production.");
+  }
   if (env.AI_PLANNING_WORKER_ENVIRONMENT !== "staging") {
     throw new Error("Planning worker can run only when AI_PLANNING_WORKER_ENVIRONMENT=staging.");
   }
@@ -53,13 +56,9 @@ export async function startPlanningWorker({ env = process.env, onError = () => {
   const providerOrder = parseProviderOrder(env.AI_PLANNER_PROVIDER_ORDER);
   const maxConcurrentProviderCalls = parseMaxConcurrentProviderCalls(env.AI_MAX_CONCURRENT_PROVIDER_CALLS_PER_USER);
   const encryptionKey = parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY);
-  const pool = await createConfiguredPostgresPool({
-    connectionString: env.DATABASE_URL,
-    // Railway's default Postgres certificate is self-signed. Limit this opt-in
-    // to the dedicated worker; private Railway traffic remains WireGuard-encrypted.
-    sslRejectUnauthorized: env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false"
-  });
-  const queue = createPostgresPlanningQueue({ pool, leaseMs: 120_000, maxAttempts: 5 });
+  const pool = await createConfiguredPostgresPool({ connectionString: env.DATABASE_URL, env });
+  process.stdout.write("Planning worker connected to PostgreSQL; Staging queue polling is starting.\n");
+  const queue = createPostgresPlanningQueue({ pool, leaseMs: 240_000, maxAttempts: 5 });
   const usageStore = createPostgresUsageStore({ pool });
   const credentialStore = createProviderCredentialStore({ pool });
   const planner = createBudgetedPlanner({

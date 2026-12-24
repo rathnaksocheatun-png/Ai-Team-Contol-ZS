@@ -15,3 +15,8 @@ test("worker releases failed planning claim for bounded retry",async()=>{
  const result=await runPlanningWorkerOnce({queue,planner:async()=>{throw Error("provider unavailable");}});
  assert.equal(result.status,"queued");assert.equal(released.reason,"planner_error");
 });
+test("worker still releases claim when onError callback throws",async()=>{
+ let released;const queue={async claimNext(){return{id:"t3",ownerId:"o3",leaseToken:"lease3"};},async savePlan(){throw Error("unused");},async releaseClaim(input){released=input;return{status:"queued"};}};
+ const result=await runPlanningWorkerOnce({queue,planner:async()=>{throw Error("boom");},onError:async()=>{throw Error("logger failed");}});
+ assert.equal(result.status,"queued");assert.equal(released.taskId,"t3");
+});

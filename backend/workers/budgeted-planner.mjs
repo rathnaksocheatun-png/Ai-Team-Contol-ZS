@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { decryptProviderSecret } from "../security/provider-secret-envelope.mjs";
 import { callAIProvider } from "../providers/adapters.mjs";
 import {
+  MAX_MONTHLY_BUDGET_MICROS,
   calculateProviderUsageCost,
   estimateMaximumProviderCost
 } from "../providers/cost-policy.mjs";
@@ -100,6 +101,9 @@ export function createBudgetedPlanner({
   if (!Number.isSafeInteger(monthlyBudgetMicros) || monthlyBudgetMicros < 1) {
     throw new TypeError("A positive explicit monthly provider budget is required; zero keeps execution disabled.");
   }
+  if (monthlyBudgetMicros > MAX_MONTHLY_BUDGET_MICROS) {
+    throw new RangeError("monthlyBudgetMicros cannot exceed the $1.00 (1000000 micro-USD) monthly aggregate ceiling.");
+  }
   if (!Number.isSafeInteger(maxConcurrentProviderCalls) || maxConcurrentProviderCalls < 1 || maxConcurrentProviderCalls > 20) {
     throw new TypeError("maxConcurrentProviderCalls must be an integer between 1 and 20.");
   }
@@ -151,6 +155,9 @@ export function createBudgetedPlanner({
         continue;
       }
       if (reservation.status !== "reserved" || reservation.reservedMicros !== reservedMicros) {
+        if (typeof usageStore.release === "function") {
+          await usageStore.release({ reservationId }).catch(() => {});
+        }
         throw new Error("Provider usage reservation could not be verified.");
       }
 
