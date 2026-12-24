@@ -1,6 +1,9 @@
--- AI Team Control Center runtime schema.
--- The backend applies equivalent CREATE TABLE statements on startup.
--- This file is provided for manual review and controlled database provisioning.
+-- AI Team Control Center PostgreSQL schema reference.
+-- The supported deployment migration entrypoint is `npm run migrate`, which
+-- invokes `ensurePostgresSchema()` from backend/storage/postgres.mjs.
+-- The backend web server does not apply schema DDL during normal startup.
+-- Keep this SQL reference aligned with the provisioning function and review
+-- changes before applying them to a database.
 
 CREATE TABLE IF NOT EXISTS aitcc_ephemeral_records (
   record_key text PRIMARY KEY,
