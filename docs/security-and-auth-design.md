@@ -1,6 +1,6 @@
 # Security and Authentication Design
 
-Status: security design baseline with a backend implementation in progress. PostgreSQL session/identity/credential/training stores and GitHub OAuth/PKCE routes exist, but live operation requires deployment configuration and integration review. AI provider adapters are implemented; provider execution remains disabled.
+Status: security design baseline with backend and Staging infrastructure implemented in part. PostgreSQL session/identity/credential/training stores, GitHub OAuth/PKCE routes, durable task/approval storage, and the dedicated budgeted planning-worker code exist. The Staging web, worker, and PostgreSQL services are deployed; the planning worker is intentionally disabled. AI provider adapters are implemented, but provider execution remains disabled pending verification of Staging pricing/budget values, operational audit controls, and end-to-end review.
 
 ## Protected assets
 
@@ -44,7 +44,7 @@ Status: security design baseline with a backend implementation in progress. Post
 - Bind each encrypted secret to owner ID, provider ID, and credential record ID using authenticated additional data.
 - Never return ciphertext, plaintext, key material, or raw provider error bodies to the browser.
 - Provide explicit delete/rotate operations and audit metadata without logging secret values.
-- Provider calls are deliberately disabled in the HTTP API until authorization, encryption, durable per-user/provider quotas, cost ceilings, concurrency controls, timeouts, and audit logging have passed review. Provider keys may be saved encrypted, but the chat route currently returns 503.
+- Provider calls are deliberately disabled in the HTTP chat API, which currently returns 503. A separate Staging planning worker implementation now reserves against a durable owner-level monthly budget shared across providers, applies a concurrent-reservation limit, and settles reservations using reported usage or the reserved ceiling on provider failure. The worker remains disabled in Railway. Verify actual Staging budget/pricing values, a separate security audit trail, and all end-to-end controls before authorizing any paid provider request.
 - Provider adapters use fixed HTTPS endpoints, validate model/prompt/key input, enforce a bounded request timeout, cap successful JSON responses at 1 MiB, and return sanitized provider errors. Provider execution remains disabled at the HTTP boundary until cost and audit gates are complete.
 
 
@@ -78,12 +78,12 @@ Status: security design baseline with a backend implementation in progress. Post
 Do not enable live authentication or provider calls until all of the following exist and are tested:
 
 1. Threat-model review and data-retention policy.
-2. Provisioned PostgreSQL with backups/TLS/least-privilege roles, plus deployment verification of atomic OAuth transaction consumption, session storage, GitHub token exchange, HTTP callback, and end-to-end CSRF enforcement/revocation tests.
+2. Provisioned PostgreSQL with verified TLS/least-privilege roles and tested backups/recovery, plus deployment verification of atomic OAuth transaction consumption, session storage, GitHub token exchange, HTTP callback, and end-to-end CSRF enforcement/revocation tests. Staging currently has no configured database backup schedule.
 3. GitHub App permissions reviewed against actual operations. Task queue creation requires repository visibility; write permission is checked again before any future branch/PR worker.
 4. Encrypted provider/GitHub secret storage with rotation, access isolation, owner-scoped reads, and delete tests. Provider keys are AES-256-GCM encrypted and scoped by owner/provider/credential; operational key rotation and audit records remain to be implemented.
 5. Durable task and approval storage with owner-consistency constraints.
 6. Worker isolation and network egress policy.
-7. Audit logging, per-provider quotas, spend caps, concurrency limits, and incident response. Shared request rate limits are implemented for OAuth starts, provider credential writes, and task submissions, but they do not replace provider spend controls.
+7. A reviewed security audit trail and incident response. Shared request rate limits are implemented for OAuth starts, provider credential writes, and task submissions. Durable owner-level aggregate monthly budget reservations, concurrency limits, provider usage settlement, and provider-level accounting are implemented in the Staging planning-worker code, but the worker is disabled and the effective deployed budget/pricing values still require independent verification.
 8. Automated integration and security tests.
 
 ## Open architecture decision
