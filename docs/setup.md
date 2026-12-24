@@ -1,6 +1,6 @@
 # Deployment setup guide
 
-The application code is prepared for PostgreSQL and GitHub App authentication, but the live environment is intentionally not configured or deployed by this change.
+The application has a deployed Staging web service, dedicated planning-worker service, and PostgreSQL database. The planning worker and live AI provider execution remain intentionally disabled. This guide describes setup and verification requirements; it does not authorize Production deployment.
 
 ## 1. Provision PostgreSQL
 
