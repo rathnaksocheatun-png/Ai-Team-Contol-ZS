@@ -50,7 +50,7 @@ Status: security design baseline with backend and Staging infrastructure impleme
 
 ## Task execution controls
 
-- A task is persisted as queued only after the signed-in owner explicitly selects a linked GitHub account and a repository with push permission. The queue is owner-scoped, idempotent, versioned, cancellable, and writes audit metadata. The storage layer supports guarded queued -> planning -> awaiting_approval -> approved transitions and plan-digest binding, but no planner or worker currently consumes queued tasks. The HTTP API currently exposes create/list/get/cancel only.
+- A task is persisted as queued only after the signed-in owner explicitly selects a linked GitHub account and a repository with push permission. The queue is owner-scoped, idempotent, versioned, cancellable, and writes audit metadata. The storage layer supports guarded queued -> planning -> awaiting_approval -> approved transitions and plan-digest binding. A separate budgeted planning worker can consume queued tasks and save a plan for explicit owner approval; it does not execute code, write to GitHub, merge pull requests, or deploy. The worker is intentionally disabled in Staging pending final configuration and security review.
 - Approval must be a server-verified record bound to the exact plan digest, repository, account, and task version. A changed plan invalidates approval.
 - Use idempotency keys and durable state transitions to prevent duplicate worker execution.
 - Cancellation must revoke the worker lease and prevent new side effects where possible.
