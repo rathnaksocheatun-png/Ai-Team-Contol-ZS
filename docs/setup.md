@@ -46,7 +46,7 @@ Set the result as `CREDENTIAL_ENCRYPTION_KEY` in the host's secret manager. Do n
 
 After HTTPS, PostgreSQL, GitHub App login and encryption are configured, sign in and use the provider controls in the dashboard to save API keys. They are encrypted before database storage.
 
-Provider execution is still disabled in this release. Do not assume saving a key triggers a provider call. Quotas, spend caps, concurrency limits and audit logging must be completed before enabling paid AI requests.
+Saving a provider key does not trigger a provider call. The dedicated Staging planning worker now has durable owner-level monthly budget reservations shared across providers, a concurrent-reservation limit, and settlement against reported usage (with conservative settlement on provider failure). The worker is intentionally disabled by default, and the HTTP chat route continues to return 503. Before any paid Staging test, independently verify the configured model IDs and pricing rates, the effective $1 aggregate monthly budget, owner-scoped credentials, and the Staging-only database/key configuration. Provider usage reservations are accounting records; they are not a substitute for a separately reviewed security audit trail. Do not enable provider execution or Production.
 
 ## 5. Verify without deploying
 
@@ -59,6 +59,7 @@ After configuration is reviewed, a maintainer can run the application in a stagi
 - Provider keys can be saved/removed without being returned to the browser.
 - Private training notes are visible only to their owner.
 - CI syntax checks and all tests pass.
+- The dedicated planning worker remains disabled unless a separately reviewed Staging-only test is explicitly authorized. See [Staging planning worker](STAGING-PLANNING-WORKER.md) for its guards and configuration.
 
 No merge, production deployment, or production credential creation is performed by this repository change.
 
