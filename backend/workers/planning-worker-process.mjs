@@ -35,7 +35,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function startPlanningWorker({ env = process.env, onError = () => {} } = {}) {
   if (env.AI_PLANNING_WORKER_ENABLED !== "true") {
-    throw new Error("Planning worker is disabled. Set AI_PLANNING_WORKER_ENABLED=true only on a dedicated Staging worker service.");
+    return Object.freeze({ disabled: true });
   }
   if (env.NODE_ENV === "production") {
     throw new Error("Planning worker refuses to run when NODE_ENV=production.");

@@ -2,7 +2,7 @@ name: Quality Check
 
 on:
   push:
-    branches: [feat/secure-backend-foundation, feat/budgeted-planning-worker, feat/reconciled-staging-hardening]
+    branches: [feat/secure-backend-foundation, feat/budgeted-planning-worker, feat/reconciled-staging-hardening, feat/staging-hardening-reconciled]
   pull_request:
     branches: [main, feat/secure-backend-foundation]
   workflow_dispatch:

@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startPlanningWorker } from "../backend/workers/planning-worker-process.mjs";
 
-test("planning worker is disabled unless explicitly enabled", async () => {
-  await assert.rejects(
-    startPlanningWorker({ env: { AI_PLANNING_WORKER_ENABLED: "false" } }),
-    /Planning worker is disabled/
+test("planning worker exits cleanly when disabled", async () => {
+  assert.deepEqual(
+    await startPlanningWorker({ env: { AI_PLANNING_WORKER_ENABLED: "false" } }),
+    { disabled: true }
   );
 });
 
