@@ -15,9 +15,10 @@ test("parses trusted model pricing and rejects unknown providers", () => {
   assert.throws(() => parseProviderPricingConfig("{bad json"), /valid JSON/);
 });
 
-test("monthly budget is zero by default only when explicitly configured as zero", () => {
+test("monthly budget enforces explicit zero default and $1.00 aggregate ceiling", () => {
   assert.equal(parseMonthlyBudgetMicros("0"), 0);
-  assert.equal(parseMonthlyBudgetMicros("1500000"), 1_500_000);
+  assert.equal(parseMonthlyBudgetMicros("1000000"), 1_000_000);
+  assert.throws(() => parseMonthlyBudgetMicros("1000001"), /cannot exceed the \$1\.00/);
   assert.throws(() => parseMonthlyBudgetMicros("-1"), /non-negative integer/);
   assert.throws(() => parseMonthlyBudgetMicros("1.5"), /non-negative integer/);
 });

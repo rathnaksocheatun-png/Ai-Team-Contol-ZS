@@ -74,6 +74,27 @@ CREATE TABLE IF NOT EXISTS aitcc_ai_usage_budgets (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (owner_id, provider_id, period_start)
 );
+-- Shared per-owner monthly ceiling across every AI provider.
+CREATE TABLE IF NOT EXISTS aitcc_ai_usage_owner_budgets (
+  owner_id text NOT NULL,
+  period_start date NOT NULL,
+  budget_micros bigint NOT NULL CHECK (budget_micros >= 0),
+  reserved_micros bigint NOT NULL DEFAULT 0 CHECK (reserved_micros >= 0),
+  spent_micros bigint NOT NULL DEFAULT 0 CHECK (spent_micros >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, period_start)
+);
+-- Preserve existing usage when upgrading from provider-only accounting.
+INSERT INTO aitcc_ai_usage_owner_budgets (owner_id,period_start,budget_micros,reserved_micros,spent_micros)
+SELECT owner_id,period_start,MIN(budget_micros),SUM(reserved_micros),SUM(spent_micros)
+FROM aitcc_ai_usage_budgets
+GROUP BY owner_id,period_start
+ON CONFLICT (owner_id,period_start) DO UPDATE SET
+  budget_micros=LEAST(aitcc_ai_usage_owner_budgets.budget_micros,EXCLUDED.budget_micros),
+  reserved_micros=GREATEST(aitcc_ai_usage_owner_budgets.reserved_micros,EXCLUDED.reserved_micros),
+  spent_micros=GREATEST(aitcc_ai_usage_owner_budgets.spent_micros,EXCLUDED.spent_micros),
+  updated_at=now();
+
 CREATE TABLE IF NOT EXISTS aitcc_ai_usage_reservations (
   reservation_id uuid PRIMARY KEY,
   owner_id text NOT NULL,
@@ -89,12 +110,25 @@ CREATE TABLE IF NOT EXISTS aitcc_ai_usage_reservations (
 );
 CREATE INDEX IF NOT EXISTS aitcc_ai_usage_owner_period_idx
   ON aitcc_ai_usage_reservations (owner_id, period_start DESC);
-
+CREATE INDEX IF NOT EXISTS aitcc_ai_usage_reservations_owner_active_idx
+  ON aitcc_ai_usage_reservations (owner_id, period_start)
+  WHERE status = 'reserved';
 
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_token uuid;
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS worker_lease_expires_at timestamptz;
 ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS planning_attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE aitcc_tasks ADD COLUMN IF NOT EXISTS approval_expires_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS aitcc_tasks_id_owner_uidx
+  ON aitcc_tasks (id, owner_id);
 
+CREATE TABLE IF NOT EXISTS aitcc_rate_limits (
+  scope_key text PRIMARY KEY,
+  window_started_at timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aitcc_rate_limits_expiry_idx
+  ON aitcc_rate_limits (expires_at);
 
 CREATE TABLE IF NOT EXISTS aitcc_task_audit_events (
   event_id uuid PRIMARY KEY,
@@ -106,3 +140,19 @@ CREATE TABLE IF NOT EXISTS aitcc_task_audit_events (
 );
 CREATE INDEX IF NOT EXISTS aitcc_task_audit_owner_created_idx
   ON aitcc_task_audit_events (owner_id, created_at DESC);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'aitcc_task_audit_owner_task_fk'
+      AND conrelid = 'aitcc_task_audit_events'::regclass
+  ) THEN
+    ALTER TABLE aitcc_task_audit_events
+      ADD CONSTRAINT aitcc_task_audit_owner_task_fk
+      FOREIGN KEY (task_id, owner_id)
+      REFERENCES aitcc_tasks (id, owner_id)
+      ON DELETE CASCADE;
+  END IF;
+END;
+$$;

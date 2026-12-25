@@ -320,10 +320,15 @@ export function createServer({ sessionService = null, githubOAuth = null, creden
       if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) { sendJson(response, 415, { error: "Content-Type must be application/json." }); return; }
       try {
         const body = await readJson(request);
-        const envelope = encryptProviderSecret({ secret: body.apiKey, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
+        const rawKey = body?.apiKey;
+        if (typeof rawKey !== "string" || rawKey.trim().length < 8 || rawKey.length > 4096 || /[\s\u0000-\u001f\u007f]/.test(rawKey)) {
+          sendJson(response, 400, { error: "Enter a valid provider API key (8 to 4096 characters, no whitespace or control characters)." });
+          return;
+        }
+        const envelope = encryptProviderSecret({ secret: rawKey, key: encryptionKey, ownerId: current.session.ownerId, providerId, credentialId: "default" });
         await credentialStore.upsert({ ownerId: current.session.ownerId, providerId, credentialId: "default", envelope });
         sendJson(response, 200, { saved: true, providerId });
-      } catch (error) { sendJson(response, 400, { error: error.message || "Unable to save provider credential." }); }
+      } catch (error) { sendJson(response, 400, { error: "Unable to save provider credential." }); }
       return;
     }
 

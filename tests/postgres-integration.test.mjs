@@ -172,6 +172,85 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
       { budget_micros: sharedCap, reserved_micros: 300_000, spent_micros: 0 }
     );
 
+    // Concurrent reservations across all 5 providers must never exceed the $1.00 aggregate ceiling.
+    const fiveProviderOwner = "integration-5prov:" + randomUUID();
+    const tenAttempts = await Promise.all(Array.from({ length: 10 }, (_, index) => usage.reserve({
+      ownerId: fiveProviderOwner,
+      providerId: ["openai", "anthropic", "google", "deepseek", "xai"][index % 5],
+      periodStart: "2026-12-01",
+      budgetMicros: 1_000_000,
+      amountMicros: 150_000,
+      reservationId: randomUUID(),
+      maxConcurrent: 20
+    })));
+    assert.equal(tenAttempts.filter(Boolean).length, 6);
+    assert.equal(tenAttempts.filter(value => value === null).length, 4);
+    const fiveProvSummary = await usage.ownerSummary({ ownerId: fiveProviderOwner, periodStart: "2026-12-01" });
+    assert.deepEqual(fiveProvSummary, { budgetMicros: 1_000_000, reservedMicros: 900_000, spentMicros: 0 });
+
+    // Idempotent retry on real PostgreSQL date column must not throw or double-charge.
+    const idempotentResId = randomUUID();
+    const firstRes = await usage.reserve({
+      ownerId: fiveProviderOwner, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 50_000, reservationId: idempotentResId, maxConcurrent: 20
+    });
+    assert.equal(firstRes.idempotent, false);
+    const retryRes = await usage.reserve({
+      ownerId: fiveProviderOwner, providerId: "openai", periodStart: "2026-12-01",
+      budgetMicros: 1_000_000, amountMicros: 50_000, reservationId: idempotentResId, maxConcurrent: 20
+    });
+    assert.equal(retryRes.idempotent, true);
+    assert.equal((await usage.ownerSummary({ ownerId: fiveProviderOwner, periodStart: "2026-12-01" })).reservedMicros, 950_000);
+    // Double settle and release-after-settle must be safe and not double-charge.
+    assert.deepEqual(await usage.settle({ reservationId: idempotentResId, actualMicros: 12_345 }), { status: "settled", actualMicros: 12_345, idempotent: false });
+    assert.deepEqual(await usage.settle({ reservationId: idempotentResId, actualMicros: 40_000 }), { status: "settled", actualMicros: 12_345, idempotent: true });
+    assert.equal(await usage.release({ reservationId: idempotentResId }), false);
+    assert.deepEqual(await usage.ownerSummary({ ownerId: fiveProviderOwner, periodStart: "2026-12-01" }), {
+      budgetMicros: 1_000_000, reservedMicros: 900_000, spentMicros: 12_345
+    });
+
+    // Cancellation race: cancelling an actively leased planning task prevents stale savePlan and releaseClaim.
+    const raceTask = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/cancel-race",
+      description: "Verify cancel during active planning lease.",
+      idempotencyKey: randomUUID()
+    });
+    const raceClaim = await queue.claimNext({ workerId: randomUUID() });
+    assert.equal(raceClaim.id, raceTask.id);
+    const raceCancelled = await store.cancel({ ownerId, taskId: raceTask.id });
+    assert.equal(raceCancelled.status, "cancelled");
+    assert.equal(await queue.savePlan({
+      ownerId, taskId: raceClaim.id, leaseToken: raceClaim.leaseToken,
+      plan: { summary: "Late plan after cancel", steps: ["should not save"] }
+    }), null);
+    assert.equal(await queue.releaseClaim({
+      ownerId, taskId: raceClaim.id, leaseToken: raceClaim.leaseToken
+    }), null);
+
+    // Exhausted expired planning lease transitions to failed on next claimNext sweep.
+    const exhaustedTask = await store.create({
+      ownerId,
+      githubAccountId: "123456",
+      githubLogin: "integration-user",
+      repository: "integration/exhausted",
+      description: "Verify exhausted lease transitions to failed.",
+      idempotencyKey: randomUUID()
+    });
+    await pool.query(
+      "UPDATE aitcc_tasks SET status='planning', planning_attempts=3, worker_lease_token=$2, worker_lease_expires_at=now() - interval '10 seconds' WHERE id=$1",
+      [exhaustedTask.id, randomUUID()]
+    );
+    assert.equal(await queue.claimNext({ workerId: randomUUID() }), null);
+    assert.equal((await store.get(ownerId, exhaustedTask.id)).status, "failed");
+
+    // Clean up fiveProviderOwner inside outer finally via pool below
+    await pool.query("DELETE FROM aitcc_ai_usage_reservations WHERE owner_id = $1", [fiveProviderOwner]);
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id = $1", [fiveProviderOwner]);
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id = $1", [fiveProviderOwner]);
+
     const auditCount = await pool.query(
       "SELECT count(*)::integer AS count FROM aitcc_task_audit_events WHERE owner_id = $1 AND task_id = $2",
       [ownerId, created.id]
@@ -192,4 +271,62 @@ test("real PostgreSQL enforces owner-scoped task lifecycle and audit integrity",
     await pool.query("DELETE FROM aitcc_tasks WHERE owner_id = $1", [ownerId]).catch(() => {});
     await pool.end();
   }
+});
+
+test("real PostgreSQL migration 001 backfills legacy per-provider usage into owner aggregate budgets", {
+  skip: !connectionString
+}, async () => {
+  const { readFile } = await import("node:fs/promises");
+  const pool = await createConfiguredPostgresPool({ connectionString });
+  const legacyOwner = "integration-legacy:" + randomUUID();
+  try {
+    await ensurePostgresSchema(pool);
+    await pool.query(
+      `INSERT INTO aitcc_ai_usage_budgets (owner_id, provider_id, period_start, budget_micros, reserved_micros, spent_micros)
+       VALUES ($1, 'openai', '2026-12-01', 1000000, 120000, 300000),
+              ($1, 'anthropic', '2026-12-01', 1000000, 80000, 200000)`,
+      [legacyOwner]
+    );
+    const sql = await readFile(new URL("../migrations/001_security_storage.sql", import.meta.url), "utf8");
+    await pool.query(sql);
+    const result = await pool.query(
+      "SELECT budget_micros, reserved_micros, spent_micros FROM aitcc_ai_usage_owner_budgets WHERE owner_id=$1 AND period_start='2026-12-01'",
+      [legacyOwner]
+    );
+    assert.deepEqual(
+      {
+        budget_micros: Number(result.rows[0].budget_micros),
+        reserved_micros: Number(result.rows[0].reserved_micros),
+        spent_micros: Number(result.rows[0].spent_micros)
+      },
+      { budget_micros: 1_000_000, reserved_micros: 200_000, spent_micros: 500_000 }
+    );
+  } finally {
+    await pool.query("DELETE FROM aitcc_ai_usage_owner_budgets WHERE owner_id = $1", [legacyOwner]).catch(() => {});
+    await pool.query("DELETE FROM aitcc_ai_usage_budgets WHERE owner_id = $1", [legacyOwner]).catch(() => {});
+    await pool.end();
+  }
+});
+
+test("resolvePostgresSslConfig enforces certificate verification and supports PEM CA bundles", async () => {
+  const { resolvePostgresSslConfig } = await import("../backend/storage/postgres.mjs");
+  const fakePem = "-----BEGIN CERTIFICATE-----\\nTEST\\n-----END CERTIFICATE-----";
+  assert.deepEqual(resolvePostgresSslConfig({}), { rejectUnauthorized: true });
+  assert.deepEqual(
+    resolvePostgresSslConfig({ DATABASE_SSL_CA: fakePem }),
+    { rejectUnauthorized: true, ca: "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----" }
+  );
+  assert.throws(
+    () => resolvePostgresSslConfig({ DATABASE_SSL_REJECT_UNAUTHORIZED: "false" }),
+    /not allowed/
+  );
+  assert.throws(
+    () => resolvePostgresSslConfig({ DATABASE_SSL: "disable", AI_PLANNING_WORKER_ENVIRONMENT: "staging" }),
+    /not allowed in staging or production/
+  );
+  assert.throws(
+    () => resolvePostgresSslConfig({ DATABASE_SSL_CA: "not-a-pem" }),
+    /PEM certificate/
+  );
+  assert.equal(resolvePostgresSslConfig({ DATABASE_SSL: "disable" }), false);
 });

@@ -157,3 +157,18 @@ test("provider credentials are isolated between signed-in owners", async t => {
   assert.equal(ownerABody.providers.find(provider => provider.id === "openai").connected, true);
   assert.equal(sharedRecords.size, 1);
 });
+
+test("rejects malformed provider API keys without echoing them", async t => {
+  const { base, records } = await withServer(t);
+  for (const badKey of ["short", "has space secret value", "has\nnewline-secret"]) {
+    const response = await fetch(base + "/api/providers/openai/credential", {
+      method: "POST",
+      headers: { cookie: COOKIE, "x-csrf-token": CSRF, "content-type": "application/json" },
+      body: JSON.stringify({ apiKey: badKey })
+    });
+    assert.equal(response.status, 400);
+    const text = await response.text();
+    assert.equal(text.includes(badKey), false);
+  }
+  assert.equal(records.size, 0);
+});

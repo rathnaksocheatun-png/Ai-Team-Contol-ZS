@@ -70,3 +70,10 @@ export function decryptProviderSecret({ envelope, key, ownerId, providerId, cred
     throw new Error("Unable to decrypt provider credential.");
   }
 }
+
+export function rotateProviderSecretEnvelope({ envelope, oldKey, newKey, ownerId, providerId, credentialId }) {
+  validateKey(oldKey);
+  validateKey(newKey);
+  const secret = decryptProviderSecret({ envelope, key: oldKey, ownerId, providerId, credentialId });
+  return encryptProviderSecret({ secret, key: newKey, ownerId, providerId, credentialId });
+}

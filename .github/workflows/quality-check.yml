@@ -2,7 +2,7 @@ name: Quality Check
 
 on:
   push:
-    branches: [feat/secure-backend-foundation]
+    branches: [feat/secure-backend-foundation, feat/budgeted-planning-worker, feat/reconciled-staging-hardening, feat/staging-hardening-reconciled]
   pull_request:
     branches: [main, feat/secure-backend-foundation]
   workflow_dispatch:
@@ -40,6 +40,14 @@ jobs:
           node-version: 22
       - name: Install runtime dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Dependency audit (runtime)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Check for hardcoded secrets
+        run: |
+          if git grep -nE "sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{30,}|xai-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----" -- . ':!docs/'; then
+            echo "Potential secret detected in repository."
+            exit 1
+          fi
       - name: Syntax check
         run: npm run check
       - name: Run tests

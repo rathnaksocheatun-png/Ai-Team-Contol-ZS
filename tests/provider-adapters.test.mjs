@@ -62,3 +62,35 @@ test("rejects invalid provider timeout settings before making a request", async 
   }), /timeout must be between/);
   assert.equal(called, false);
 });
+
+test("disables HTTP redirects and rejects API keys containing whitespace", async () => {
+  let capturedOptions;
+  await callAIProvider({
+    providerId: "openai", apiKey: "test-api-key-123", model: "m", prompt: "p",
+    fetchImpl: async (_url, options) => {
+      capturedOptions = options;
+      return { ok: true, async json() { return { output_text: "ok" }; } };
+    }
+  });
+  assert.equal(capturedOptions.redirect, "error");
+  await assert.rejects(callAIProvider({
+    providerId: "openai", apiKey: "bad key\nheader", model: "m", prompt: "p",
+    fetchImpl: async () => { throw new Error("must not fetch"); }
+  }), /valid provider API key/);
+});
+
+test("fails closed on Gemini usage when totalTokenCount exceeds prompt plus candidate tokens", async () => {
+  const result = await callAIProvider({
+    providerId: "google", apiKey: "test-api-key-123", model: "gemini-test", prompt: "p",
+    fetchImpl: async () => ({
+      ok: true,
+      async json() {
+        return {
+          candidates: [{ content: { parts: [{ text: "Gemini response" }] } }],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 100 }
+        };
+      }
+    })
+  });
+  assert.equal(result.usage, null);
+});

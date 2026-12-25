@@ -7,7 +7,7 @@ export async function runPlanningWorkerOnce({queue,planner,workerId,onError=()=>
     const saved=await queue.savePlan({ownerId:task.ownerId,taskId:task.id,leaseToken:task.leaseToken,plan});
     return saved?Object.freeze({worked:true,status:"awaiting_approval",taskId:task.id,taskVersion:saved.taskVersion}):Object.freeze({worked:true,status:"lease_lost"});
   } catch(error) {
-    await onError(error);
+    try { await onError(error); } catch {}
     const released=await queue.releaseClaim({ownerId:task.ownerId,taskId:task.id,leaseToken:task.leaseToken,reason:"planner_error"});
     return Object.freeze({worked:true,status:released?.status??"lease_lost",taskId:task.id});
   }
